@@ -1,20 +1,78 @@
-/* ── Daily Journal Pro — scoped production styles ──────────────────────
-   Visual language: Daily-inspired rounded cards, soft layered shadows,
-   all animations run on transform/opacity only. Theme variables fall back
-   to Obsidian's own light/dark tokens. */
+/* ── Daily Journal Pro — design tokens ─────────────────────────────────
+   Tokens live on `body` (not .djp-root) so Obsidian modals, which mount
+   outside the React root, resolve them too. `--djp-accent` is overridden
+   inline from settings (AppShell); the value here is only a fallback.
+   All animations run on transform/opacity only. */
 
 body {
-  --djp-shadow: 0 10px 30px rgba(0, 0, 0, 0.38), 0 2px 8px rgba(0, 0, 0, 0.32);
-  --djp-shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.3);
+  /* surfaces & borders */
   --djp-surface: var(--background-secondary);
   --djp-surface-2: var(--background-modifier-hover);
-  --djp-accent-soft: rgba(139, 124, 246, 0.14);
+  --djp-surface-3: var(--background-modifier-border-hover);
+  --djp-surface-raised: var(--background-primary);
+  --djp-border: var(--background-modifier-border);
+
+  /* text */
+  --djp-text: var(--text-normal);
+  --djp-text-muted: var(--text-muted);
+  --djp-text-faint: var(--text-faint);
+  --djp-on-accent: var(--text-on-accent, #fff);
+
+  /* accent (fallback; real value injected from settings) */
+  --djp-accent: #8b7cf6;
+  --djp-accent-soft: color-mix(in srgb, var(--djp-accent) 14%, transparent);
+
+  /* status */
+  --djp-success: var(--color-green);
+  --djp-success-soft: rgba(var(--color-green-rgb, 68, 207, 110), 0.14);
+  --djp-danger: var(--color-red);
+  --djp-danger-soft: rgba(var(--color-red-rgb, 255, 85, 102), 0.12);
+  --djp-warning: var(--color-orange);
+  --djp-warning-soft: rgba(var(--color-orange-rgb, 255, 140, 0), 0.14);
+
+  /* elevation */
+  --djp-shadow: 0 10px 30px rgba(0, 0, 0, 0.38), 0 2px 8px rgba(0, 0, 0, 0.32);
+  --djp-shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.3);
+
+  /* radii */
+  --djp-radius-xs: 8px;
+  --djp-radius-sm: 10px;
+  --djp-radius-md: 14px;
+  --djp-radius: 20px;
+  --djp-radius-lg: 24px;
+  --djp-radius-full: 999px;
+
+  /* typography */
+  --djp-fs-xs: 12px;
+  --djp-fs-sm: 13px;
+  --djp-fs-md: 14px;
+  --djp-fs-base: 15px;
+  --djp-fs-lg: 16px;
+  --djp-fs-xl: 20px;
+  --djp-fs-2xl: 28px;
+  --djp-fs-3xl: 32px;
+
+  /* spacing */
+  --djp-sp-1: 4px;
+  --djp-sp-2: 8px;
+  --djp-sp-3: 12px;
+  --djp-sp-4: 16px;
+  --djp-sp-5: 20px;
+  --djp-sp-6: 24px;
+  --djp-sp-7: 32px;
+
+  /* motion */
+  --djp-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --djp-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --djp-duration-instant: 100ms;
+  --djp-duration-fast: 160ms;
+  --djp-duration: 220ms;
+  --djp-duration-slow: 320ms;
 }
 
 body.theme-light {
   --djp-shadow: 0 12px 30px rgba(20, 20, 40, 0.09), 0 2px 6px rgba(20, 20, 40, 0.06);
   --djp-shadow-sm: 0 4px 14px rgba(20, 20, 40, 0.07);
-  --djp-accent-soft: rgba(139, 124, 246, 0.12);
 }
 
 .djp-react-host {
@@ -22,15 +80,7 @@ body.theme-light {
 }
 
 .djp-root {
-  --djp-radius: 20px;
-  --djp-radius-lg: 24px;
-  --djp-ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --djp-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
-  --djp-duration-fast: 160ms;
-  --djp-duration: 220ms;
-  --djp-duration-slow: 320ms;
-
-  color: var(--text-normal);
+  color: var(--djp-text);
   display: flex;
   flex-direction: column;
   min-height: 100%;
@@ -60,39 +110,39 @@ body.theme-light {
   min-height: 44px;
   min-width: 44px;
   border: 0;
-  border-radius: 14px;
-  padding: 0 16px;
-  font-size: 14px;
+  border-radius: var(--djp-radius-md);
+  padding: 0 var(--djp-sp-4);
+  font-size: var(--djp-fs-md);
   font-weight: 600;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--djp-sp-2);
   cursor: pointer;
   background: var(--djp-surface-2);
-  color: var(--text-normal);
+  color: var(--djp-text);
   transition: transform var(--djp-duration-fast) var(--djp-spring), opacity var(--djp-duration-fast);
 }
 
 .djp-button--primary {
   background: var(--djp-accent);
-  color: var(--text-on-accent, #fff);
+  color: var(--djp-on-accent);
 }
 
 .djp-button--danger {
-  background: var(--color-red);
+  background: var(--djp-danger);
   color: #fff;
 }
 
 .djp-button--ghost {
   background: transparent;
-  color: var(--text-muted);
+  color: var(--djp-text-muted);
 }
 
 .djp-button--large {
   min-height: 48px;
   padding: 0 18px;
-  font-size: 15px;
+  font-size: var(--djp-fs-base);
 }
 
 .djp-button:active:not(:disabled) {
@@ -109,10 +159,10 @@ body.theme-light {
   height: 44px;
   flex: 0 0 44px;
   border: 0;
-  border-radius: 14px;
+  border-radius: var(--djp-radius-md);
   background: var(--djp-surface);
-  color: var(--text-normal);
-  font-size: 16px;
+  color: var(--djp-text);
+  font-size: var(--djp-fs-lg);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -131,11 +181,11 @@ body.theme-light {
 .djp-chip {
   min-height: 44px;
   padding: 0 14px;
-  border-radius: 14px;
+  border-radius: var(--djp-radius-md);
   border: 1px solid transparent;
   background: var(--djp-surface);
-  color: var(--text-muted);
-  font-size: 13px;
+  color: var(--djp-text-muted);
+  font-size: var(--djp-fs-sm);
   font-weight: 600;
   cursor: pointer;
   display: inline-flex;
@@ -146,7 +196,7 @@ body.theme-light {
 
 .djp-chip.is-active {
   background: var(--djp-accent);
-  color: #fff;
+  color: var(--djp-on-accent);
 }
 
 .djp-chip:active:not(:disabled) {
@@ -158,11 +208,11 @@ body.theme-light {
 }
 
 .djp-section-title {
-  font-size: 12px;
+  font-size: var(--djp-fs-xs);
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--text-faint);
+  color: var(--djp-text-faint);
   margin: 18px 2px 10px;
 }
 
@@ -171,11 +221,64 @@ body.theme-light {
   align-items: center;
   min-height: 28px;
   padding: 0 10px;
-  border-radius: 999px;
+  border-radius: var(--djp-radius-full);
   background: var(--djp-surface-2);
-  color: var(--text-muted);
+  color: var(--djp-text-muted);
   font-size: 11.5px;
   font-weight: 600;
+}
+
+/* ── keyboard focus ───────────────────────────────────────────────────
+   One consistent focus ring for every interactive control, both inside
+   .djp-root and inside Obsidian modals. */
+
+.djp-button:focus-visible,
+.djp-icon-button:focus-visible,
+.djp-chip:focus-visible,
+.djp-step:focus-visible,
+.djp-check:focus-visible,
+.djp-emoji:focus-visible,
+.djp-swatch:focus-visible,
+.djp-type-option:focus-visible,
+.djp-tab:focus-visible,
+.djp-textarea:focus-visible,
+.djp-input:focus-visible {
+  outline: 2px solid var(--djp-accent);
+  outline-offset: 2px;
+}
+
+.djp-textarea:focus-visible,
+.djp-input:focus-visible {
+  box-shadow: 0 0 0 1px var(--djp-accent), 0 0 0 4px var(--djp-accent-soft);
+  outline-offset: 0;
+  border-radius: var(--djp-radius-xs);
+}
+
+/* ── hover (pointer devices only — never after touch) ───────────────── */
+
+@media (hover: hover) {
+  .djp-button--primary:hover:not(:disabled),
+  .djp-button--danger:hover:not(:disabled) {
+    filter: brightness(1.07);
+  }
+
+  .djp-button:hover:not(:disabled):not(.djp-button--primary):not(.djp-button--danger):not(.djp-button--ghost) {
+    background: var(--djp-surface-3);
+  }
+
+  .djp-button--ghost:hover:not(:disabled) {
+    background: var(--djp-surface-2);
+    color: var(--djp-text);
+  }
+
+  .djp-icon-button:hover:not(:disabled) {
+    background: var(--djp-surface-2);
+  }
+
+  .djp-chip:hover:not(:disabled):not(.is-active) {
+    background: var(--djp-surface-2);
+    color: var(--djp-text);
+  }
 }
 
 .djp-status-pill.is-success {
@@ -359,13 +462,6 @@ body.theme-light {
 .djp-journal-textarea {
   min-height: 140px;
   padding: 2px;
-}
-
-.djp-textarea:focus-visible,
-.djp-input:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px var(--djp-accent-soft);
-  border-radius: 8px;
 }
 
 .djp-text-status {
