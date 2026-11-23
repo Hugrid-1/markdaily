@@ -279,6 +279,16 @@ body.theme-light {
     background: var(--djp-surface-2);
     color: var(--djp-text);
   }
+
+  .djp-step:hover:not(:disabled):not(.djp-step--primary),
+  .djp-check:hover:not(:disabled):not(.is-on) {
+    background: var(--djp-surface-3);
+  }
+
+  .djp-check:hover:not(:disabled):not(.is-on) {
+    border-color: var(--djp-text-faint);
+    color: var(--djp-text-muted);
+  }
 }
 
 .djp-status-pill.is-success {
@@ -825,6 +835,30 @@ body.theme-light {
   border-color: color-mix(in srgb, var(--goal-color) 48%, transparent);
 }
 
+/* one-shot celebration when a goal completes (also fires briefly on
+   day open for already-completed goals — kept subtle on purpose) */
+
+@keyframes djp-pop {
+  0% { transform: scale(0.8); }
+  60% { transform: scale(1.06); }
+  100% { transform: scale(1); }
+}
+
+@keyframes djp-glow {
+  0% { filter: drop-shadow(0 0 0 transparent); }
+  45% {
+    filter: drop-shadow(
+      0 0 8px color-mix(in srgb, var(--goal-color, var(--djp-accent)) 55%, transparent)
+    );
+  }
+  100% { filter: drop-shadow(0 0 0 transparent); }
+}
+
+.djp-goal-card.is-complete .djp-goal-icon {
+  animation: djp-pop var(--djp-duration) var(--djp-spring);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--goal-color) 35%, transparent);
+}
+
 .djp-goal-card:active {
   transform: scale(0.994);
 }
@@ -939,6 +973,7 @@ body.theme-light {
   border-color: transparent;
   background: var(--goal-color);
   color: #fff;
+  animation: djp-pop var(--djp-duration) var(--djp-spring);
 }
 
 .djp-goal-value {
@@ -1010,6 +1045,10 @@ body.theme-light {
 
 .djp-ring__dot.is-filled {
   opacity: 1;
+}
+
+.djp-ring.is-complete {
+  animation: djp-glow 700ms var(--djp-ease) both;
 }
 
 .djp-ring__center {

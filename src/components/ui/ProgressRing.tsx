@@ -23,7 +23,7 @@ export function ProgressRing({
 
   return (
     <div
-      className={`djp-ring${className ? ` ${className}` : ""}`}
+      className={`djp-ring${normalized >= 1 ? " is-complete" : ""}${className ? ` ${className}` : ""}`}
       style={{ width: size, height: size } as CSSProperties}
       role="progressbar"
       aria-valuemin={0}
