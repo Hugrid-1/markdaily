@@ -3,9 +3,7 @@ import type { DayData, Goal } from "../../types";
 import { goalIsCompleted } from "../../goals/normalize";
 import { Button } from "../ui/Primitives";
 import { ProgressRing } from "../ui/ProgressRing";
-
-const MOOD_FACES = ["😞", "😕", "😐", "🙂", "🤩"] as const;
-const ENERGY_FACES = ["🪫", "😧", "🙃", "💡", "⚡"] as const;
+import { energyFace, moodFace } from "./day-faces";
 
 interface DaySummaryProps {
   data: DayData;
@@ -63,15 +61,11 @@ export function DaySummary({
         <dl className="djp-day-summary__facts">
           <div className="djp-day-summary__fact">
             <dt>Настроение</dt>
-            <dd>
-              {data.mood !== null ? MOOD_FACES[data.mood - 1] : "—"}
-            </dd>
+            <dd>{moodFace(data.mood)}</dd>
           </div>
           <div className="djp-day-summary__fact">
             <dt>Энергия</dt>
-            <dd>
-              {data.energy !== null ? ENERGY_FACES[data.energy - 1] : "—"}
-            </dd>
+            <dd>{energyFace(data.energy)}</dd>
           </div>
           <div className="djp-day-summary__fact">
             <dt>Фото</dt>

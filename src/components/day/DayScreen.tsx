@@ -3,22 +3,20 @@ import type { ReactNode } from "react";
 import { Notice } from "obsidian";
 import { useAppSnapshot, useDjpContext } from "../ui/DjpProvider";
 import { useSwipe } from "../../hooks/useSwipe";
-import {
-  addIsoDays,
-  formatLongDate,
-  relativeDayLabel,
-} from "../../utils/date";
+import { addIsoDays } from "../../utils/date";
 import { errorMessage } from "../../utils/errors";
 import { Button, SectionTitle, Skeleton } from "../ui/Primitives";
 import { openCalendarModal } from "../ui/CalendarModal";
 import { openDjpModal } from "../ui/Modal";
 import { openGoalEditor } from "../goals/GoalsEditorModal";
+import { goalIsCompleted } from "../../goals/normalize";
 import { TextEditor } from "./TextEditor";
 import { PhotoSection } from "../media/PhotoSection";
 import { VoiceSection } from "../media/VoiceSection";
 import { GoalsSection } from "../goals/GoalsSection";
 import { WellbeingSection } from "./WellbeingSection";
 import { DaySummary } from "./DaySummary";
+import { DayCover } from "./DayCover";
 
 export function DayScreen(): ReactNode {
   const { store } = useDjpContext();
@@ -65,6 +63,12 @@ export function DayScreen(): ReactNode {
   const activeGoals = snapshot.goals.filter(
     (goal) => goal.status === "active" && !goal.system,
   );
+  const completedGoals =
+    data !== null
+      ? activeGoals.filter((goal) =>
+          goalIsCompleted(goal, data.goals[goal.id] ?? null),
+        ).length
+      : 0;
 
   const handleWellbeing = useCallback(
     (kind: "mood" | "energy", value: number): void => {
@@ -117,33 +121,24 @@ export function DayScreen(): ReactNode {
       ref={scrollRef}
       data-day-status={day?.status ?? "loading"}
     >
-      <header className="djp-day-header">
-        <div>
-          <div className="djp-day-heading">
-            {relativeDayLabel(date, snapshot.today)}
-          </div>
-          <div className="djp-day-date">{formatLongDate(date)}</div>
-        </div>
-
-        <div className="djp-day-nav" aria-label="Навигация по дням">
-          <Button size="large" onClick={() => move(-1)} aria-label="Вчера">
-            ←
-          </Button>
-          <Button size="large" onClick={() => void store.selectDate(snapshot.today)}>
-            Сегодня
-          </Button>
-          <Button size="large" onClick={() => move(1)} aria-label="Завтра">
-            →
-          </Button>
-          <Button
-            size="large"
-            onClick={() => openCalendarModal(store, (selected) => void store.selectDate(selected))}
-            aria-label="Открыть календарь"
-          >
-            🗓
-          </Button>
-        </div>
-      </header>
+      <DayCover
+        date={date}
+        today={snapshot.today}
+        ready={day?.status === "ready" || day?.status === "saving"}
+        mood={data?.mood ?? null}
+        energy={data?.energy ?? null}
+        photosCount={data?.photos.length ?? 0}
+        goalsTotal={activeGoals.length}
+        goalsCompleted={completedGoals}
+        closed={closed}
+        closedAt={data?.closedAt ?? null}
+        onBackward={handleBackward}
+        onForward={handleForward}
+        onToday={() => void store.selectDate(snapshot.today)}
+        onCalendar={() =>
+          openCalendarModal(store, (selected) => void store.selectDate(selected))
+        }
+      />
 
       {day?.status === "error" && data === null ? (
         <div className="djp-day-error">

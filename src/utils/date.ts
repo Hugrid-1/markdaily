@@ -200,6 +200,14 @@ export function formatShortDate(iso: string): string {
   return `${parsed.getDate()} ${RU_SHORT_MONTHS[parsed.getMonth()]}`;
 }
 
+export function formatMediumDate(iso: string): string {
+  const parsed = parseIsoDate(iso);
+  if (!parsed) {
+    return iso;
+  }
+  return `${parsed.getDate()} ${RU_LONG_MONTHS[parsed.getMonth()]}`;
+}
+
 export function formatMonthYear(year: number, month: number): string {
   return `${RU_LONG_MONTHS[month - 1]} ${year}`;
 }
