@@ -1,0 +1,750 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Daily Journal Pro — концепт-макет</title>
+<style>
+  :root{
+    /* Obsidian dark-theme tokens */
+    --bg-primary:#1e1e1e;
+    --bg-secondary:#262626;
+    --bg-mod-hover:#2f2f2f;
+    --bg-translucent:rgba(30,30,30,.82);
+    --text-normal:#dcddde;
+    --text-muted:#9a9ba0;
+    --text-faint:#6b6c70;
+    --divider:#363636;
+    --interactive-accent:#8b7cf6;
+    /* Plugin-scoped accent variables */
+    --djp-surface:#262626;
+    --djp-surface-2:#2f2f2f;
+    --djp-shadow:0 10px 30px rgba(0,0,0,.38), 0 2px 8px rgba(0,0,0,.32);
+    --djp-shadow-sm:0 4px 14px rgba(0,0,0,.30);
+    --djp-radius:20px;
+    --djp-radius-lg:24px;
+    --djp-accent:#8b7cf6;
+    --djp-success:#4cc38a;
+    --djp-warn:#e6a23c;
+    --djp-danger:#e05c5c;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    background:#141414;
+    color:var(--text-normal);
+    font-family:-apple-system,"Segoe UI",Roboto,"Noto Sans",sans-serif;
+    -webkit-font-smoothing:antialiased;
+    padding:40px 24px 60px;
+  }
+  /* ── light theme (Obsidian light tokens + plugin vars) ── */
+  body[data-theme="light"]{
+    --bg-primary:#ffffff;
+    --bg-secondary:#f7f7f8;
+    --bg-mod-hover:#efeff0;
+    --bg-translucent:rgba(255,255,255,.86);
+    --text-normal:#21222a;
+    --text-muted:#6a6b74;
+    --text-faint:#a0a1aa;
+    --divider:#e2e2e6;
+    --djp-surface:#ffffff;
+    --djp-surface-2:#f2f2f5;
+    --djp-shadow:0 12px 30px rgba(20,20,40,.10), 0 2px 6px rgba(20,20,40,.07);
+    --djp-shadow-sm:0 4px 14px rgba(20,20,40,.08);
+    background:#eef0f4;
+  }
+  body[data-theme="light"] .phone{border-color:#dcdce2;box-shadow:var(--djp-shadow)}
+  body[data-theme="light"] .sw.on{border-color:#21222a}
+  body[data-theme="light"] .goal-card.done{box-shadow:var(--djp-shadow-sm), inset 0 0 0 1px color-mix(in srgb,var(--goal-color) 40%,transparent)}
+  .theme-toggle{
+    position:fixed;top:18px;right:20px;z-index:20;display:flex;gap:8px;
+    background:var(--djp-surface);border-radius:16px;padding:6px;box-shadow:var(--djp-shadow-sm);
+  }
+  .theme-toggle button{
+    min-height:40px;min-width:44px;border:none;border-radius:12px;background:transparent;color:var(--text-muted);
+    font-size:13px;cursor:pointer;font-weight:600;transition:all .22s cubic-bezier(.22,1,.36,1)
+  }
+  .theme-toggle button.on{background:var(--djp-accent);color:#fff}
+  h1.page-title{font-size:26px;font-weight:700;letter-spacing:.2px;margin-bottom:6px}
+  p.page-sub{color:var(--text-muted);font-size:14px;margin-bottom:34px;max-width:760px;line-height:1.5}
+  .frames{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start}
+  .frame-wrap{display:flex;flex-direction:column;gap:10px}
+  .frame-label{font-size:13px;color:var(--text-muted);padding-left:4px}
+  .phone{
+    width:360px;height:760px;
+    background:var(--bg-primary);
+    border-radius:38px;
+    border:1px solid #2a2a2a;
+    box-shadow:var(--djp-shadow), inset 0 0 0 1px rgba(255,255,255,.02);
+    overflow:hidden;
+    display:flex;flex-direction:column;
+    animation:rise .45s cubic-bezier(.22,1,.36,1) both;
+  }
+  .phone:nth-child(2){animation-delay:.08s}
+  @keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+  .statusbar{
+    height:34px;flex:0 0 34px;display:flex;align-items:center;justify-content:space-between;
+    padding:0 18px;font-size:12px;color:var(--text-faint)
+  }
+  .screen{flex:1;overflow-y:auto;overflow-x:hidden;padding:10px 16px 28px;scrollbar-width:none}
+  .screen::-webkit-scrollbar{display:none}
+
+  /* ── shared atoms ─────────────────────────────── */
+  .topnav{display:flex;align-items:center;justify-content:space-between;margin:6px 0 16px}
+  .topnav .title{font-size:21px;font-weight:700}
+  .topnav .sub{font-size:12.5px;color:var(--text-muted);margin-top:2px}
+  .iconbtn{
+    width:44px;height:44px;border-radius:14px;display:flex;align-items:center;justify-content:center;
+    background:var(--djp-surface);color:var(--text-normal);border:none;font-size:17px;cursor:pointer;
+    transition:transform .18s cubic-bezier(.34,1.56,.64,1),background .18s;
+  }
+  .iconbtn:active{transform:scale(.92)}
+  .iconbtn.ghost{background:transparent}
+  .card{
+    background:var(--djp-surface);border-radius:var(--djp-radius);
+    box-shadow:var(--djp-shadow-sm);border:1px solid rgba(255,255,255,.035);
+    padding:16px;margin-bottom:14px;
+    animation:enter .32s cubic-bezier(.22,1,.36,1) both;
+  }
+  .card:nth-of-type(1){animation-delay:.02s}.card:nth-of-type(2){animation-delay:.06s}
+  .card:nth-of-type(3){animation-delay:.10s}.card:nth-of-type(4){animation-delay:.14s}
+  .card:nth-of-type(5){animation-delay:.18s}.card:nth-of-type(6){animation-delay:.22s}
+  @keyframes enter{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:none}}
+  .section-title{font-size:12px;font-weight:600;letter-spacing:.8px;text-transform:uppercase;color:var(--text-faint);margin:18px 4px 10px}
+
+  .save-dot{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:var(--text-faint)}
+  .save-dot::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--djp-success);animation:pulse 1.6s ease-in-out infinite}
+  @keyframes pulse{0%,100%{opacity:.5}50%{opacity:1}}
+
+  /* ── Day screen ───────────────────────────────── */
+  .daynav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:14px}
+  .daynav .date{font-size:17px;font-weight:700}
+  .chip{
+    padding:8px 14px;border-radius:14px;background:var(--djp-surface);
+    font-size:13px;color:var(--text-muted);border:1px solid transparent;cursor:pointer;
+    transition:transform .18s cubic-bezier(.34,1.56,.64,1),background .2s,color .2s;
+    min-height:40px;display:inline-flex;align-items:center;gap:7px;
+  }
+  .chip:active{transform:scale(.94)}
+  .chip.active{background:var(--djp-accent);color:#fff}
+  .textarea-mock{
+    min-height:96px;font-size:15px;line-height:1.6;color:var(--text-normal);
+    display:flex;align-items:flex-start;justify-content:space-between;gap:10px;
+  }
+  .textarea-mock .caret{color:var(--text-faint);font-style:italic}
+  .photo-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .photo{
+    position:relative;aspect-ratio:1;border-radius:16px;overflow:hidden;
+    box-shadow:var(--djp-shadow-sm);cursor:grab;
+    transition:transform .22s cubic-bezier(.22,1,.36,1),box-shadow .22s;
+    background:#3a3a3a;
+  }
+  .photo:hover{transform:translateY(-2px);box-shadow:var(--djp-shadow)}
+  .photo.dragging{transform:scale(1.04);box-shadow:var(--djp-shadow);cursor:grabbing}
+  .photo img{width:100%;height:100%;object-fit:cover;display:block}
+  .photo .ph{
+    width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
+    color:rgba(255,255,255,.85);font-size:12px;
+  }
+  .photo .remove{
+    position:absolute;top:6px;right:6px;width:26px;height:26px;border-radius:50%;
+    background:rgba(0,0,0,.55);color:#fff;font-size:12px;display:flex;align-items:center;justify-content:center;
+    opacity:0;transition:opacity .2s;border:none;cursor:pointer;
+  }
+  .photo:hover .remove{opacity:1}
+  .photo .grab{
+    position:absolute;bottom:6px;left:50%;transform:translateX(-50%);
+    background:rgba(0,0,0,.45);border-radius:8px;padding:2px 7px;font-size:10px;color:rgba(255,255,255,.75);
+    opacity:0;transition:opacity .2s;letter-spacing:1px
+  }
+  .photo:hover .grab{opacity:1}
+  .media-actions{display:flex;gap:10px;margin-top:12px}
+  .btn{
+    flex:1;min-height:44px;border-radius:14px;border:none;cursor:pointer;font-size:14px;font-weight:600;
+    display:inline-flex;align-items:center;justify-content:center;gap:8px;
+    transition:transform .18s cubic-bezier(.34,1.56,.64,1),filter .18s,background .18s;
+  }
+  .btn:active{transform:scale(.95)}
+  .btn.primary{background:var(--djp-accent);color:#fff}
+  .btn.soft{background:var(--djp-surface-2);color:var(--text-normal)}
+  .btn.rec{background:var(--djp-danger);color:#fff}
+
+  .rec-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+  .timer{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
+  .rec-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--djp-danger);margin-right:7px;animation:pulse .9s ease-in-out infinite}
+  .wave{display:flex;align-items:flex-end;gap:3px;height:28px}
+  .wave span{width:4px;border-radius:2px;background:var(--djp-accent);animation:wave 1.1s ease-in-out infinite}
+  @keyframes wave{0%,100%{height:25%}50%{height:100%}}
+  .voice-item{display:flex;align-items:center;gap:10px;padding:11px 0;border-top:1px solid var(--divider)}
+  .playbtn{
+    width:40px;height:40px;flex:0 0 40px;border-radius:50%;background:var(--djp-surface-2);
+    display:flex;align-items:center;justify-content:center;font-size:14px;color:var(--text-normal);
+    border:none;cursor:pointer;transition:transform .18s cubic-bezier(.34,1.56,.64,1)
+  }
+  .playbtn:active{transform:scale(.9)}
+  .voice-item .track{flex:1}
+  .voice-item .name{font-size:13px;margin-bottom:6px;color:var(--text-muted)}
+  .vprog{height:4px;border-radius:2px;background:var(--divider);overflow:hidden}
+  .vprog i{display:block;height:100%;width:38%;border-radius:2px;background:var(--djp-accent);transform-origin:left;animation:grow 2.6s linear infinite}
+  @keyframes grow{from{transform:scaleX(.25)}to{transform:scaleX(1)}}
+  .vtime{font-size:11px;color:var(--text-faint);margin-top:5px;font-variant-numeric:tabular-nums}
+
+  .goal-card{display:flex;align-items:center;gap:14px;padding:14px 16px}
+  .goal-icon{
+    width:46px;height:46px;flex:0 0 46px;border-radius:15px;display:flex;align-items:center;justify-content:center;
+    font-size:21px;background:var(--goal-tint,rgba(255,255,255,.06));
+  }
+  .goal-info{flex:1;min-width:0}
+  .goal-name{font-size:15px;font-weight:600}
+  .goal-meta{font-size:12.5px;color:var(--text-muted);margin-top:3px}
+  .goal-actions{display:flex;align-items:center;gap:8px;flex:0 0 auto}
+  .step{
+    width:44px;height:44px;border-radius:14px;border:none;font-size:19px;font-weight:600;cursor:pointer;
+    background:var(--djp-surface-2);color:var(--text-normal);
+    transition:transform .18s cubic-bezier(.34,1.56,.64,1),background .18s;
+  }
+  .step:active{transform:scale(.88)}
+  .goal-value{min-width:58px;text-align:center;font-size:17px;font-weight:700;font-variant-numeric:tabular-nums}
+  .ring{
+    width:46px;height:46px;flex:0 0 46px;border-radius:50%;position:relative;
+    background:conic-gradient(var(--goal-color) calc(var(--p,0)*1%), rgba(255,255,255,.07) 0);
+    transition:background .5s cubic-bezier(.22,1,.36,1);
+  }
+  .ring::after{content:"";position:absolute;inset:6px;border-radius:50%;background:var(--djp-surface)}
+  .ring b{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:10.5px;z-index:1;color:var(--text-muted);font-weight:600}
+  .goal-card.done{border-color:color-mix(in srgb,var(--goal-color) 45%, transparent)}
+  .checkbtn{
+    width:44px;height:44px;border-radius:14px;border:1.5px solid var(--divider);background:transparent;
+    color:var(--text-faint);font-size:18px;cursor:pointer;transition:all .22s cubic-bezier(.34,1.56,.64,1);
+  }
+  .checkbtn.on{background:var(--goal-color);border-color:transparent;color:#fff;transform:scale(1.02)}
+
+  /* ── Gallery screen ───────────────────────────── */
+  .searchbar{
+    display:flex;align-items:center;gap:10px;background:var(--djp-surface);border-radius:16px;
+    padding:12px 14px;font-size:13.5px;color:var(--text-faint);margin-bottom:10px;
+  }
+  .filters{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap}
+  .ggrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .gcard{
+    border-radius:16px;background:var(--djp-surface);overflow:hidden;box-shadow:var(--djp-shadow-sm);
+    display:flex;flex-direction:column;cursor:pointer;
+    animation:enter .3s cubic-bezier(.22,1,.36,1) both;
+    transition:transform .2s cubic-bezier(.22,1,.36,1),box-shadow .2s;
+  }
+  .gcard:nth-child(3n+1){animation-delay:.04s}.gcard:nth-child(3n+2){animation-delay:.09s}.gcard:nth-child(3n+3){animation-delay:.14s}
+  .gcard:hover{transform:translateY(-3px);box-shadow:var(--djp-shadow)}
+  .gthumb{aspect-ratio:1;position:relative;background:var(--gtint,#333)}
+  .gthumb img{width:100%;height:100%;object-fit:cover}
+  .gthumb .bigdate{
+    position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    font-size:26px;font-weight:700;color:rgba(255,255,255,.92)
+  }
+  .gbody{padding:8px 9px 10px;display:flex;flex-direction:column;gap:6px;min-height:64px}
+  .gtext{font-size:10.5px;color:var(--text-muted);line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .gdots{display:flex;gap:4px;flex-wrap:wrap;margin-top:auto}
+  .gdot{width:14px;height:14px;border-radius:50%;font-size:7.5px;display:flex;align-items:center;justify-content:center}
+  .skeleton{
+    border-radius:16px;background:var(--djp-surface);aspect-ratio:1/.96;position:relative;overflow:hidden;
+  }
+  .skeleton::before{
+    content:"";position:absolute;inset:0;
+    background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.05) 50%,transparent 70%);
+    transform:translateX(-100%);animation:shimmer 1.5s ease-in-out infinite;
+  }
+  @keyframes shimmer{to{transform:translateX(100%)}}
+
+  /* ── Stats screen ─────────────────────────────── */
+  .sumgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
+  .sum{background:var(--djp-surface);border-radius:18px;padding:14px 15px;box-shadow:var(--djp-shadow-sm)}
+  .sum .v{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
+  .sum .l{font-size:11.5px;color:var(--text-muted);margin-top:3px}
+  .chart-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+  .chart-head .t{font-size:15px;font-weight:600}
+  .chart-head .g{font-size:12px;color:var(--text-muted);margin-top:2px}
+  .heat{display:grid;grid-template-rows:repeat(7,1fr);grid-auto-flow:column;grid-auto-columns:1fr;gap:3px}
+  .heat i{border-radius:3px;aspect-ratio:1;background:rgba(255,255,255,.05)}
+  .legend{display:flex;align-items:center;gap:5px;font-size:10.5px;color:var(--text-faint);margin-top:10px;justify-content:flex-end}
+  .legend i{width:10px;height:10px;border-radius:3px}
+  .line-wrap{position:relative}
+  svg .grid{stroke:var(--divider);stroke-width:1;stroke-dasharray:3 4}
+  svg .axis{fill:var(--text-faint);font-size:9px}
+  svg .target{stroke:var(--text-faint);stroke-width:1.5;stroke-dasharray:2 3}
+  .bar{transform:scaleY(var(--h,1));transform-origin:bottom;transition:transform .5s cubic-bezier(.22,1,.36,1)}
+  .linepath{animation:fadein .8s ease both}
+  @keyframes fadein{from{opacity:0}to{opacity:1}}
+  .ringbig{width:120px;height:120px;border-radius:50%;position:relative;margin:6px auto 2px;
+    background:conic-gradient(var(--djp-accent) calc(var(--p,0)*3.6deg), rgba(255,255,255,.06) 0);
+    animation:ringfill 1.1s cubic-bezier(.22,1,.36,1) both;
+  }
+  .ringbig::after{content:"";position:absolute;inset:11px;border-radius:50%;background:var(--djp-surface)}
+  .ringbig .center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:1}
+  .ringbig .pct{font-size:24px;font-weight:700}
+  .ringbig .pl{font-size:10.5px;color:var(--text-muted);margin-top:2px}
+  @keyframes ringfill{from{opacity:0;transform:rotate(-40deg) scale(.9)}to{opacity:1;transform:none}}
+  .layout-hint{
+    display:flex;align-items:center;justify-content:center;gap:8px;border:1.5px dashed var(--divider);
+    border-radius:18px;padding:14px;color:var(--text-faint);font-size:12.5px;margin-top:4px;
+  }
+  .fab{
+    position:absolute;right:18px;bottom:20px;width:54px;height:54px;border-radius:18px;background:var(--djp-accent);
+    color:#fff;font-size:24px;display:flex;align-items:center;justify-content:center;box-shadow:var(--djp-shadow);
+    border:none;cursor:pointer;transition:transform .2s cubic-bezier(.34,1.56,.64,1)
+  }
+  .fab:active{transform:scale(.9)}
+  .phone.relative{position:relative}
+
+  /* ── Goal editor screen ───────────────────────── */
+  .field{margin-bottom:16px}
+  .field label{display:block;font-size:12px;color:var(--text-muted);margin-bottom:7px;letter-spacing:.3px}
+  .input,.select{
+    width:100%;min-height:46px;background:var(--djp-surface-2);border:1px solid var(--divider);border-radius:14px;
+    padding:12px 14px;font-size:15px;color:var(--text-normal);outline:none;
+    transition:border-color .2s,box-shadow .2s;
+  }
+  .input:focus,.select:focus{border-color:var(--djp-accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--djp-accent) 18%,transparent)}
+  .types{display:grid;grid-template-columns:1fr 1fr 1fr;gap:9px}
+  .type-opt{
+    border:1.5px solid var(--divider);border-radius:15px;padding:12px 8px;text-align:center;cursor:pointer;
+    font-size:12.5px;color:var(--text-muted);transition:all .22s cubic-bezier(.22,1,.36,1);
+  }
+  .type-opt .ic{font-size:19px;display:block;margin-bottom:6px}
+  .type-opt.on{border-color:var(--djp-accent);color:var(--text-normal);background:color-mix(in srgb,var(--djp-accent) 12%,var(--djp-surface))}
+  .type-opt:active{transform:scale(.96)}
+  .swatches{display:flex;gap:10px;flex-wrap:wrap}
+  .sw{width:34px;height:34px;border-radius:50%;cursor:pointer;border:2.5px solid transparent;transition:transform .18s cubic-bezier(.34,1.56,.64,1),border .18s}
+  .sw.on{border-color:#fff;transform:scale(1.08)}
+  .sw:active{transform:scale(.92)}
+  .emoji-pick{display:flex;gap:8px;flex-wrap:wrap}
+  .emoji{width:40px;height:40px;border-radius:12px;background:var(--djp-surface-2);display:flex;align-items:center;justify-content:center;font-size:18px;cursor:pointer;border:1.5px solid transparent;transition:all .2s cubic-bezier(.34,1.56,.64,1)}
+  .emoji.on{border-color:var(--djp-accent)}
+  .emoji:active{transform:scale(.9)}
+  .sheet{
+    position:absolute;inset:0;background:var(--bg-translucent);backdrop-filter:blur(2px);z-index:5;
+    display:flex;align-items:flex-end;
+  }
+  .sheet .panel{
+    width:100%;background:var(--bg-secondary);border-radius:26px 26px 0 0;padding:18px 18px 26px;
+    animation:sheetup .32s cubic-bezier(.22,1,.36,1) both;box-shadow:0 -14px 40px rgba(0,0,0,.45)
+  }
+  @keyframes sheetup{from{transform:translateY(40px);opacity:.6}to{transform:none;opacity:1}}
+  .sheet .grab{width:44px;height:4.5px;border-radius:3px;background:var(--divider);margin:0 auto 14px}
+  .timegrid{display:flex;gap:10px;justify-content:center;align-items:center;padding:8px 0 4px}
+  .timecol{
+    display:flex;flex-direction:column;gap:2px;text-align:center;font-size:16px;font-variant-numeric:tabular-nums;
+    max-height:150px;overflow:hidden;
+  }
+  .timecol b{padding:7px 10px;border-radius:10px;font-weight:500;color:var(--text-faint);transition:all .25s}
+  .timecol b.sel{background:color-mix(in srgb,var(--djp-accent) 18%,transparent);color:var(--text-normal);font-weight:700}
+  .colon{font-size:22px;font-weight:700;color:var(--text-muted)}
+</style>
+</head>
+<body>
+  <h1 class="page-title">Daily Journal Pro — концепт</h1>
+  <p class="page-sub">Четыре экрана плагина в тёмной теме, ширина 360 px, touch-targets ≥ 44 px. Карточки 20 px, многослойные мягкие тени, все анимации на transform/opacity. Это визуальный ориентир, не реальный рендер Obsidian.</p>
+
+  <div class="frames">
+
+    <!-- ═══════════ DAY ═══════════ -->
+    <div class="frame-wrap">
+      <div class="frame-label">1 · Окно дня</div>
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span>📶 🔋</span></div>
+        <div class="screen">
+          <div class="topnav">
+            <div>
+              <div class="title">Сегодня</div>
+              <div class="sub">23 ноября 2026, понедельник</div>
+            </div>
+            <div style="display:flex;gap:8px">
+              <button class="iconbtn ghost">←</button>
+              <button class="iconbtn ghost">→</button>
+              <button class="iconbtn">🗓</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="textarea-mock">
+              <div>Утро вышло спокойным: проснулся в 7:30, сделал разминку и записал
+                пару мыслей о проекте. Держу дневной ритм.</div>
+            </div>
+            <div style="display:flex;justify-content:flex-end;margin-top:12px">
+              <span class="save-dot">Сохранено</span>
+            </div>
+          </div>
+
+          <div class="section-title">Фото дня</div>
+          <div class="card">
+            <div class="photo-grid">
+              <div class="photo" style="background:#3f4a5a">
+                <div class="ph"><span style="font-size:22px">🌄</span>рассвет</div>
+                <button class="remove">✕</button><span class="grab">⠿ перетащить</span>
+              </div>
+              <div class="photo" style="background:#5a4a3f">
+                <div class="ph"><span style="font-size:22px">☕</span>кофе</div>
+                <button class="remove">✕</button><span class="grab">⠿ перетащить</span>
+              </div>
+              <div class="photo dragging" style="background:#3f5a4a">
+                <div class="ph"><span style="font-size:22px">🌿</span>парк</div>
+                <button class="remove" style="opacity:1">✕</button>
+                <span class="grab" style="opacity:1">⠿ тащу</span>
+              </div>
+              <div class="photo" style="background:#4a3f5a">
+                <div class="ph"><span style="font-size:22px">📓</span>дневник</div>
+                <button class="remove">✕</button><span class="grab">⠿ перетащить</span>
+              </div>
+            </div>
+            <div class="media-actions">
+              <button class="btn primary">📷 Камера</button>
+              <button class="btn soft">🖼 Галерея</button>
+            </div>
+          </div>
+
+          <div class="section-title">Голосовые заметки</div>
+          <div class="card">
+            <div class="rec-row">
+              <div>
+                <div class="timer"><span class="rec-dot"></span>01:24</div>
+                <div class="goal-meta" style="margin-top:4px">Идёт запись…</div>
+              </div>
+              <div class="wave">
+                <span style="animation-delay:0s;height:40%"></span><span style="animation-delay:.1s;height:70%"></span>
+                <span style="animation-delay:.2s;height:100%"></span><span style="animation-delay:.3s;height:55%"></span>
+                <span style="animation-delay:.15s;height:80%"></span><span style="animation-delay:.4s;height:35%"></span>
+                <span style="animation-delay:.25s;height:65%"></span>
+              </div>
+              <button class="btn rec" style="flex:0 0 auto;padding:0 18px;min-height:44px;border-radius:14px">⏹ Стоп</button>
+            </div>
+            <div class="voice-item">
+              <button class="playbtn">▶</button>
+              <div class="track">
+                <div class="name">Утренние мысли · 02:31</div>
+                <div class="vprog"><i></i></div>
+              </div>
+              <div class="vtime">0:58 / 2:31</div>
+            </div>
+            <div class="voice-item">
+              <button class="playbtn" style="background:color-mix(in srgb,var(--djp-accent) 20%,transparent)">❚❚</button>
+              <div class="track">
+                <div class="name">Идея для проекта · 00:47</div>
+                <div class="vprog"><i style="width:72%;animation:none"></i></div>
+              </div>
+              <div class="vtime">0:34 / 0:47</div>
+            </div>
+          </div>
+
+          <div class="section-title">Цели дня</div>
+
+          <div class="card goal-card done" style="--goal-color:#e6a23c;--goal-tint:rgba(230,162,60,.14)">
+            <div class="goal-icon">⏰</div>
+            <div class="goal-info">
+              <div class="goal-name">Пробуждение</div>
+              <div class="goal-meta">07:30 · тап по времени</div>
+            </div>
+            <div class="goal-actions">
+              <button class="checkbtn on">✓</button>
+            </div>
+          </div>
+
+          <div class="card goal-card" style="--goal-color:#7c6ff0;--goal-tint:rgba(124,111,240,.14)">
+            <div class="goal-icon">💪</div>
+            <div class="goal-info">
+              <div class="goal-name">Разминка</div>
+              <div class="goal-meta">цель 3 шага · + 1</div>
+            </div>
+            <div class="goal-actions">
+              <button class="step">−</button>
+              <div class="goal-value" style="color:#b3a6ff">3/3</div>
+              <button class="step" style="background:#7c6ff0;color:#fff">+</button>
+            </div>
+          </div>
+
+          <div class="card goal-card" style="--goal-color:#3ab0f0;--goal-tint:rgba(58,176,240,.14)">
+            <div class="goal-icon">🥤</div>
+            <div class="goal-info">
+              <div class="goal-name">Вода</div>
+              <div class="goal-meta">трекер · стаканов</div>
+            </div>
+            <div class="goal-actions">
+              <button class="step">−</button>
+              <div class="goal-value" style="color:#8fd2ff">6</div>
+              <button class="step" style="background:#3ab0f0;color:#fff">+</button>
+            </div>
+          </div>
+
+          <div class="card goal-card" style="--goal-color:#4cc38a;--goal-tint:rgba(76,195,138,.14)">
+            <div class="goal-icon">📚</div>
+            <div class="goal-info">
+              <div class="goal-name">Чтение</div>
+              <div class="goal-meta">цель 20 стр. · средний прогресс</div>
+            </div>
+            <div class="goal-actions">
+              <div class="ring" style="--p:60;--goal-color:#4cc38a"><b>60%</b></div>
+              <button class="step">+</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══════════ GALLERY ═══════════ -->
+    <div class="frame-wrap">
+      <div class="frame-label">2 · Галерея</div>
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span>📶 🔋</span></div>
+        <div class="screen">
+          <div class="topnav">
+            <div><div class="title">Галерея</div><div class="sub">31 запись · ноябрь 2026</div></div>
+            <button class="iconbtn">🔍</button>
+          </div>
+          <div class="searchbar">🔍 <span>Поиск по тексту…</span></div>
+          <div class="filters">
+            <span class="chip active">Ноябрь 2026</span>
+            <span class="chip">Октябрь</span>
+            <span class="chip">2026</span>
+          </div>
+
+          <div class="ggrid" id="ggrid"></div>
+
+          <div class="ggrid" style="margin-top:10px">
+            <div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>
+          </div>
+          <div style="text-align:center;color:var(--text-faint);font-size:12px;padding:16px 0 4px">
+            подгрузка следующих дней…
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══════════ STATS ═══════════ -->
+    <div class="frame-wrap">
+      <div class="frame-label">3 · Статистика</div>
+      <div class="phone relative">
+        <div class="statusbar"><span>9:41</span><span>📶 🔋</span></div>
+        <div class="screen">
+          <div class="topnav">
+            <div><div class="title">Статистика</div><div class="sub">последние 30 дней</div></div>
+            <button class="iconbtn">＋</button>
+          </div>
+
+          <div class="sumgrid">
+            <div class="sum"><div class="v" style="color:#b3a6ff">🔥 12</div><div class="l">текущий стрик</div></div>
+            <div class="sum"><div class="v" style="color:#4cc38a">83%</div><div class="l">выполнение целей</div></div>
+            <div class="sum"><div class="v">4.1</div><div class="l">среднее / день</div></div>
+            <div class="sum"><div class="v">8 ноя</div><div class="l">лучший день</div></div>
+          </div>
+
+          <div class="card" style="--goal-color:#e6a23c">
+            <div class="chart-head">
+              <div><div class="t">⏰ Пробуждение</div><div class="g">тепловая карта · всё время</div></div>
+              <span class="chip" style="min-height:34px;padding:6px 10px;font-size:11.5px">редакт.</span>
+            </div>
+            <div class="heat" id="heat"></div>
+            <div class="legend">меньше
+              <i style="background:rgba(255,255,255,.05)"></i>
+              <i style="background:#8a6a2a"></i>
+              <i style="background:#c08a3c"></i>
+              <i style="background:#e6a23c"></i>
+              больше
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="chart-head">
+              <div><div class="t">💪 Разминка</div><div class="g">линейный график · 30 дней</div></div>
+              <span class="chip" style="min-height:34px;padding:6px 10px;font-size:11.5px">сумма</span>
+            </div>
+            <div class="line-wrap">
+              <svg viewBox="0 0 300 130" width="100%" id="line"></svg>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="chart-head">
+              <div><div class="t">🥤 Вода</div><div class="g">bar-chart · 7 дней</div></div>
+              <span class="chip" style="min-height:34px;padding:6px 10px;font-size:11.5px">среднее</span>
+            </div>
+            <div class="line-wrap"><svg viewBox="0 0 300 120" width="100%" id="bars"></svg></div>
+          </div>
+
+          <div class="card">
+            <div class="chart-head">
+              <div><div class="t">📚 Чтение</div><div class="g">кольцевой прогресс · месяц</div></div>
+            </div>
+            <div class="ringbig" style="--p:73">
+              <div class="center"><div class="pct">73%</div><div class="pl">22 из 30 дней</div></div>
+            </div>
+          </div>
+
+          <div class="layout-hint">⠿ карточки перетаскиваются на свободные координаты</div>
+        </div>
+        <button class="fab">＋</button>
+      </div>
+    </div>
+
+    <!-- ═══════════ GOAL EDITOR ═══════════ -->
+    <div class="frame-wrap">
+      <div class="frame-label">4 · Конструктор цели (модальное окно)</div>
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span>📶 🔋</span></div>
+        <div class="screen" style="padding-top:16px">
+          <div class="topnav" style="margin-top:0">
+            <button class="iconbtn ghost">✕</button>
+            <div class="title" style="font-size:17px">Новая цель</div>
+            <button class="btn primary" style="min-height:40px;padding:0 16px;border-radius:13px">Сохранить</button>
+          </div>
+
+          <div class="card">
+            <div class="field">
+              <label>Название</label>
+              <input class="input" value="Разминка">
+            </div>
+            <div class="field">
+              <label>Тип</label>
+              <div class="types">
+                <div class="type-opt" data-type><span class="ic">✓</span>Binary<br><small style="color:var(--text-faint)">да / нет</small></div>
+                <div class="type-opt on" data-type><span class="ic">＋</span>Counter<br><small style="color:var(--text-faint)">с целью</small></div>
+                <div class="type-opt" data-type><span class="ic">◷</span>Tracker<br><small style="color:var(--text-faint)">без цели</small></div>
+              </div>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+              <div class="field"><label>Цель</label><input class="input" value="3"></div>
+              <div class="field"><label>Шаг</label><input class="input" value="1"></div>
+            </div>
+            <div class="field"><label>Единица</label><input class="input" value="мин"></div>
+            <div class="field">
+              <label>Иконка</label>
+              <div class="emoji-pick">
+                <div class="emoji on">💪</div><div class="emoji">⏰</div><div class="emoji">🥤</div>
+                <div class="emoji">📚</div><div class="emoji">🧘</div><div class="emoji">🚭</div>
+                <div class="emoji">😴</div><div class="emoji">＋</div>
+              </div>
+            </div>
+            <div class="field" style="margin-bottom:6px">
+              <label>Цвет</label>
+              <div class="swatches">
+                <div class="sw on" style="background:#7c6ff0"></div><div class="sw" style="background:#4cc38a"></div>
+                <div class="sw" style="background:#3ab0f0"></div><div class="sw" style="background:#e6a23c"></div>
+                <div class="sw" style="background:#e05c5c"></div><div class="sw" style="background:#d068b8"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="section-title">Архив</div>
+          <div class="card" style="display:flex;align-items:center;gap:12px">
+            <div class="goal-icon" style="width:40px;height:40px;flex:0 0 40px;font-size:17px;opacity:.6">🚭</div>
+            <div style="flex:1">
+              <div style="font-size:14px;font-weight:600;color:var(--text-muted)">Без сигарет</div>
+              <div class="goal-meta">архив · история не удаляется</div>
+            </div>
+            <span class="chip" style="min-height:36px">восстановить</span>
+          </div>
+        </div>
+
+        <div class="sheet">
+          <div class="panel">
+            <div class="grab"></div>
+            <div style="text-align:center;font-size:13px;color:var(--text-muted);margin-bottom:10px">Время пробуждения</div>
+            <div class="timegrid">
+              <div class="timecol"><b>06</b><b class="sel">07</b><b>08</b></div>
+              <div class="colon">:</div>
+              <div class="timecol"><b>15</b><b>25</b><b class="sel">30</b><b>45</b></div>
+            </div>
+            <div class="media-actions" style="margin-top:14px">
+              <button class="btn soft">Отмена</button>
+              <button class="btn primary">Готово</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+/* ── gallery cards ── */
+const ggrid = document.getElementById('ggrid');
+const days = [];
+for (let d = 23; d >= 1; d--) days.push(d);
+const tints = ['#3f4a5a','#5a4a3f','#3f5a4a','#4a3f5a','#54394a','#39424f'];
+const texts = [
+  'Спокойное утро, длинная прогулка и много мыслей о будущем проекта…',
+  'Дождь весь день. Хорошо поработал, но забыл про растяжку.',
+  'Встреча с друзьями, много воды, мало сна. Завтра встану раньше.',
+  'Лучший день за неделю: спорт, чтение, тишина.',
+  'Хаос и дедлайны, но сохранил режим.',
+  '',
+];
+const dots = ['⏰','💪','🥤','📚','🚭'];
+const dotc = ['#e6a23c','#7c6ff0','#3ab0f0','#4cc38a','#e05c5c'];
+days.slice(0,9).forEach((d,i)=>{
+  const hasPhoto = d%3 !== 0;
+  const card = document.createElement('div');
+  card.className = 'gcard';
+  const done = [];
+  let seed = d*7+i;
+  dots.forEach((e,j)=>{ seed=(seed*9301+49297)%233280; if((seed/233280)>0.42) done.push(j); });
+  const preview = texts[(d+i)%texts.length] || '—';
+  card.innerHTML = `
+    <div class="gthumb" style="--gtint:${tints[(d+i)%tints.length]}">
+      ${hasPhoto
+        ? `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:26px">${['🌄','☕','🌿','📓','🌧','🏙','🥗','🌙','🚶'][i%9]}</div>`
+        : `<div class="bigdate">${d}</div>`}
+    </div>
+    <div class="gbody">
+      <div class="gtext">${preview}</div>
+      <div class="gdots">${done.map(j=>`<span class="gdot" style="background:${dotc[j]}33;color:${dotc[j]}">${dots[j]}</span>`).join('')}</div>
+    </div>`;
+  ggrid.appendChild(card);
+});
+
+/* ── GitHub-style heatmap ── */
+const heat = document.getElementById('heat');
+let s = 42;
+const rnd = () => { s = (s*9301+49297)%233280; return s/233280; };
+for (let c = 0; c < 20; c++) for (let r = 0; r < 7; r++) {
+  const v = rnd();
+  const cell = document.createElement('i');
+  cell.title = 'value ' + v.toFixed(2);
+  cell.style.background = v>.75 ? '#e6a23c' : v>.55 ? '#c08a3c' : v>.3 ? '#8a6a2a' : v>.12 ? '#584627' : 'rgba(255,255,255,.05)';
+  cell.style.animation = `enter .3s cubic-bezier(.22,1,.36,1) both`;
+  cell.style.animationDelay = (c*0.012 + r*0.02) + 's';
+  heat.appendChild(cell);
+}
+
+/* ── line chart ── */
+const line = document.getElementById('line');
+const pts = [];
+let ls = 7;
+for (let i = 0; i < 30; i++) { ls = (ls*9301+49297)%233280; pts.push(20 + (ls/233280)*90); }
+const W=300, H=130, yTop=10, yBottom=118;
+const xs = i => 6 + i*(W-12)/29;
+const ys = v => yBottom - (v/110)*(yBottom-yTop);
+let d1 = `M ${xs(0)} ${ys(pts[0])}`, d2='';
+for (let i=1;i<30;i++){ const x=xs(i), y=ys(pts[i]); if(i%5===0) d1+=` L ${x} ${y}`; else d2+=` L ${x} ${y}`; }
+d1 += d2;
+line.innerHTML = `
+  <line class="grid" x1="6" y1="${yTop+34}" x2="294" y2="${yTop+34}"/>
+  <line class="grid" x1="6" y1="${yTop+70}" x2="294" y2="${yTop+70}"/>
+  <line class="target" x1="6" y1="${ys(75)}" x2="294" y2="${ys(75)}"/>
+  <text class="axis" x="6" y="128">1</text><text class="axis" x="276" y="128">30</text>
+  <text class="axis" x="6" y="10" text-anchor="start">цель 3</text>
+  <path class="linepath" d="${d1}" fill="none" stroke="#7c6ff0" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path class="linepath" d="${d1} L ${xs(29)} ${yBottom} L 6 ${yBottom} Z" fill="rgba(124,111,240,.10)" stroke="none"/>
+  ${[0,4,9,14,19,24,29].map(i=>`<circle cx="${xs(i)}" cy="${ys(pts[i])}" r="3" fill="#7c6ff0" stroke="#262626" stroke-width="1.5"/>`).join('')}`;
+
+/* ── bar chart ── */
+const bars = document.getElementById('bars');
+const vals = [4,6,3,7,5,6,4];
+const labels = ['пн','вт','ср','чт','пт','сб','вс'];
+const bw = 26, gap=(300-7*bw)/8;
+bars.innerHTML = `
+  <line class="grid" x1="6" y1="30" x2="294" y2="30"/>
+  ${vals.map((v,i)=>{
+    const h = v/8*92, x = gap + i*(bw+gap), y = 100-h;
+    return `<g class="bar" style="--h:${h/92}">
+      <rect x="${x}" y="${y}" width="${bw}" height="${h}" rx="7" fill="${v>=6?'#3ab0f0':'rgba(58,176,240,.45)'}">
+      </rect></g>
+      <text class="axis" x="${x+bw/2}" y="114" text-anchor="middle">${labels[i]}</text>`;
+  }).join('')}`;
+</script>
+</body>
+</html>

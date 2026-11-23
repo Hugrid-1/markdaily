@@ -1,0 +1,1968 @@
+import { Notice, TFile, normalizePath } from "obsidian";
+import type { App, EventRef } from "obsidian";
+import {
+  DASHBOARD_PAGE_SIZE,
+  GALLERY_PAGE_SIZE,
+  GOALS_FILE_NAME,
+  SCHEMA_VERSION,
+  STATS_FILE_NAME,
+} from "../constants";
+import {
+  createGoalFromDraft,
+  goalIsCompleted,
+  normalizeGoal,
+  updateGoalFromDraft,
+  type GoalDraft,
+} from "../goals/normalize";
+import { createId } from "../utils/id";
+import {
+  nextCounterValue,
+  toggleBinaryValue,
+} from "../goals/actions";
+import {
+  isValidIsoDate,
+  addIsoDays,
+  diffInDays,
+  lastDays,
+  monthOf,
+  todayIso,
+  yearOf,
+} from "../utils/date";
+import { errorMessage, withContext } from "../utils/errors";
+import { hexColor, isFiniteNumber } from "../utils/numbers";
+import {
+  dayPath,
+  goalsConfigPath,
+  isValidVaultFolder,
+  parseDayPath,
+} from "../utils/paths";
+import {
+  containsSearch,
+  excerptFromBody,
+  firstWords,
+} from "../utils/markdown-text";
+import type {
+  AppSnapshot,
+  AudioEntry,
+  Chart,
+  ChartAggregation,
+  ChartLayout,
+  ChartPeriod,
+  ChartType,
+  DashboardState,
+  DayCardData,
+  DayData,
+  DesktopRect,
+  GalleryState,
+  Goal,
+  GoalStatus,
+  GoalValue,
+  GoalValues,
+  JournalSettings,
+} from "../types";
+import { cloneSettings, validateSettings } from "../settings/settings-utils";
+import { JournalRepository } from "./journal-repository";
+import { GoalsRepository } from "./goals-repository";
+import { StatsRepository } from "./stats-repository";
+import { MediaService } from "./media-service";
+import { findMarkdownReferences } from "./media-references";
+import { parseMarkdownDocument } from "./markdown";
+import { normalizeGoalValues } from "./day-schema";
+import { normalizeWikiLink, wikiLinkTarget } from "../utils/wiki";
+import {
+  calculateChart,
+  currentStreak,
+  wellbeingCorrelation,
+  type ChartCalculationResult,
+  type WellbeingCorrelation,
+  daysFromEntriesToToday,
+  overallCompletionPercent,
+} from "../stats/calculate";
+import { systemWellbeingGoals } from "../goals/system";
+
+export type Flusher = () => Promise<void>;
+
+export interface ChartDraft {
+  goalId: string;
+  title: string;
+  type: ChartType;
+  period: ChartPeriod;
+  periodDays: number;
+  aggregation: ChartAggregation;
+  color: string;
+}
+
+export interface MediaSaveResult {
+  links: string[];
+  errors: string[];
+}
+
+export interface MediaRemovalResult {
+  unlinked: boolean;
+  fileTrashed: boolean;
+  message: string | null;
+}
+
+export interface StoreInitializationOptions {
+  app: App;
+  rawSettings: unknown;
+  persistSettings: (settings: JournalSettings) => Promise<void>;
+  registerEvent: (ref: EventRef) => void;
+}
+
+function cloneDay(day: DayData): DayData {
+  return {
+    ...day,
+    goals: { ...day.goals },
+    photos: [...day.photos],
+    audio: day.audio.map((entry) => ({ ...entry })),
+  };
+}
+
+function createGalleryState(): GalleryState {
+  return {
+    year: null,
+    month: null,
+    query: "",
+    results: [],
+    totalDates: [],
+    loadedCount: 0,
+    loading: false,
+    scanning: false,
+    error: null,
+  };
+}
+
+function createDashboardState(): DashboardState {
+  return {
+    query: "",
+    fromDate: null,
+    toDate: null,
+    results: [],
+    totalDates: [],
+    loadedCount: 0,
+    loading: false,
+    scanning: false,
+    error: null,
+  };
+}
+
+export class AppStore {
+  private listeners = new Set<() => void>();
+  private settings: JournalSettings;
+  private snapshot: AppSnapshot;
+  private journal: JournalRepository;
+  private goalsRepository: GoalsRepository;
+  private statsRepository: StatsRepository;
+  private media: MediaService;
+  private statsEntries = new Map<string, GoalValues>();
+  private statsIndexPromise: Promise<void> | null = null;
+  private calculationVersion = 0;
+  private chartCache = new Map<string, ChartCalculationResult>();
+  private dayFiles = new Map<string, TFile>();
+  private galleryDates: string[] = [];
+  private galleryCache = new Map<string, DayCardData>();
+  private dashboardCache = new Map<string, DayCardData>();
+  private dashboardLoadToken = 0;
+  private dashboardSearchToken = 0;
+  private dayLoadToken = 0;
+  private galleryLoadToken = 0;
+  private searchToken = 0;
+  private dayMutationQueue: Promise<unknown> = Promise.resolve();
+  private flushers = new Set<Flusher>();
+  private selfWrites = new Map<string, number>();
+  private midnightTimer: number | null = null;
+
+  constructor(private readonly options: StoreInitializationOptions) {
+    this.settings = validateSettings(options.rawSettings);
+    const today = todayIso();
+    this.journal = new JournalRepository(options.app, () => this.settings);
+    this.goalsRepository = new GoalsRepository(options.app, () => this.settings);
+    this.statsRepository = new StatsRepository(options.app, () => this.settings);
+    this.media = new MediaService(options.app, () => this.settings);
+
+    this.snapshot = {
+      settings: cloneSettings(this.settings),
+      goals: [],
+      charts: [],
+      layouts: [],
+      selectedDate: today,
+      today,
+      day: null,
+      gallery: createGalleryState(),
+      dashboard: createDashboardState(),
+      statsReady: false,
+      statsVersion: 0,
+      issues: [],
+    };
+
+    if (typeof globalThis.window === "undefined") {
+      this.midnightTimer = null;
+    } else {
+      this.midnightTimer = window.setInterval(
+        () => this.checkTodayRollover(),
+        60_000,
+      );
+    }
+  }
+
+  get app(): App {
+    return this.options.app;
+  }
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+
+  getSnapshot = (): AppSnapshot => this.snapshot;
+
+  async initialize(): Promise<void> {
+    const today = todayIso();
+    this.setState({ today, selectedDate: today });
+
+    try {
+      await this.journal.ensureFolders(today);
+      if (isValidVaultFolder(this.settings.attachmentsFolder)) {
+        await this.journal.ensureFolder(this.settings.attachmentsFolder);
+      }
+
+      await Promise.all([this.reloadGoals(), this.reloadStats()]);
+      await this.refreshGalleryIndex();
+      this.registerVaultEvents();
+    } catch (error) {
+      this.report("Не удалось инициализировать Daily Journal Pro", error);
+    }
+  }
+
+  dispose(): void {
+    if (this.midnightTimer !== null) {
+      window.clearInterval(this.midnightTimer);
+      this.midnightTimer = null;
+    }
+
+    this.flushers.clear();
+    this.listeners.clear();
+    this.chartCache.clear();
+    this.galleryCache.clear();
+    this.dashboardCache.clear();
+    this.dayFiles.clear();
+    this.statsEntries.clear();
+  }
+
+  async flushAll(): Promise<void> {
+    const current = Array.from(this.flushers);
+
+    for (const flusher of current) {
+      try {
+        await flusher();
+      } catch (error) {
+        this.report("Не удалось сохранить изменения", error);
+      }
+    }
+  }
+
+  registerFlusher(flusher: Flusher): () => void {
+    this.flushers.add(flusher);
+    return () => this.flushers.delete(flusher);
+  }
+
+  async selectDate(date: string): Promise<void> {
+    if (!isValidIsoDate(date)) {
+      this.report("Некорректная дата", new Error(date));
+      return;
+    }
+
+    await this.flushAll();
+
+    if (
+      this.snapshot.selectedDate === date &&
+      this.snapshot.day?.data?.date === date
+    ) {
+      return;
+    }
+
+    this.setState({ selectedDate: date });
+    await this.openDay(date, true);
+  }
+
+  async openToday(): Promise<void> {
+    await this.selectDate(todayIso());
+  }
+
+  async openDay(date: string, create = false): Promise<DayData | null> {
+    if (!isValidIsoDate(date)) {
+      throw new Error(`Некорректная дата: ${date}`);
+    }
+
+    const token = ++this.dayLoadToken;
+    const previous =
+      this.snapshot.day?.date === date ? this.snapshot.day?.data ?? null : null;
+
+    this.setState({
+      selectedDate: date,
+      day: {
+        date,
+        data: previous,
+        status: "loading",
+        error: null,
+      },
+    });
+
+    try {
+      const file = await this.journal.resolveFile(date, create);
+      this.touchSelfWrite(file.path);
+      const data = await this.journal.readDay(file, date);
+
+      if (token !== this.dayLoadToken) {
+        return data;
+      }
+
+      this.statsEntries.set(date, { ...data.goals });
+      this.upsertGalleryCard(this.createCard(date, data));
+      this.setState({ day: { date, data: cloneDay(data), status: "ready", error: null } });
+      return data;
+    } catch (error) {
+      if (token === this.dayLoadToken) {
+        this.setState({
+          day: {
+            date,
+            data: previous,
+            status: "error",
+            error: errorMessage(error),
+          },
+        });
+      }
+
+      throw withContext("Не удалось открыть день", error);
+    }
+  }
+
+  async reloadSelectedDay(): Promise<void> {
+    await this.openDay(this.snapshot.selectedDate, true);
+  }
+
+  async saveText(body: string): Promise<void> {
+    const { data } = this.requireDay();
+    const statusBefore =
+      this.snapshot.day?.status === "saving" ? "saving" : "ready";
+
+    this.setState({
+      day: { ...this.snapshot.day!, data: cloneDay(data), status: "saving", error: null },
+    });
+
+    try {
+      const saved = await this.queueDay(() =>
+        this.journal.updateBody(data.date, body),
+      );
+      this.markSelfSaved(data.date);
+      this.applySavedDay(saved, statusBefore);
+    } catch (error) {
+      this.setState({
+        day: { ...this.snapshot.day!, data, status: "error", error: errorMessage(error) },
+      });
+      throw withContext("Не удалось сохранить текст", error);
+    }
+  }
+
+  setGoalValue(
+    date: string,
+    goalId: string,
+    value: GoalValue | null,
+  ): Promise<void> {
+    return this.applyDayMutation(
+      date,
+      (day) => {
+        const goals = { ...day.goals };
+        if (value === null) {
+          delete goals[goalId];
+        } else {
+          goals[goalId] = value;
+        }
+        day.goals = goals;
+      },
+      (day) => this.journal.setGoalValue(day.date, goalId, value),
+      "Не удалось сохранить цель",
+    );
+  }
+
+  async incrementGoal(
+    date: string,
+    goalId: string,
+    delta: number,
+  ): Promise<void> {
+    const goal = this.getGoalById(goalId);
+    const current = this.snapshot.day?.data?.goals[goalId] ?? null;
+
+    if (!goal) {
+      throw new Error(`Цель не найдена: ${goalId}`);
+    }
+
+    const next =
+      goal.type === "binary"
+        ? toggleBinaryValue(goal, current)
+        : nextCounterValue(goal, current, delta);
+
+    await this.setGoalValue(date, goalId, next);
+  }
+
+  async setBinaryValue(
+    date: string,
+    goalId: string,
+    value: GoalValue | null,
+  ): Promise<void> {
+    await this.setGoalValue(date, goalId, value);
+  }
+
+  async setWellbeing(
+    date: string,
+    patch: { mood?: number | null; energy?: number | null },
+  ): Promise<void> {
+    await this.applyDayMutation(
+      date,
+      (day) => {
+        const goals = { ...day.goals };
+
+        if (patch.mood !== undefined) {
+          if (patch.mood === null) {
+            delete goals.djp_mood;
+          } else {
+            goals.djp_mood = patch.mood;
+          }
+        }
+
+        if (patch.energy !== undefined) {
+          if (patch.energy === null) {
+            delete goals.djp_energy;
+          } else {
+            goals.djp_energy = patch.energy;
+          }
+        }
+
+        day.goals = goals;
+      },
+      (day) => this.journal.setGoalValues(day.date, day.goals),
+      "Не удалось сохранить самочувствие",
+    );
+  }
+
+  async closeDay(date: string): Promise<void> {
+    await this.flushAll();
+    await this.applyDayMutation(
+      date,
+      (day) => {
+        day.closedAt = new Date().toISOString();
+      },
+      (day) => this.journal.setClosedAt(day.date, day.closedAt),
+      "Не удалось завершить день",
+    );
+  }
+
+  async reopenDay(date: string): Promise<void> {
+    await this.applyDayMutation(
+      date,
+      (day) => {
+        day.closedAt = null;
+      },
+      (day) => this.journal.setClosedAt(day.date, null),
+      "Не удалось снова открыть день",
+    );
+  }
+
+  async addPhotoFiles(files: File[]): Promise<MediaSaveResult> {
+    const { data } = this.requireDay();
+    const links: string[] = [];
+    const errors: string[] = [];
+
+    for (const file of files) {
+      try {
+        const saved = await this.media.savePhoto(data.date, file);
+        const normalized = normalizeWikiLink(saved.link);
+        if (normalized && !data.photos.includes(normalized)) {
+          links.push(normalized);
+        }
+      } catch (error) {
+        errors.push(`${file.name}: ${errorMessage(error)}`);
+      }
+    }
+
+    if (links.length === 0) {
+      if (errors.length > 0) {
+        throw new Error(errors.join("\n"));
+      }
+      return { links, errors };
+    }
+
+    await this.applyDayMutation(
+      data.date,
+      (day) => {
+        day.photos = Array.from(new Set([...day.photos, ...links]));
+      },
+      (day) => this.journal.setPhotos(day.date, day.photos),
+      "Не удалось добавить фото",
+    );
+
+    return { links, errors };
+  }
+
+  async addAudioBlob(blob: Blob, duration: number): Promise<AudioEntry> {
+    const { data } = this.requireDay();
+    const saved = await this.media.saveAudio(data.date, blob);
+    const link = normalizeWikiLink(saved.link);
+
+    if (!link) {
+      throw new Error("Не удалось сформировать ссылку на аудиофайл");
+    }
+
+    const entry: AudioEntry = {
+      link,
+      duration: Number.isFinite(duration) ? Math.max(0, duration) : null,
+      createdAt: new Date().toISOString(),
+    };
+
+    await this.applyDayMutation(
+      data.date,
+      (day) => {
+        if (!day.audio.some((item) => item.link === link)) {
+          day.audio = [...day.audio, entry];
+        }
+      },
+      (day) => this.journal.setAudio(day.date, day.audio),
+      "Не удалось сохранить голосовую заметку",
+    );
+
+    return entry;
+  }
+
+  async movePhoto(from: number, to: number): Promise<void> {
+    const { data } = this.requireDay();
+    if (
+      from < 0 ||
+      to < 0 ||
+      from >= data.photos.length ||
+      to >= data.photos.length ||
+      from === to
+    ) {
+      return;
+    }
+
+    const next = [...data.photos];
+    const [moved] = next.splice(from, 1);
+    if (!moved) {
+      return;
+    }
+    next.splice(to, 0, moved);
+
+    await this.applyDayMutation(
+      data.date,
+      (day) => {
+        day.photos = next;
+      },
+      (day) => this.journal.setPhotos(day.date, day.photos),
+      "Не удалось изменить порядок фото",
+    );
+  }
+
+  async removePhoto(
+    link: string,
+    deleteFile: boolean,
+  ): Promise<MediaRemovalResult> {
+    const { data } = this.requireDay();
+    const photos = data.photos.filter((item) => item !== link);
+
+    return this.removeMedia(
+      link,
+      photos,
+      null,
+      deleteFile,
+      data.date,
+    );
+  }
+
+  async removeAudio(
+    link: string,
+    deleteFile: boolean,
+  ): Promise<MediaRemovalResult> {
+    const { data } = this.requireDay();
+    const audio = data.audio.filter((item) => item.link !== link);
+
+    return this.removeMedia(
+      link,
+      null,
+      audio,
+      deleteFile,
+      data.date,
+    );
+  }
+
+  async removeMedia(
+    link: string,
+    photos: string[] | null,
+    audio: AudioEntry[] | null,
+    deleteFile: boolean,
+    date: string,
+  ): Promise<MediaRemovalResult> {
+    const target = wikiLinkTarget(link);
+    const file = target
+      ? this.app.vault.getAbstractFileByPath(normalizePath(target))
+      : null;
+
+    if (deleteFile && file instanceof TFile) {
+      const references = await findMarkdownReferences(
+        this.app,
+        file.path,
+        normalizePath(dayPath(this.settings, date)),
+      );
+
+      if (references.length > 0) {
+        await this.persistMediaOrder(date, photos, audio);
+        return {
+          unlinked: true,
+          fileTrashed: false,
+          message:
+            `Файл используется ещё в ${references.length} заметках и был только отвязан`,
+        };
+      }
+    }
+
+    await this.persistMediaOrder(date, photos, audio);
+
+    if (deleteFile && file instanceof TFile) {
+      try {
+        await this.app.fileManager.trashFile(file);
+        return {
+          unlinked: true,
+          fileTrashed: true,
+          message: null,
+        };
+      } catch (error) {
+        return {
+          unlinked: true,
+          fileTrashed: false,
+          message: `Ссылка удалена, но файл не перемещён в корзину: ${errorMessage(error)}`,
+        };
+      }
+    }
+
+    return {
+      unlinked: true,
+      fileTrashed: false,
+      message: null,
+    };
+  }
+
+  async createGoal(draft: GoalDraft): Promise<Goal> {
+    const existing = this.snapshot.goals;
+    const goal = normalizeGoal(
+      createGoalFromDraft(draft, existing),
+      existing.length,
+      new Set(existing.map((item) => item.id)),
+    );
+
+    if (!goal) {
+      throw new Error("Не удалось создать цель");
+    }
+
+    const saved = await this.replaceGoals([...existing, goal]);
+    return saved.find((item) => item.id === goal.id) ?? goal;
+  }
+
+  async updateGoal(goalId: string, draft: GoalDraft): Promise<Goal> {
+    const current = this.getGoalById(goalId);
+    if (!current) {
+      throw new Error(`Цель не найдена: ${goalId}`);
+    }
+
+    const updated = updateGoalFromDraft(current, draft);
+
+    if (!updated) {
+      throw new Error("Не удалось обновить цель");
+    }
+
+    const saved = await this.replaceGoals(
+      this.snapshot.goals.map((item) => (item.id === goalId ? updated : item)),
+    );
+
+    return saved.find((item) => item.id === goalId) ?? updated;
+  }
+
+  async setGoalStatus(goalId: string, status: GoalStatus): Promise<void> {
+    await this.replaceGoals(
+      this.snapshot.goals.map((item) =>
+        item.id === goalId
+          ? { ...item, status, updatedAt: new Date().toISOString() }
+          : item,
+      ),
+    );
+  }
+
+  async reorderGoals(goalIds: string[]): Promise<void> {
+    const byId = new Map(this.snapshot.goals.map((goal) => [goal.id, goal] as const));
+    const ordered: Goal[] = [];
+
+    for (const goalId of goalIds) {
+      const goal = byId.get(goalId);
+      if (goal) {
+        ordered.push({ ...goal, order: ordered.length });
+        byId.delete(goalId);
+      }
+    }
+
+    for (const goal of byId.values()) {
+      ordered.push({ ...goal, order: ordered.length });
+    }
+
+    await this.replaceGoals(ordered);
+  }
+
+  async createChart(draft: ChartDraft): Promise<Chart> {
+    const timestamp = new Date().toISOString();
+    const chart: Chart = {
+      id: createId("chart"),
+      goalId: draft.goalId,
+      title: draft.title.trim().slice(0, 120),
+      type: draft.type,
+      period: draft.period,
+      periodDays:
+        draft.period === "all"
+          ? null
+          : Math.max(1, Math.min(3650, Math.round(draft.periodDays || 30))),
+      aggregation: draft.aggregation,
+      color: draft.color ? hexColor(draft.color) : null,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    };
+
+    const charts = [...this.snapshot.charts, chart];
+    const layouts = [
+      ...this.snapshot.layouts,
+      {
+        chartId: chart.id,
+        desktop: {
+          x: 16 + (this.snapshot.charts.length % 2) * 440,
+          y: 16 + Math.floor(this.snapshot.charts.length / 2) * 320,
+          width: 416,
+          height: 292,
+        },
+        mobileOrder: this.snapshot.charts.length,
+      },
+    ];
+
+    await this.replaceStats(charts, layouts);
+    return chart;
+  }
+
+  async updateChart(chartId: string, draft: ChartDraft): Promise<void> {
+    const current = this.snapshot.charts.find((chart) => chart.id === chartId);
+    if (!current) {
+      throw new Error(`График не найден: ${chartId}`);
+    }
+
+    await this.replaceStats(
+      this.snapshot.charts.map((chart) =>
+        chart.id === chartId
+          ? {
+              ...chart,
+              goalId: draft.goalId,
+              title: draft.title.trim().slice(0, 120),
+              type: draft.type,
+              period: draft.period,
+              periodDays:
+                draft.period === "all"
+                  ? null
+                  : Math.max(
+                      1,
+                      Math.min(3650, Math.round(draft.periodDays || 30)),
+                    ),
+              aggregation: draft.aggregation,
+              color: draft.color ? hexColor(draft.color) : null,
+              updatedAt: new Date().toISOString(),
+            }
+          : chart,
+      ),
+      this.snapshot.layouts,
+    );
+  }
+
+  async setAllChartPeriods(
+    period: ChartPeriod,
+    periodDays: number | null,
+  ): Promise<void> {
+    const safeDays =
+      period === "all" || periodDays === null
+        ? null
+        : Math.max(1, Math.min(3650, Math.round(periodDays)));
+
+    await this.replaceStats(
+      this.snapshot.charts.map((chart) => ({
+        ...chart,
+        period,
+        periodDays: safeDays,
+        updatedAt: new Date().toISOString(),
+      })),
+      this.snapshot.layouts,
+    );
+  }
+
+  async deleteChart(chartId: string): Promise<void> {
+    await this.replaceStats(
+      this.snapshot.charts.filter((chart) => chart.id !== chartId),
+      this.snapshot.layouts.filter((layout) => layout.chartId !== chartId),
+    );
+  }
+
+  async saveDesktopLayout(
+    chartId: string,
+    rect: DesktopRect,
+  ): Promise<void> {
+    const nextLayouts = this.snapshot.layouts.map((layout) =>
+      layout.chartId === chartId
+        ? {
+            ...layout,
+            desktop: {
+              x: Math.max(0, Math.round(rect.x)),
+              y: Math.max(0, Math.round(rect.y)),
+              width: Math.max(280, Math.round(rect.width)),
+              height: Math.max(180, Math.round(rect.height)),
+            },
+          }
+        : layout,
+    );
+
+    await this.replaceStats(this.snapshot.charts, nextLayouts);
+  }
+
+  async saveDesktopLayouts(
+    entries: Readonly<Record<string, DesktopRect>>,
+  ): Promise<void> {
+    await this.replaceStats(
+      this.snapshot.charts,
+      this.snapshot.layouts.map((layout) => {
+        const rect = entries[layout.chartId];
+        if (!rect) {
+          return layout;
+        }
+
+        return {
+          ...layout,
+          desktop: {
+            x: Math.max(0, Math.round(rect.x)),
+            y: Math.max(0, Math.round(rect.y)),
+            width: Math.max(280, Math.round(rect.width)),
+            height: Math.max(180, Math.round(rect.height)),
+          },
+        };
+      }),
+    );
+  }
+
+  async saveMobileOrder(chartIds: string[]): Promise<void> {
+    const position = new Map(chartIds.map((id, index) => [id, index] as const));
+    await this.replaceStats(
+      this.snapshot.charts,
+      this.snapshot.layouts.map((layout) => ({
+        ...layout,
+        mobileOrder: position.get(layout.chartId) ?? layout.mobileOrder,
+      })),
+    );
+  }
+
+  async calculateChart(
+    chart: Chart,
+  ): Promise<ChartCalculationResult | null> {
+    const goal = this.getGoalById(chart.goalId);
+    if (!goal) {
+      return null;
+    }
+
+    await this.ensureStatsIndex();
+    const cacheKey = `${chart.id}|${chart.updatedAt}|${goal.updatedAt}|${this.calculationVersion}`;
+    const cached = this.chartCache.get(cacheKey);
+    if (cached) {
+      return cached;
+    }
+
+    const first = this.firstEntryDate();
+    const result = calculateChart(
+      goal,
+      chart,
+      this.statsEntries,
+      this.snapshot.today,
+      first,
+    );
+
+    if (this.chartCache.size > 60) {
+      this.chartCache.clear();
+    }
+    this.chartCache.set(cacheKey, result);
+    return result;
+  }
+
+  async overallSummary(): Promise<{
+    currentStreak: number;
+    completionPercent: number;
+    averageNumeric: number;
+    bestDay: string;
+  }> {
+    await this.ensureStatsIndex();
+    const active = this.snapshot.goals.filter(
+      (goal) => goal.status === "active" && !goal.system,
+    );
+    const thirtyDates = daysFromEntriesToToday(
+      this.firstEntryDate(),
+      this.snapshot.today,
+      30,
+    );
+
+    const percent = overallCompletionPercent(
+      active,
+      this.statsEntries,
+      thirtyDates,
+    );
+
+    const completedGoalsOn = (date: string): number => {
+      const values = this.statsEntries.get(date);
+      return active.reduce(
+        (count, goal) =>
+          count +
+          (goalIsCompleted(goal, values?.[goal.id] ?? null) ? 1 : 0),
+        0,
+      );
+    };
+
+    const hasActiveCompletion = (date: string): boolean =>
+      active.length > 0 && completedGoalsOn(date) > 0;
+
+    let cursor = hasActiveCompletion(this.snapshot.today)
+      ? this.snapshot.today
+      : addIsoDays(this.snapshot.today, -1);
+
+    let currentStreak = 0;
+    while (hasActiveCompletion(cursor) && currentStreak <= 10_000) {
+      currentStreak += 1;
+      cursor = addIsoDays(cursor, -1);
+    }
+
+    let bestDay = this.snapshot.today;
+    let bestCompleted = 0;
+    let completedTotal = 0;
+
+    for (const date of thirtyDates) {
+      const completed = completedGoalsOn(date);
+      completedTotal += completed;
+
+      if (completed > bestCompleted) {
+        bestCompleted = completed;
+        bestDay = date;
+      }
+    }
+
+    return {
+      currentStreak,
+      completionPercent: percent,
+      averageNumeric:
+        thirtyDates.length > 0 ? completedTotal / thirtyDates.length : 0,
+      bestDay,
+    };
+  }
+
+  async goalProgress(goalId: string): Promise<{
+    total: number;
+    days: number;
+    daysLeft: number | null;
+    requiredPerDay: number | null;
+    recentPace: number | null;
+    onTrack: boolean | null;
+  }> {
+    const goal = this.getGoalById(goalId);
+    if (!goal) {
+      throw new Error(`Цель не найдена: ${goalId}`);
+    }
+
+    await this.ensureStatsIndex();
+
+    let total = 0;
+    let days = 0;
+
+    for (const values of this.statsEntries.values()) {
+      const value = values[goalId];
+      if (isFiniteNumber(value)) {
+        total += value;
+        days += 1;
+      }
+    }
+
+    const today = this.snapshot.today;
+    const daysLeft =
+      goal.deadline !== null ? diffInDays(today, goal.deadline) : null;
+
+    const remaining = goal.target !== null ? goal.target - total : null;
+    const requiredPerDay =
+      remaining !== null && daysLeft !== null && daysLeft > 0
+        ? Math.max(0, remaining / daysLeft)
+        : null;
+
+    const windowStart = addIsoDays(today, -13);
+    let recent = 0;
+    for (let cursor = windowStart; cursor <= today; cursor = addIsoDays(cursor, 1)) {
+      const value = this.statsEntries.get(cursor)?.[goalId];
+      if (isFiniteNumber(value)) {
+        recent += value;
+      }
+    }
+
+    const recentPace = recent / 14;
+
+    return {
+      total,
+      days,
+      daysLeft,
+      requiredPerDay,
+      recentPace,
+      onTrack:
+        requiredPerDay === null
+          ? null
+          : (remaining !== null && remaining <= 0) ||
+            recentPace >= requiredPerDay,
+    };
+  }
+
+  async goalStats(goalId: string): Promise<{
+    percent30: number;
+    streak: number;
+  }> {
+    const goal = this.getGoalById(goalId);
+    if (!goal) {
+      throw new Error(`Цель не найдена: ${goalId}`);
+    }
+
+    await this.ensureStatsIndex();
+    const dates = lastDays(this.snapshot.today, 30);
+
+    return {
+      percent30: overallCompletionPercent([goal], this.statsEntries, dates),
+      streak: currentStreak(goal, this.statsEntries, this.snapshot.today),
+    };
+  }
+
+  async wellbeingSummary(): Promise<WellbeingCorrelation> {
+    await this.ensureStatsIndex();
+    const active = this.snapshot.goals.filter(
+      (goal) => goal.status === "active" && !goal.system,
+    );
+    const dates = daysFromEntriesToToday(
+      this.firstEntryDate(),
+      this.snapshot.today,
+      90,
+    );
+
+    return wellbeingCorrelation(this.statsEntries, active, dates);
+  }
+
+  async reloadGoals(): Promise<void> {
+    try {
+      const saved = await this.goalsRepository.load();
+      this.setState({ goals: [...saved, ...systemWellbeingGoals(saved)] });
+      this.bumpCalculations();
+    } catch (error) {
+      this.report("Не удалось загрузить конфигурацию целей", error);
+      this.setState({
+        goals: [],
+        issues: [errorMessage(error)],
+      });
+    }
+  }
+
+  async reloadStats(): Promise<void> {
+    try {
+      const contents = await this.statsRepository.load();
+      this.setState({
+        charts: contents.charts,
+        layouts: contents.layouts,
+      });
+      this.bumpCalculations();
+    } catch (error) {
+      this.report("Не удалось загрузить конфигурацию статистики", error);
+    }
+  }
+
+  async saveSettings(patch: Partial<JournalSettings>): Promise<void> {
+    const next = validateSettings({ ...this.settings, ...patch });
+    this.settings = next;
+
+    try {
+      await this.options.persistSettings(cloneSettings(next));
+      this.setState({ settings: cloneSettings(next) });
+
+      await this.journal.ensureFolders(this.snapshot.selectedDate);
+      if (isValidVaultFolder(next.attachmentsFolder)) {
+        await this.journal.ensureFolder(next.attachmentsFolder);
+      }
+
+      await Promise.all([this.reloadGoals(), this.reloadStats()]);
+      await this.refreshGalleryIndex();
+    } catch (error) {
+      throw withContext("Не удалось сохранить настройки", error);
+    }
+  }
+
+  getGoalById(goalId: string): Goal | undefined {
+    return this.snapshot.goals.find((goal) => goal.id === goalId);
+  }
+
+  getGoals(includeArchived = false): Goal[] {
+    return includeArchived
+      ? this.snapshot.goals
+      : this.snapshot.goals.filter((goal) => goal.status === "active");
+  }
+
+  isHapticsEnabled(): boolean {
+    return this.settings.hapticsEnabled;
+  }
+
+  async refreshGalleryIndex(): Promise<void> {
+    try {
+      ++this.galleryLoadToken;
+      const files = this.journal.getDayFiles();
+      const dates: string[] = [];
+
+      this.dayFiles.clear();
+
+      for (const file of files) {
+        const info = parseDayPath(file.path, this.settings);
+        if (!info) {
+          continue;
+        }
+
+        this.dayFiles.set(info.date, file);
+        dates.push(info.date);
+      }
+
+      dates.sort((left, right) => right.localeCompare(left));
+      this.galleryDates = dates;
+      this.setGallery({
+        totalDates: dates,
+        results: [],
+        loadedCount: 0,
+        loading: false,
+        scanning: false,
+        error: null,
+      });
+      this.setDashboard({
+        totalDates: dates,
+      });
+
+      if (this.snapshot.gallery.query.trim()) {
+        await this.scanGallery();
+      } else {
+        await this.loadGalleryPage();
+      }
+    } catch (error) {
+      this.setGallery({ error: errorMessage(error) });
+      this.report("Не удалось обновить галерею", error);
+    }
+  }
+
+  setGalleryFilter(year: number | null, month: number | null): void {
+    ++this.galleryLoadToken;
+    this.setGallery({ year, month });
+
+    if (!this.snapshot.gallery.query.trim()) {
+      this.setGallery({ results: [], loadedCount: 0 });
+      void this.loadGalleryPage();
+    } else {
+      void this.scanGallery();
+    }
+  }
+
+  setGalleryQuery(query: string): void {
+    this.setGallery({ query });
+
+    if (query.trim()) {
+      void this.scanGallery();
+    } else {
+      this.setGallery({ results: [], loadedCount: 0, scanning: false });
+      void this.loadGalleryPage();
+    }
+  }
+
+  async loadGalleryPage(): Promise<void> {
+    const token = this.galleryLoadToken;
+    const gallery = this.snapshot.gallery;
+    if (
+      gallery.query.trim() ||
+      gallery.loading ||
+      gallery.scanning ||
+      gallery.loadedCount >= this.filteredGalleryDates().length
+    ) {
+      return;
+    }
+
+    const nextDates = this.filteredGalleryDates().slice(
+      gallery.loadedCount,
+      gallery.loadedCount + GALLERY_PAGE_SIZE,
+    );
+
+    this.setGallery({ loading: true });
+    const results = [...gallery.results];
+
+    try {
+      for (const date of nextDates) {
+        if (token !== this.galleryLoadToken) {
+          return;
+        }
+
+        const cached = this.galleryCache.get(date);
+        if (cached) {
+          results.push(cached);
+          continue;
+        }
+
+        const file = this.dayFiles.get(date);
+        if (!file) {
+          continue;
+        }
+
+        const data = await this.journal.getDay(date, false);
+        const card = this.createCard(date, data);
+        this.galleryCache.set(date, card);
+        results.push(card);
+      }
+
+      if (token !== this.galleryLoadToken) {
+        return;
+      }
+
+      this.setGallery({
+        results,
+        loadedCount: gallery.loadedCount + nextDates.length,
+        loading: false,
+        error: null,
+      });
+    } catch (error) {
+      if (token === this.galleryLoadToken) {
+        this.setGallery({
+          results,
+          loadedCount: gallery.loadedCount + nextDates.length,
+          loading: false,
+          error: errorMessage(error),
+        });
+      }
+
+      this.report("Не удалось загрузить часть галереи", error);
+    }
+  }
+
+  private async scanGallery(): Promise<void> {
+    const token = ++this.searchToken;
+    const query = this.snapshot.gallery.query.trim();
+    const dates = this.filteredGalleryDates();
+    this.setGallery({ scanning: true, loading: false, results: [] });
+
+    if (!query) {
+      await this.loadGalleryPage();
+      return;
+    }
+
+    const matches: DayCardData[] = [];
+
+    try {
+      for (let index = 0; index < dates.length; index += 1) {
+        if (token !== this.searchToken) {
+          return;
+        }
+
+        const date = dates[index];
+        if (!date) {
+          continue;
+        }
+
+        try {
+          const data = await this.journal.getDay(date, false);
+          const card = this.createCard(date, data);
+          this.galleryCache.set(date, card);
+
+          if (containsSearch(data.body, query)) {
+            matches.push(card);
+          }
+        } catch {
+          // Corrupted or deleted day files are omitted from search results.
+        }
+
+        if (index % 12 === 0) {
+          if (token !== this.searchToken) {
+            return;
+          }
+          this.setGallery({ results: matches });
+          await this.yieldUi();
+        }
+      }
+
+      if (token === this.searchToken) {
+        this.setGallery({
+          scanning: false,
+          loading: false,
+          results: matches,
+          loadedCount: matches.length,
+          error: null,
+        });
+      }
+    } catch (error) {
+      if (token === this.searchToken) {
+        this.setGallery({
+          scanning: false,
+          loading: false,
+          results: matches,
+          error: errorMessage(error),
+        });
+      }
+    }
+  }
+
+  async refreshDashboard(): Promise<void> {
+    try {
+      const token = ++this.dashboardLoadToken;
+      ++this.dashboardSearchToken;
+      this.setDashboard({
+        totalDates: this.galleryDates,
+        results: [],
+        loadedCount: 0,
+        loading: false,
+        scanning: false,
+        error: null,
+      });
+
+      if (token !== this.dashboardLoadToken) {
+        return;
+      }
+
+      if (this.snapshot.dashboard.query.trim()) {
+        await this.scanDashboard();
+      } else {
+        await this.loadDashboardPage();
+      }
+    } catch (error) {
+      this.setDashboard({ error: errorMessage(error) });
+      this.report("Не удалось обновить главную страницу", error);
+    }
+  }
+
+  setDashboardFilters(
+    query: string,
+    fromDate: string | null,
+    toDate: string | null,
+  ): void {
+    ++this.dashboardLoadToken;
+    this.setDashboard({
+      query,
+      fromDate,
+      toDate,
+      results: [],
+      loadedCount: 0,
+      scanning: false,
+      loading: false,
+      error: null,
+    });
+
+    if (query.trim()) {
+      void this.scanDashboard();
+    } else {
+      void this.loadDashboardPage();
+    }
+  }
+
+  async loadDashboardPage(): Promise<void> {
+    const token = this.dashboardLoadToken;
+    const dashboard = this.snapshot.dashboard;
+
+    if (
+      dashboard.query.trim() ||
+      dashboard.loading ||
+      dashboard.scanning ||
+      dashboard.loadedCount >= this.filteredDashboardDates().length
+    ) {
+      return;
+    }
+
+    const nextDates = this.filteredDashboardDates().slice(
+      dashboard.loadedCount,
+      dashboard.loadedCount + DASHBOARD_PAGE_SIZE,
+    );
+
+    this.setDashboard({ loading: true });
+    const results = [...dashboard.results];
+
+    try {
+      for (const date of nextDates) {
+        if (token !== this.dashboardLoadToken) {
+          return;
+        }
+
+        const cached = this.dashboardCache.get(date);
+        if (cached) {
+          results.push(cached);
+          continue;
+        }
+
+        if (!this.dayFiles.get(date)) {
+          continue;
+        }
+
+        const data = await this.journal.getDay(date, false);
+        const card = this.createCard(date, data);
+        this.dashboardCache.set(date, card);
+        results.push(card);
+      }
+
+      if (token !== this.dashboardLoadToken) {
+        return;
+      }
+
+      this.setDashboard({
+        results,
+        loadedCount: dashboard.loadedCount + nextDates.length,
+        loading: false,
+        error: null,
+      });
+    } catch (error) {
+      if (token === this.dashboardLoadToken) {
+        this.setDashboard({
+          results,
+          loadedCount: dashboard.loadedCount + nextDates.length,
+          loading: false,
+          error: errorMessage(error),
+        });
+      }
+
+      this.report("Не удалось загрузить заметки", error);
+    }
+  }
+
+  private async scanDashboard(): Promise<void> {
+    const token = ++this.dashboardSearchToken;
+    const query = this.snapshot.dashboard.query.trim();
+    const dates = this.filteredDashboardDates();
+
+    if (token !== this.dashboardSearchToken) {
+      return;
+    }
+
+    this.setDashboard({ scanning: true, loading: false, results: [] });
+
+    if (!query) {
+      await this.loadDashboardPage();
+      return;
+    }
+
+    const matches: DayCardData[] = [];
+
+    try {
+      for (let index = 0; index < dates.length; index += 1) {
+        if (token !== this.dashboardSearchToken) {
+          return;
+        }
+
+        const date = dates[index];
+        if (!date) {
+          continue;
+        }
+
+        try {
+          const data = await this.journal.getDay(date, false);
+          const card = this.createCard(date, data);
+          this.dashboardCache.set(date, card);
+
+          if (containsSearch(data.body, query)) {
+            matches.push(card);
+          }
+        } catch {
+          // Deleted or unreadable notes are omitted from search.
+        }
+
+        if (index % 12 === 0) {
+          this.setDashboard({ results: [...matches] });
+          await this.yieldUi();
+        }
+      }
+
+      if (token === this.dashboardSearchToken) {
+        this.setDashboard({
+          results: matches,
+          loadedCount: matches.length,
+          scanning: false,
+          loading: false,
+          error: null,
+        });
+      }
+    } catch (error) {
+      if (token === this.dashboardSearchToken) {
+        this.setDashboard({
+          results: matches,
+          scanning: false,
+          loading: false,
+          error: errorMessage(error),
+        });
+      }
+    }
+  }
+
+  private filteredDashboardDates(): string[] {
+    const { fromDate, toDate } = this.snapshot.dashboard;
+
+    return this.galleryDates.filter(
+      (date) =>
+        (!fromDate || date >= fromDate) && (!toDate || date <= toDate),
+    );
+  }
+
+  private setDashboard(patch: Partial<DashboardState>): void {
+    this.setState({
+      dashboard: { ...this.snapshot.dashboard, ...patch },
+    });
+  }
+
+  private async ensureStatsIndex(force = false): Promise<void> {
+    if (this.snapshot.statsReady && !force && !this.statsIndexPromise) {
+      return;
+    }
+
+    if (this.statsIndexPromise) {
+      await this.statsIndexPromise;
+
+      if (force) {
+        await this.scanStatsIndex();
+      }
+
+      return;
+    }
+
+    this.statsIndexPromise = this.scanStatsIndex().finally(() => {
+      this.statsIndexPromise = null;
+    });
+
+    await this.statsIndexPromise;
+  }
+
+  private async scanStatsIndex(): Promise<void> {
+    const files = this.journal.getDayFiles();
+    this.statsEntries.clear();
+
+    for (let index = 0; index < files.length; index += 1) {
+      const file = files[index];
+      if (!file) {
+        continue;
+      }
+
+      const info = parseDayPath(file.path, this.settings);
+      if (!info) {
+        continue;
+      }
+
+      this.dayFiles.set(info.date, file);
+      const cache = this.app.metadataCache.getFileCache(file);
+      const rawValues = cache?.frontmatter?.djp_goals;
+      const values =
+        rawValues !== undefined
+          ? normalizeGoalValues(rawValues)
+          : await this.readGoalValuesFromFile(file);
+
+      this.statsEntries.set(info.date, values);
+
+      if (index % 24 === 0 && index > 0) {
+        await this.yieldUi();
+      }
+    }
+
+    this.setState({ statsReady: true });
+    this.bumpCalculations();
+  }
+
+  private async readGoalValuesFromFile(file: TFile): Promise<GoalValues> {
+    try {
+      const content = await this.app.vault.cachedRead(file);
+      const parsed = parseMarkdownDocument(content);
+      return parsed.parseError
+        ? {}
+        : normalizeGoalValues(parsed.frontmatter.djp_goals);
+    } catch {
+      return {};
+    }
+  }
+
+  private filteredGalleryDates(): string[] {
+    const { year, month } = this.snapshot.gallery;
+    return this.galleryDates.filter(
+      (date) =>
+        (year === null || yearOf(date) === year) &&
+        (month === null || monthOf(date) === month),
+    );
+  }
+
+  private createCard(date: string, data: DayData): DayCardData {
+    return {
+      date,
+      path: normalizePath(dayPath(this.settings, date)),
+      values: { ...data.goals },
+      photos: [...data.photos],
+      excerpt: excerptFromBody(data.body),
+      preview: firstWords(data.body, 10),
+      updatedAt: data.updatedAt,
+      closed: data.closedAt !== null,
+    };
+  }
+
+  private upsertGalleryCard(card: DayCardData): void {
+    this.galleryCache.set(card.date, card);
+    this.dashboardCache.set(card.date, card);
+
+    if (!this.galleryDates.includes(card.date)) {
+      this.galleryDates = [...this.galleryDates, card.date].sort(
+        (left, right) => right.localeCompare(left),
+      );
+    }
+
+    const gallery = this.snapshot.gallery;
+    const nextGalleryResults = [...gallery.results];
+    const galleryIndex = nextGalleryResults.findIndex(
+      (item) => item.date === card.date,
+    );
+
+    if (galleryIndex >= 0) {
+      nextGalleryResults[galleryIndex] = card;
+    } else if (!gallery.query.trim()) {
+      const visible = this.filteredGalleryDates().slice(
+        0,
+        Math.max(GALLERY_PAGE_SIZE, gallery.loadedCount + 1),
+      );
+      if (visible.includes(card.date)) {
+        nextGalleryResults.push(card);
+      }
+    }
+
+    this.setGallery({
+      totalDates: this.galleryDates,
+      results: nextGalleryResults.sort((left, right) =>
+        right.date.localeCompare(left.date),
+      ),
+    });
+
+    const dashboard = this.snapshot.dashboard;
+    const nextDashboardResults = [...dashboard.results];
+    const dashboardIndex = nextDashboardResults.findIndex(
+      (item) => item.date === card.date,
+    );
+
+    if (dashboardIndex >= 0) {
+      nextDashboardResults[dashboardIndex] = card;
+    } else if (!dashboard.query.trim()) {
+      const visible = this.filteredDashboardDates().slice(
+        0,
+        Math.max(DASHBOARD_PAGE_SIZE, dashboard.loadedCount + 1),
+      );
+      if (visible.includes(card.date)) {
+        nextDashboardResults.push(card);
+      }
+    }
+
+    this.setDashboard({
+      totalDates: this.galleryDates,
+      results: nextDashboardResults.sort((left, right) =>
+        right.date.localeCompare(left.date),
+      ),
+    });
+  }
+
+  private applySavedDay(data: DayData, status: "ready" | "saving"): void {
+    const snapshotDay = this.snapshot.day;
+    if (!snapshotDay || snapshotDay.date !== data.date) {
+      return;
+    }
+
+    this.statsEntries.set(data.date, { ...data.goals });
+    this.upsertGalleryCard(this.createCard(data.date, data));
+    this.bumpCalculations();
+    this.setState({
+      day: {
+        date: data.date,
+        data: cloneDay(data),
+        status,
+        error: null,
+      },
+    });
+  }
+
+  private async applyDayMutation(
+    date: string,
+    mutate: (draft: DayData) => void,
+    persist: (day: DayData) => Promise<DayData>,
+    context: string,
+  ): Promise<void> {
+    const current = this.snapshot.day;
+    if (!current?.data || current.date !== date) {
+      throw new Error("Сначала откройте нужный день");
+    }
+
+    const previous = cloneDay(current.data);
+    const draft = cloneDay(previous);
+    mutate(draft);
+
+    this.setState({
+      day: { date, data: cloneDay(draft), status: "saving", error: null },
+    });
+    this.statsEntries.set(date, { ...draft.goals });
+    this.upsertGalleryCard(this.createCard(date, draft));
+
+    try {
+      const saved = await this.queueDay(() => persist(draft));
+      this.markSelfSaved(date);
+      this.applySavedDay(saved, "ready");
+    } catch (error) {
+      this.statsEntries.set(date, { ...previous.goals });
+      this.upsertGalleryCard(this.createCard(date, previous));
+      this.setState({
+        day: {
+          date,
+          data: previous,
+          status: "error",
+          error: errorMessage(error),
+        },
+      });
+      throw withContext(context, error);
+    }
+  }
+
+  private async persistMediaOrder(
+    date: string,
+    photos: string[] | null,
+    audio: AudioEntry[] | null,
+  ): Promise<void> {
+    await this.applyDayMutation(
+      date,
+      (day) => {
+        if (photos) {
+          day.photos = [...photos];
+        }
+        if (audio) {
+          day.audio = audio.map((entry) => ({ ...entry }));
+        }
+      },
+      (day) =>
+        photos
+          ? this.journal.setPhotos(day.date, day.photos)
+          : this.journal.setAudio(day.date, day.audio),
+      "Не удалось обновить медиа",
+    );
+  }
+
+  private async replaceGoals(goals: Goal[]): Promise<Goal[]> {
+    // System goals (mood/energy) are generated at runtime and never
+    // persisted into the user's goals.md config.
+    const systemGoals = this.snapshot.goals.filter((goal) => goal.system);
+    const saved = await this.goalsRepository.save(
+      goals.filter((goal) => !goal.system),
+    );
+    this.setState({ goals: [...saved, ...systemGoals] });
+    this.bumpCalculations();
+    return saved;
+  }
+
+  private async replaceStats(
+    charts: Chart[],
+    layouts: ChartLayout[],
+  ): Promise<void> {
+    const saved = await this.statsRepository.save(charts, layouts);
+    this.setState({ charts: saved.charts, layouts: saved.layouts });
+    this.bumpCalculations();
+  }
+
+  private requireDay(): { data: DayData } {
+    const data = this.snapshot.day?.data;
+    if (!data) {
+      throw new Error("Дневниковая заметка ещё не загружена");
+    }
+    return { data };
+  }
+
+  private queueDay<T>(operation: () => Promise<T>): Promise<T> {
+    const result = this.dayMutationQueue.then(operation, operation);
+    this.dayMutationQueue = result.then(
+      () => undefined,
+      () => undefined,
+    );
+    return result;
+  }
+
+  private markSelfSaved(date: string): void {
+    this.touchSelfWrite(normalizePath(dayPath(this.settings, date)));
+  }
+
+  private touchSelfWrite(path: string): void {
+    this.selfWrites.set(path, Date.now());
+
+    if (this.selfWrites.size > 100) {
+      const cutoff = Date.now() - 2_000;
+      for (const [key, value] of this.selfWrites) {
+        if (value < cutoff) {
+          this.selfWrites.delete(key);
+        }
+      }
+    }
+  }
+
+  private firstEntryDate(): string | null {
+    let first: string | null = null;
+
+    for (const date of this.statsEntries.keys()) {
+      if (!first || date < first) {
+        first = date;
+      }
+    }
+
+    return first;
+  }
+
+  private bumpCalculations(): void {
+    this.calculationVersion += 1;
+    this.setState({
+      statsVersion: this.snapshot.statsVersion + 1,
+      statsReady: this.statsEntries.size > 0 || this.snapshot.statsReady,
+    });
+  }
+
+  private setGallery(patch: Partial<GalleryState>): void {
+    this.setState({
+      gallery: { ...this.snapshot.gallery, ...patch },
+    });
+  }
+
+  private setState(patch: Partial<AppSnapshot>): void {
+    this.snapshot = { ...this.snapshot, ...patch };
+
+    for (const listener of Array.from(this.listeners)) {
+      listener();
+    }
+  }
+
+  private report(context: string, error: unknown): void {
+    console.error(context, error);
+    const message = errorMessage(error);
+    new Notice(`${context}: ${message}`, 8_000);
+  }
+
+  private async yieldUi(): Promise<void> {
+    await new Promise<void>((resolve) => {
+      if (typeof globalThis.requestAnimationFrame === "function") {
+        globalThis.requestAnimationFrame(() => resolve());
+      } else {
+        setTimeout(resolve, 0);
+      }
+    });
+  }
+
+  private checkTodayRollover(): void {
+    const today = todayIso();
+    if (today === this.snapshot.today) {
+      return;
+    }
+
+    const wasToday =
+      this.snapshot.day?.date === this.snapshot.today ||
+      this.snapshot.selectedDate === this.snapshot.today;
+
+    this.setState({ today });
+
+    if (wasToday) {
+      void this.selectDate(today).catch((error) => {
+        this.report("Не удалось переключиться на новый день", error);
+      });
+    }
+  }
+
+  private registerVaultEvents(): void {
+    const vault = this.app.vault;
+
+    const handleModify = (file: TFile): void => {
+      const path = file.path;
+      const last = this.selfWrites.get(path);
+      if (last && Date.now() - last < 750) {
+        return;
+      }
+
+      const dayInfo = parseDayPath(path, this.settings);
+      if (dayInfo) {
+        void this.reloadExternalDay(dayInfo.date).catch((error) => {
+          this.report("Не удалось обновить внешнее изменение", error);
+        });
+      }
+
+      if (path === normalizePath(goalsConfigPath(this.settings, GOALS_FILE_NAME))) {
+        void this.reloadGoals();
+      }
+
+      if (path === normalizePath(goalsConfigPath(this.settings, STATS_FILE_NAME))) {
+        void this.reloadStats();
+      }
+    };
+
+    this.options.registerEvent(
+      vault.on("modify", (changed) => {
+        if (changed instanceof TFile) {
+          handleModify(changed);
+        }
+      }),
+    );
+
+    const isRelevantFile = (path: string): boolean =>
+      parseDayPath(path, this.settings) !== null ||
+      path === normalizePath(goalsConfigPath(this.settings, GOALS_FILE_NAME)) ||
+      path === normalizePath(goalsConfigPath(this.settings, STATS_FILE_NAME));
+
+    const refresh = (file: unknown): void => {
+      if (!(file instanceof TFile) || !isRelevantFile(file.path)) {
+        return;
+      }
+
+      void this.refreshGalleryIndex().catch((error) => {
+        this.report("Не удалось обновить список дней", error);
+      });
+
+      if (this.snapshot.statsReady) {
+        void this.ensureStatsIndex(true).catch((error) => {
+          this.report("Не удалось обновить статистику", error);
+        });
+      }
+
+      if (file.path === normalizePath(goalsConfigPath(this.settings, GOALS_FILE_NAME))) {
+        void this.reloadGoals();
+      }
+
+      if (file.path === normalizePath(goalsConfigPath(this.settings, STATS_FILE_NAME))) {
+        void this.reloadStats();
+      }
+    };
+
+    this.options.registerEvent(vault.on("create", refresh));
+    this.options.registerEvent(vault.on("delete", refresh));
+    this.options.registerEvent(vault.on("rename", refresh));
+  }
+
+  private async reloadExternalDay(date: string): Promise<void> {
+    if (
+      date !== this.snapshot.selectedDate ||
+      this.snapshot.day?.status === "saving"
+    ) {
+      return;
+    }
+
+    const token = this.dayLoadToken;
+    const data = await this.journal.getDay(date, false);
+
+    if (token !== this.dayLoadToken) {
+      return;
+    }
+
+    this.applySavedDay(data, "ready");
+  }
+}
+
+export const STORE_SCHEMA_VERSION = SCHEMA_VERSION;

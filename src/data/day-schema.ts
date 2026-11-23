@@ -1,0 +1,255 @@
+import { SCHEMA_VERSION } from "../constants";
+import type { AudioEntry, DayData, GoalValue, GoalValues } from "../types";
+import { isValidGoalId } from "../utils/id";
+import { isFiniteNumber } from "../utils/numbers";
+import { normalizeWikiLink } from "../utils/wiki";
+import {
+  ensureFrontmatterObject,
+  serializeMarkdownDocument,
+} from "./markdown";
+import type { MarkdownDocument, YamlRecord } from "./markdown";
+
+function isRecord(value: unknown): value is YamlRecord {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function asText(value: unknown, fallback = ""): string {
+  if (typeof value === "string") {
+    return value;
+  }
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return String(value);
+  }
+  if (value instanceof Date) {
+    return value.toISOString();
+  }
+  return fallback;
+}
+
+function normalizeGoalValue(value: unknown): GoalValue | null {
+  if (typeof value === "boolean") {
+    return value;
+  }
+
+  if (isFiniteNumber(value)) {
+    return value;
+  }
+
+  if (typeof value === "string") {
+    return value;
+  }
+
+  if (value instanceof Date) {
+    return value.toISOString();
+  }
+
+  return null;
+}
+
+export function normalizeGoalValues(raw: unknown): GoalValues {
+  if (!isRecord(raw)) {
+    return {};
+  }
+
+  const values: GoalValues = {};
+
+  for (const [key, value] of Object.entries(raw)) {
+    if (key === "__proto__" || key === "constructor" || key === "prototype") {
+      continue;
+    }
+
+    if (!isValidGoalId(key)) {
+      continue;
+    }
+
+    const normalized = normalizeGoalValue(value);
+    if (normalized !== null) {
+      values[key] = normalized;
+    }
+  }
+
+  return values;
+}
+
+export function normalizePhotos(raw: unknown): string[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+
+  const result: string[] = [];
+  for (const value of raw) {
+    const link = normalizeWikiLink(value);
+    if (link && !result.includes(link)) {
+      result.push(link);
+    }
+  }
+
+  return result;
+}
+
+export function normalizeAudioEntries(raw: unknown): AudioEntry[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+
+  const result: AudioEntry[] = [];
+
+  for (const value of raw) {
+    if (typeof value === "string") {
+      const link = normalizeWikiLink(value);
+      if (link) {
+        result.push({ link, duration: null, createdAt: "" });
+      }
+      continue;
+    }
+
+    if (!isRecord(value)) {
+      continue;
+    }
+
+    const link = normalizeWikiLink(value.link ?? value.path ?? value.file);
+    if (!link) {
+      continue;
+    }
+
+    const duration = isFiniteNumber(value.duration)
+      ? Math.max(0, Math.round(value.duration))
+      : null;
+
+    result.push({
+      link,
+      duration,
+      createdAt: asText(value.createdAt ?? value.created),
+    });
+  }
+
+  return result;
+}
+
+export function dayFromFrontmatter(
+  date: string,
+  frontmatter: YamlRecord,
+  body: string,
+): DayData {
+  const mediaValue = frontmatter.djp_media ?? frontmatter.djp_attachments;
+  const media = isRecord(mediaValue) ? mediaValue : {};
+  const meta = isRecord(frontmatter.djp_meta) ? frontmatter.djp_meta : {};
+  const goals = normalizeGoalValues(frontmatter.djp_goals);
+
+  return {
+    date,
+    body,
+    goals,
+    photos: normalizePhotos(
+      media.photos ?? media.images ?? frontmatter.djp_photos,
+    ),
+    audio: normalizeAudioEntries(
+      media.audio ?? media.voice ?? frontmatter.djp_audio,
+    ),
+    closedAt: asText(meta.closedAt, "") || null,
+    mood: scaleValue(goals.djp_mood),
+    energy: scaleValue(goals.djp_energy),
+    createdAt: asText(meta.createdAt ?? meta.created, new Date().toISOString()),
+    updatedAt: asText(meta.updatedAt ?? meta.updated, new Date().toISOString()),
+  };
+}
+
+function scaleValue(value: unknown): number | null {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return null;
+  }
+
+  const rounded = Math.round(value);
+  return rounded >= 1 && rounded <= 5 ? rounded : null;
+}
+
+export function emptyDay(date: string): DayData {
+  const timestamp = new Date().toISOString();
+  return {
+    date,
+    body: "",
+    goals: {},
+    photos: [],
+    audio: [],
+    closedAt: null,
+    mood: null,
+    energy: null,
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  };
+}
+
+export function cloneDay(day: DayData): DayData {
+  return {
+    date: day.date,
+    body: day.body,
+    goals: { ...day.goals },
+    photos: [...day.photos],
+    audio: day.audio.map((entry) => ({ ...entry })),
+    closedAt: day.closedAt,
+    mood: day.mood,
+    energy: day.energy,
+    createdAt: day.createdAt,
+    updatedAt: day.updatedAt,
+  };
+}
+
+export function applyDayToDocument(
+  document: MarkdownDocument,
+  date: string,
+  day: DayData,
+): MarkdownDocument {
+  const sourceFrontmatter = ensureFrontmatterObject(document);
+  const frontmatter = { ...sourceFrontmatter };
+
+  frontmatter.djp_version = SCHEMA_VERSION;
+  frontmatter.djp_date = date;
+  frontmatter.djp_goals = { ...day.goals };
+  frontmatter.djp_media = {
+    photos: [...day.photos],
+    audio: day.audio.map((entry) => ({
+      link: entry.link,
+      duration: entry.duration,
+      createdAt: entry.createdAt,
+    })),
+  };
+
+  const existingMeta = isRecord(frontmatter.djp_meta)
+    ? { ...frontmatter.djp_meta }
+    : {};
+
+  existingMeta.createdAt = day.createdAt;
+  existingMeta.updatedAt = day.updatedAt;
+
+  if (day.closedAt) {
+    existingMeta.closedAt = day.closedAt;
+  } else {
+    delete existingMeta.closedAt;
+  }
+
+  frontmatter.djp_meta = existingMeta;
+
+  return {
+    frontmatter,
+    body: day.body,
+    rawFrontmatter: null,
+    hasFrontmatter: true,
+    parseError: null,
+  };
+}
+
+export function initialDayMarkdown(date: string): string {
+  const document = applyDayToDocument(
+    {
+      frontmatter: {},
+      body: "",
+      rawFrontmatter: null,
+      hasFrontmatter: false,
+      parseError: null,
+    },
+    date,
+    emptyDay(date),
+  );
+
+  return serializeMarkdownDocument(document);
+}

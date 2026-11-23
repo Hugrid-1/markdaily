@@ -1,0 +1,403 @@
+import { useEffect, useRef, useState } from "react";
+import type { ChangeEvent, ReactNode } from "react";
+import { Notice } from "obsidian";
+import type { AudioEntry, DayData } from "../../types";
+import { useDjpContext } from "../ui/DjpProvider";
+import { Button, IconButton, SectionTitle } from "../ui/Primitives";
+import { AudioRecorder } from "../../services/audio-recorder";
+import { errorMessage } from "../../utils/errors";
+import { resolveVaultFile, vaultResourceUrl } from "../../data/resource";
+import { openDjpModal } from "../ui/Modal";
+import { MediaActionPanel } from "./MediaActionPanel";
+
+function formatDuration(seconds: number | null): string {
+  if (seconds === null || !Number.isFinite(seconds) || seconds < 0) {
+    return "—";
+  }
+
+  const total = Math.floor(seconds);
+  const minutes = Math.floor(total / 60);
+  const rest = total % 60;
+  return `${minutes}:${String(rest).padStart(2, "0")}`;
+}
+
+interface AudioPlayerProps {
+  entry: AudioEntry;
+  index: number;
+  active: boolean;
+  onRequestActivate: (link: string) => void;
+}
+
+function AudioPlayer({
+  entry,
+  index,
+  active,
+  onRequestActivate,
+}: AudioPlayerProps): ReactNode {
+  const { app, store } = useDjpContext();
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const [url, setUrl] = useState<string | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(entry.duration ?? 0);
+
+  useEffect(() => {
+    setUrl(vaultResourceUrl(app, entry.link));
+  }, [app, entry.link]);
+
+  useEffect(() => {
+    const audio = audioRef.current;
+
+    if (!audio) {
+      return;
+    }
+
+    const stop = (): void => {
+      if (!audio.paused) {
+        audio.pause();
+      }
+    };
+
+    if (!active) {
+      stop();
+    }
+
+    const handlePlay = (): void => setPlaying(true);
+    const handlePause = (): void => setPlaying(false);
+    const handleTime = (): void => setCurrentTime(audio.currentTime);
+    const handleMeta = (): void => {
+      if (Number.isFinite(audio.duration)) {
+        setDuration(audio.duration);
+      }
+    };
+
+    audio.addEventListener("play", handlePlay);
+    audio.addEventListener("pause", handlePause);
+    audio.addEventListener("ended", handlePause);
+    audio.addEventListener("timeupdate", handleTime);
+    audio.addEventListener("loadedmetadata", handleMeta);
+
+    return () => {
+      audio.removeEventListener("play", handlePlay);
+      audio.removeEventListener("pause", handlePause);
+      audio.removeEventListener("ended", handlePause);
+      audio.removeEventListener("timeupdate", handleTime);
+      audio.removeEventListener("loadedmetadata", handleMeta);
+    };
+  }, [active]);
+
+  const toggle = async (): Promise<void> => {
+    const audio = audioRef.current;
+    if (!audio || !url) {
+      new Notice("Аудиофайл недоступен", 5_000);
+      return;
+    }
+
+    if (active && playing) {
+      audio.pause();
+      return;
+    }
+
+    onRequestActivate(entry.link);
+
+    try {
+      if (audio.paused) {
+        await audio.play();
+      } else {
+        audio.pause();
+      }
+    } catch (error) {
+      new Notice(`Не удалось воспроизвести запись: ${errorMessage(error)}`);
+    }
+  };
+
+  const openActions = (): void => {
+    const file = resolveVaultFile(app, entry.link);
+    openDjpModal(store, "Действия с записью", (close) => (
+      <MediaActionPanel
+        close={close}
+        hasFile={file !== null}
+        onUnlink={async () => {
+          const result = await store.removeAudio(entry.link, false);
+          if (result.message) {
+            new Notice(result.message);
+          }
+        }}
+        onDelete={async () => {
+          const result = await store.removeAudio(entry.link, true);
+          if (result.message) {
+            new Notice(result.message, 8_000);
+          } else {
+            new Notice("Запись перемещена в корзину", 3_000);
+          }
+        }}
+      />
+    ));
+  };
+
+  return (
+    <div className={`djp-voice-item${active ? " is-active" : ""}`}>
+      <audio
+        ref={audioRef}
+        src={url ?? undefined}
+        preload="metadata"
+        onEnded={() => setPlaying(false)}
+      />
+
+      <IconButton
+        label={playing ? `Остановить запись ${index + 1}` : `Слушать запись ${index + 1}`}
+        className="djp-play-button"
+        onClick={() => void toggle()}
+        disabled={!url}
+      >
+        {playing ? "❚❚" : "▶"}
+      </IconButton>
+
+      <div className="djp-voice-main">
+        <div className="djp-voice-name">
+          Запись {index + 1} · {formatDuration(duration || entry.duration)}
+        </div>
+
+        <input
+          className="djp-audio-range"
+          type="range"
+          min={0}
+          max={Math.max(1, duration)}
+          step={0.1}
+          value={currentTime}
+          disabled={!url}
+          aria-label="Позиция воспроизведения"
+          onChange={(event) => {
+            const value = Number(event.currentTarget.value);
+            setCurrentTime(value);
+            if (audioRef.current) {
+              audioRef.current.currentTime = value;
+            }
+          }}
+        />
+
+        <div className="djp-voice-times">
+          <span>{formatDuration(currentTime)}</span>
+          <span>{formatDuration(duration || entry.duration)}</span>
+        </div>
+      </div>
+
+      <IconButton label="Действия с записью" onClick={openActions}>
+        ⋮
+      </IconButton>
+    </div>
+  );
+}
+
+export function VoiceSection({ data }: { data: DayData }): ReactNode {
+  const { store } = useDjpContext();
+  const recorderRef = useRef<AudioRecorder | null>(null);
+  const audioInput = useRef<HTMLInputElement>(null);
+  const externalInput = useRef<HTMLInputElement>(null);
+  const [status, setStatus] = useState<
+    "idle" | "starting" | "recording" | "finalizing"
+  >("idle");
+  const [seconds, setSeconds] = useState(0);
+  const [activeLink, setActiveLink] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    const recorder = new AudioRecorder();
+    recorderRef.current = recorder;
+
+    return () => {
+      recorder.cancel();
+      recorderRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (status !== "recording") {
+      return;
+    }
+
+    const timer = window.setInterval(() => setSeconds((value) => value + 1), 1_000);
+    return () => window.clearInterval(timer);
+  }, [status]);
+
+  useEffect(() => {
+    const flush = async (): Promise<void> => {
+      const recorder = recorderRef.current;
+
+      if (recorder?.active) {
+        const recording = await recorder.stop();
+        if (recording) {
+          await store.addAudioBlob(recording.blob, recording.duration);
+        }
+        setStatus("idle");
+      }
+    };
+
+    return store.registerFlusher(flush);
+  }, [store]);
+
+  const startRecording = async (): Promise<void> => {
+    const recorder = recorderRef.current;
+    if (!recorder) {
+      return;
+    }
+
+    if (!recorder.isSupported) {
+      setStatus("idle");
+      setMessage(
+        "MediaRecorder недоступен. Используйте импорт аудио или внешнее приложение.",
+      );
+      new Notice("Встроенная запись недоступна в этом окружении", 6_000);
+      return;
+    }
+
+    setStatus("starting");
+    setMessage(null);
+
+    try {
+      await recorder.start();
+      setSeconds(0);
+      setStatus("recording");
+    } catch (error) {
+      recorder.cancel();
+      setStatus("idle");
+      const reason = errorMessage(error);
+      setMessage(reason);
+      new Notice(`Не удалось начать запись: ${reason}`, 8_000);
+    }
+  };
+
+  const stopRecording = async (): Promise<void> => {
+    const recorder = recorderRef.current;
+    if (!recorder) {
+      return;
+    }
+
+    setStatus("finalizing");
+    setMessage(null);
+
+    try {
+      const recording = await recorder.stop();
+      if (recording) {
+        await store.addAudioBlob(recording.blob, recording.duration);
+        new Notice("Голосовая заметка сохранена", 3_000);
+      }
+    } catch (error) {
+      recorder.cancel();
+      const reason = errorMessage(error);
+      setMessage(reason);
+      new Notice(`Не удалось сохранить запись: ${reason}`, 8_000);
+    } finally {
+      setStatus("idle");
+      setSeconds(0);
+    }
+  };
+
+  const importAudio = async (event: ChangeEvent<HTMLInputElement>): Promise<void> => {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = "";
+
+    if (!file) {
+      return;
+    }
+
+    setStatus("finalizing");
+    try {
+      await store.addAudioBlob(file, file.size / 8_000);
+      new Notice("Аудиофайл добавлен в день", 3_000);
+    } catch (error) {
+      new Notice(`Не удалось добавить аудио: ${errorMessage(error)}`, 8_000);
+    } finally {
+      setStatus("idle");
+    }
+  };
+
+  return (
+    <section className="djp-voice-section" aria-label="Голосовые заметки">
+      <input
+        ref={audioInput}
+        type="file"
+        accept="audio/*"
+        hidden
+        onChange={(event) => void importAudio(event)}
+      />
+      <input
+        ref={externalInput}
+        type="file"
+        accept="audio/*"
+        hidden
+        onChange={(event) => void importAudio(event)}
+      />
+
+      <div className="djp-recorder-row">
+        <div className="djp-recorder-status">
+          <span className="djp-recorder-timer" aria-live="polite">
+            {status === "recording" ? <span className="djp-rec-dot" /> : null}
+            {formatDuration(seconds)}
+          </span>
+          <div className="djp-recorder-caption">
+            {status === "idle" && "Тап — начать запись"}
+            {status === "starting" && "Запрашиваю микрофон…"}
+            {status === "recording" && "Идёт запись"}
+            {status === "finalizing" && "Сохраняю…"}
+          </div>
+        </div>
+
+        {status === "recording" ? (
+          <Button tone="danger" size="large" onClick={() => void stopRecording()}>
+            ⏹ Стоп
+          </Button>
+        ) : (
+          <Button
+            tone="primary"
+            size="large"
+            disabled={status !== "idle"}
+            onClick={() => void startRecording()}
+          >
+            🎙 Запись
+          </Button>
+        )}
+      </div>
+
+      <div className="djp-recorder-actions">
+        <Button size="large" onClick={() => audioInput.current?.click()}>
+          Импорт аудио
+        </Button>
+        <Button
+          size="large"
+          onClick={() => externalInput.current?.click()}
+        >
+          Внешний диктофон
+        </Button>
+      </div>
+
+      {message ? (
+        <div className="djp-recorder-message" role="status">
+          {message}
+        </div>
+      ) : null}
+
+      {data.audio.length > 0 ? (
+        <>
+          <SectionTitle>Список записей</SectionTitle>
+          <div className="djp-voice-list">
+            {data.audio.map((entry, index) => (
+              <AudioPlayer
+                key={entry.link}
+                entry={entry}
+                index={index}
+                active={activeLink === entry.link}
+                onRequestActivate={setActiveLink}
+              />
+            ))}
+          </div>
+        </>
+      ) : null}
+
+      <div className="djp-voice-hint">
+        Если встроенная запись недоступна, диктофон Android можно открыть кнопкой
+        «Внешний диктофон» и выбрать готовый файл.
+      </div>
+    </section>
+  );
+}

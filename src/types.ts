@@ -1,0 +1,159 @@
+export type GoalType = "binary" | "counter" | "tracker" | "goal";
+export type BinaryInput = "toggle" | "time";
+export type GoalStatus = "active" | "done" | "archived";
+export type TrackerFormat = "number" | "time" | "money" | "enum";
+
+export type GoalSchedule =
+  | { kind: "daily" }
+  | { kind: "weekdays"; days: number[] }
+  | { kind: "timesPerWeek"; times: number };
+
+export interface Goal {
+  id: string;
+  name: string;
+  type: GoalType;
+  input: BinaryInput;
+  target: number | null;
+  step: number | null;
+  unit: string;
+  icon: string;
+  color: string;
+  note: string;
+  status: GoalStatus;
+  schedule: GoalSchedule;
+  format: TrackerFormat;
+  enumValues: string[];
+  currency: string;
+  deadline: string | null;
+  system: boolean;
+  order: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type GoalValue = boolean | number | string;
+export type GoalValues = Record<string, GoalValue>;
+
+export interface AudioEntry {
+  link: string;
+  duration: number | null;
+  createdAt: string;
+}
+
+export interface DayData {
+  date: string;
+  body: string;
+  goals: GoalValues;
+  photos: string[];
+  audio: AudioEntry[];
+  closedAt: string | null;
+  mood: number | null;
+  energy: number | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type ChartType = "heatmap" | "line" | "bar" | "ring";
+export type ChartPeriod = "week" | "month" | "year" | "all" | "custom";
+export type ChartAggregation = "sum" | "avg" | "max" | "streak";
+
+export interface Chart {
+  id: string;
+  goalId: string;
+  title: string;
+  type: ChartType;
+  period: ChartPeriod;
+  periodDays: number | null;
+  aggregation: ChartAggregation;
+  color: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DesktopRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface ChartLayout {
+  chartId: string;
+  desktop: DesktopRect;
+  mobileOrder: number;
+}
+
+export interface JournalSettings {
+  journalFolder: string;
+  attachmentsFolder: string;
+  accentColor: string;
+  hapticsEnabled: boolean;
+  reduceMotion: boolean;
+}
+
+export type DayStatus = "loading" | "ready" | "saving" | "error";
+
+export interface DayState {
+  date: string;
+  data: DayData | null;
+  status: DayStatus;
+  error: string | null;
+}
+
+export interface GoalCardValue {
+  goalId: string;
+  icon: string;
+  color: string;
+  display: string;
+  completed: boolean;
+}
+
+export interface DayCardData {
+  date: string;
+  path: string;
+  values: GoalValues;
+  photos: string[];
+  excerpt: string;
+  preview: string;
+  updatedAt: string;
+  closed: boolean;
+}
+
+export interface DashboardState {
+  query: string;
+  fromDate: string | null;
+  toDate: string | null;
+  results: DayCardData[];
+  totalDates: string[];
+  loadedCount: number;
+  loading: boolean;
+  scanning: boolean;
+  error: string | null;
+}
+
+export interface GalleryState {
+  year: number | null;
+  month: number | null;
+  query: string;
+  results: DayCardData[];
+  totalDates: string[];
+  loadedCount: number;
+  loading: boolean;
+  scanning: boolean;
+  error: string | null;
+}
+
+export interface AppSnapshot {
+  settings: JournalSettings;
+  goals: Goal[];
+  charts: Chart[];
+  layouts: ChartLayout[];
+  selectedDate: string;
+  today: string;
+  day: DayState | null;
+  gallery: GalleryState;
+  dashboard: DashboardState;
+  statsReady: boolean;
+  statsVersion: number;
+  issues: string[];
+}

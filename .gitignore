@@ -1,0 +1,11 @@
+node_modules/
+main.js
+main.js.map
+dist/
+coverage/
+*.log
+.DS_Store
+data.json
+
+*.zip
+.zcode/
