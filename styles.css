@@ -4910,3 +4910,11 @@ body.djp-reduced-motion .djp-day-summary.is-ignite,
   height: 84px;
   margin-bottom: 0;
 }
+
+/* after a directional enter animation settles, suppress the base
+   .djp-root animation: removing the enter class would otherwise restart
+   djp-enter from opacity 0 and the whole screen would blink once */
+
+.view-content.djp-nav-entered > .djp-root {
+  animation: none;
+}

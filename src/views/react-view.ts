@@ -61,7 +61,10 @@ export abstract class ObsidianReactView extends ItemView {
     this.attachNavigationChrome();
   }
 
-  /** Directional enter animation applied pre-paint. */
+  /** Directional enter animation applied pre-paint. On completion the
+   * enter class is swapped for `djp-nav-entered`, which suppresses the
+   * base `.djp-root` animation — otherwise removing the class restarts
+   * `djp-enter` from opacity 0 and the whole screen visibly blinks. */
   private applyNavigationEnter(): void {
     const navigator = this.store.navigator;
     if (!navigator) {
@@ -81,6 +84,7 @@ export abstract class ObsidianReactView extends ItemView {
     this.animationTimer = window.setTimeout(() => {
       this.contentEl.removeClass("djp-nav-enter-back");
       this.contentEl.removeClass("djp-nav-enter-forward");
+      this.contentEl.addClass("djp-nav-entered");
       this.animationTimer = null;
     }, NAV_ANIMATION_MS);
   }
@@ -123,6 +127,7 @@ export abstract class ObsidianReactView extends ItemView {
       }
       container.removeClass("djp-nav-enter-back");
       container.removeClass("djp-nav-enter-forward");
+      container.removeClass("djp-nav-entered");
     };
   }
 

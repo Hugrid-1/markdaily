@@ -54,12 +54,14 @@ export class PluginNavigator {
   }
 
   /** Direction of the navigation that caused the current screen mount,
-   * consumed by the mounting screen. */
+   * consumed by the mounting screen. Cleared on consumption so a stale
+   * transition never animates an unrelated later mount. */
   takeTransition(lastSeenId: number): PendingTransition | null {
     const pending = this.pending;
     if (!pending || pending.transactionId <= lastSeenId) {
       return null;
     }
+    this.pending = null;
     return pending;
   }
 
