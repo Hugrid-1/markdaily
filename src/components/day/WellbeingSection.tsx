@@ -12,6 +12,7 @@ interface WellbeingSectionProps {
   mood: number | null;
   energy: number | null;
   locked: boolean;
+  readOnly?: boolean;
   onSelect: (kind: "mood" | "energy", value: number) => void;
 }
 
@@ -85,12 +86,76 @@ function ScaleRow({
   );
 }
 
+/** Read-only fact line, e.g. `🙂 Хорошо` — hidden when no value chosen. */
+function StaticRow({
+  title,
+  value,
+  faces,
+  labels,
+  accent,
+}: {
+  title: string;
+  value: number | null;
+  faces: readonly string[];
+  labels: readonly string[];
+  accent: string;
+}): ReactNode {
+  if (value === null) {
+    return null;
+  }
+
+  const face = faces[value - 1] ?? "—";
+  const label = labels[value - 1] ?? "";
+
+  return (
+    <div className="djp-wellbeing-static">
+      <span className="djp-wellbeing-static__title">{title}</span>
+      <span
+        className="djp-wellbeing-static__value"
+        style={{ color: accent }}
+      >
+        {face} {label}
+      </span>
+    </div>
+  );
+}
+
 export function WellbeingSection({
   mood,
   energy,
   locked,
+  readOnly = false,
   onSelect,
 }: WellbeingSectionProps): ReactNode {
+  if (readOnly) {
+    const hasAny = mood !== null || energy !== null;
+
+    return (
+      <div className="djp-wellbeing">
+        {hasAny ? (
+          <>
+            <StaticRow
+              title="Настроение"
+              value={mood}
+              faces={MOOD_FACES}
+              labels={MOOD_LABELS}
+              accent="#e6a23c"
+            />
+            <StaticRow
+              title="Энергия"
+              value={energy}
+              faces={ENERGY_FACES}
+              labels={ENERGY_LABELS}
+              accent="#3ab0f0"
+            />
+          </>
+        ) : (
+          <div className="djp-wellbeing-static">Самочувствие не отмечено</div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="djp-wellbeing">
       <SectionTitle>Самочувствие</SectionTitle>

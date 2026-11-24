@@ -16,13 +16,15 @@ import { openDjpModal } from "../ui/Modal";
 import { TimePickerPanel } from "../ui/TimePickerPanel";
 import { Button, Chip } from "../ui/Primitives";
 import { errorMessage } from "../../utils/errors";
+import { cn } from "../../utils/classnames";
 import { isFiniteNumber } from "../../utils/numbers";
 
 interface GoalCardProps {
   goal: Goal;
   value: GoalValue | null | undefined;
   date: string;
-  locked?: boolean;
+  /** Read-only day: static facts, no interactive controls at all. */
+  readOnly?: boolean;
 }
 
 function DurationPicker({
@@ -102,7 +104,7 @@ function DurationPicker({
   );
 }
 
-export function GoalCard({ goal, value, date, locked = false }: GoalCardProps): ReactNode {
+export function GoalCard({ goal, value, date, readOnly = false }: GoalCardProps): ReactNode {
   const { store } = useDjpContext();
   const completed = goalIsCompleted(goal, value);
   const display = goalValueDisplay(goal, value);
@@ -186,7 +188,7 @@ export function GoalCard({ goal, value, date, locked = false }: GoalCardProps): 
 
   return (
     <article
-      className={`djp-goal-card${completed ? " is-complete" : ""}${locked ? " is-locked" : ""}${offSchedule ? " is-offschedule" : ""}`}
+      className={`djp-goal-card${completed ? " is-complete" : ""}${readOnly ? " is-readonly" : ""}${offSchedule ? " is-offschedule" : ""}`}
       style={
         {
           "--goal-color": goal.color,
@@ -224,92 +226,122 @@ export function GoalCard({ goal, value, date, locked = false }: GoalCardProps): 
         />
       ) : null}
 
-      <div className="djp-goal-actions">
-        {isBinary ? (
-          <button
-            type="button"
-            className={`djp-check${completed ? " is-on" : ""}`}
-            aria-pressed={completed}
-            aria-label={`${completed ? "Отменить" : "Отметить"}: ${goal.name}`}
-            disabled={locked}
-            onClick={goal.input === "time" ? openTimePicker : toggle}
-          >
-            {goal.input === "time" ? display : "✓"}
-          </button>
-        ) : null}
-
-        {isEnumTracker ? (
-          <div className="djp-enum-chips">
-            {goal.enumValues.map((enumValue) => (
-              <Chip
-                key={enumValue}
-                active={value === enumValue}
-                onClick={() => pickEnumValue(enumValue)}
-              >
-                {enumValue}
-              </Chip>
-            ))}
-          </div>
-        ) : null}
-
-        {showCounter && !isEnumTracker ? (
-          <>
+      {readOnly ? (
+        <div className="djp-goal-static">
+          {isBinary ? (
+            <span
+              className={cn(
+                "djp-goal-static__status",
+                completed ? "is-done" : "",
+              )}
+            >
+              {completed
+                ? goal.input === "time" && typeof value === "string"
+                  ? `выполнено в ${value}`
+                  : "выполнено"
+                : "не отмечено"}
+            </span>
+          ) : isEnumTracker ? (
+            <span className="djp-goal-static__value">
+              {typeof value === "string" && value ? value : "—"}
+            </span>
+          ) : (
+            <span className="djp-goal-static__value">
+              <strong>{display}</strong>
+              {goal.target !== null ? (
+                <span className="djp-goal-static__target">
+                  {" "}
+                  из {goal.target}
+                  {goal.unit ? ` ${goal.unit}` : ""}
+                </span>
+              ) : null}
+            </span>
+          )}
+        </div>
+      ) : (
+        <div className="djp-goal-actions">
+          {isBinary ? (
             <button
               type="button"
-              className="djp-step"
-              aria-label={`Уменьшить ${goal.name}`}
-              disabled={locked}
-              onPointerDown={minus.onPointerDown}
-              onPointerUp={minus.onPointerUp}
-              onPointerCancel={minus.onPointerUp}
-              onClick={minus.onClick}
+              className={`djp-check${completed ? " is-on" : ""}`}
+              aria-pressed={completed}
+              aria-label={`${completed ? "Отменить" : "Отметить"}: ${goal.name}`}
+              onClick={goal.input === "time" ? openTimePicker : toggle}
             >
-              −
+              {goal.input === "time" ? display : "✓"}
             </button>
-            {isTimeTracker ? (
+          ) : null}
+
+          {isEnumTracker ? (
+            <div className="djp-enum-chips">
+              {goal.enumValues.map((enumValue) => (
+                <Chip
+                  key={enumValue}
+                  active={value === enumValue}
+                  onClick={() => pickEnumValue(enumValue)}
+                >
+                  {enumValue}
+                </Chip>
+              ))}
+            </div>
+          ) : null}
+
+          {showCounter && !isEnumTracker ? (
+            <>
               <button
                 type="button"
-                className="djp-goal-value djp-goal-value--button"
-                aria-label={`Изменить длительность: ${goal.name}`}
-                disabled={locked}
-                onClick={openDurationPicker}
+                className="djp-step"
+                aria-label={`Уменьшить ${goal.name}`}
+                onPointerDown={minus.onPointerDown}
+                onPointerUp={minus.onPointerUp}
+                onPointerCancel={minus.onPointerUp}
+                onClick={minus.onClick}
               >
-                <strong>{display}</strong>
+                −
               </button>
-            ) : (
-              <div className="djp-goal-value">
-                {goal.type === "counter" || isLongTerm ? (
-                  <>
-                    <strong>{display}</strong>
-                    <span className="djp-goal-target">
-                      {" "}
-                      из {target ?? 0}
-                      {goal.unit ? ` ${goal.unit}` : ""}
-                    </span>
-                  </>
-                ) : (
+              {isTimeTracker ? (
+                <button
+                  type="button"
+                  className="djp-goal-value djp-goal-value--button"
+                  aria-label={`Изменить длительность: ${goal.name}`}
+                  onClick={openDurationPicker}
+                >
                   <strong>{display}</strong>
-                )}
-              </div>
-            )}
-            <button
-              type="button"
-              className="djp-step djp-step--primary"
-              aria-label={`Увеличить ${goal.name}`}
-              style={
-                { "--goal-color": goal.color } as CSSProperties
-              }
-              disabled={locked}
-              onPointerDown={plus.onPointerDown}
-              onPointerUp={plus.onPointerUp}
-              onPointerCancel={plus.onPointerUp}
-              onClick={plus.onClick}
-            >
-              +
-            </button>
-          </>
-        ) : null}
-      </div>
+                </button>
+              ) : (
+                <div className="djp-goal-value">
+                  {goal.type === "counter" || isLongTerm ? (
+                    <>
+                      <strong>{display}</strong>
+                      <span className="djp-goal-target">
+                        {" "}
+                        из {target ?? 0}
+                        {goal.unit ? ` ${goal.unit}` : ""}
+                      </span>
+                    </>
+                  ) : (
+                    <strong>{display}</strong>
+                  )}
+                </div>
+              )}
+              <button
+                type="button"
+                className="djp-step djp-step--primary"
+                aria-label={`Увеличить ${goal.name}`}
+                style={
+                  { "--goal-color": goal.color } as CSSProperties
+                }
+                onPointerDown={plus.onPointerDown}
+                onPointerUp={plus.onPointerUp}
+                onPointerCancel={plus.onPointerUp}
+                onClick={plus.onClick}
+              >
+                +
+              </button>
+            </>
+          ) : null}
+        </div>
+      )}
     </article>
   );
 }

@@ -7,10 +7,10 @@ import { openGoalEditor } from "./GoalsEditorModal";
 
 export function GoalsSection({
   data,
-  locked = false,
+  readOnly = false,
 }: {
   data: DayData;
-  locked?: boolean;
+  readOnly?: boolean;
 }): ReactNode {
   const { store } = useDjpContext();
   const snapshot = useAppSnapshot();
@@ -23,11 +23,17 @@ export function GoalsSection({
       <EmptyState
         icon="★"
         title="Цели ещё не настроены"
-        description="Добавьте binary-привычки, счётчики или трекеры, чтобы заполнять день в один касание."
+        description={
+          readOnly
+            ? "В этом дне нет настроенных целей."
+            : "Добавьте binary-привычки, счётчики или трекеры, чтобы заполнять день в один касание."
+        }
         action={
-          <Button tone="primary" size="large" onClick={() => openGoalEditor(store)}>
-            Создать цель
-          </Button>
+          readOnly ? undefined : (
+            <Button tone="primary" size="large" onClick={() => openGoalEditor(store)}>
+              Создать цель
+            </Button>
+          )
         }
       />
     );
@@ -41,7 +47,7 @@ export function GoalsSection({
           goal={goal}
           value={data.goals[goal.id] ?? null}
           date={data.date}
-          locked={locked}
+          readOnly={readOnly}
         />
       ))}
     </div>

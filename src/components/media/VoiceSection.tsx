@@ -2,13 +2,15 @@ import { useEffect, useRef, useState } from "react";
 import type { ChangeEvent, ReactNode } from "react";
 import { Notice } from "obsidian";
 import type { AudioEntry, DayData } from "../../types";
-import { useDjpContext } from "../ui/DjpProvider";
+import { useAppSnapshot, useDjpContext } from "../ui/DjpProvider";
 import { Button, IconButton, SectionTitle } from "../ui/Primitives";
 import { AudioRecorder } from "../../services/audio-recorder";
 import { errorMessage } from "../../utils/errors";
+import { cn } from "../../utils/classnames";
 import { resolveVaultFile, vaultResourceUrl } from "../../data/resource";
 import { openDjpModal } from "../ui/Modal";
 import { MediaActionPanel } from "./MediaActionPanel";
+import { openAudioMetaEditor } from "./AudioMetaPanel";
 
 function formatDuration(seconds: number | null): string {
   if (seconds === null || !Number.isFinite(seconds) || seconds < 0) {
@@ -25,13 +27,31 @@ interface AudioPlayerProps {
   entry: AudioEntry;
   index: number;
   active: boolean;
+  readOnly: boolean;
+  reduceMotion: boolean;
   onRequestActivate: (link: string) => void;
+}
+
+function Equalizer({ reduceMotion }: { reduceMotion: boolean }): ReactNode {
+  return (
+    <span
+      className={cn("djp-eq", reduceMotion ? "is-static" : "")}
+      aria-hidden="true"
+    >
+      <i />
+      <i />
+      <i />
+      <i />
+    </span>
+  );
 }
 
 function AudioPlayer({
   entry,
   index,
   active,
+  readOnly,
+  reduceMotion,
   onRequestActivate,
 }: AudioPlayerProps): ReactNode {
   const { app, store } = useDjpContext();
@@ -135,8 +155,16 @@ function AudioPlayer({
     ));
   };
 
+  const name = entry.title ?? `Запись ${index + 1}`;
+
   return (
-    <div className={`djp-voice-item${active ? " is-active" : ""}`}>
+    <div
+      className={cn(
+        "djp-voice-item",
+        active ? "is-active" : "",
+        playing ? "is-playing" : "",
+      )}
+    >
       <audio
         ref={audioRef}
         src={url ?? undefined}
@@ -145,18 +173,28 @@ function AudioPlayer({
       />
 
       <IconButton
-        label={playing ? `Остановить запись ${index + 1}` : `Слушать запись ${index + 1}`}
+        label={playing ? `Остановить ${name}` : `Слушать ${name}`}
         className="djp-play-button"
         onClick={() => void toggle()}
         disabled={!url}
       >
-        {playing ? "❚❚" : "▶"}
+        {playing ? <Equalizer reduceMotion={reduceMotion} /> : "▶"}
       </IconButton>
 
       <div className="djp-voice-main">
-        <div className="djp-voice-name">
-          Запись {index + 1} · {formatDuration(duration || entry.duration)}
+        <div className="djp-voice-name" title={name}>
+          {name} · {formatDuration(duration || entry.duration)}
         </div>
+
+        {entry.tags.length > 0 ? (
+          <div className="djp-voice-tags">
+            {entry.tags.map((tag) => (
+              <span key={tag} className="djp-voice-tag">
+                #{tag}
+              </span>
+            ))}
+          </div>
+        ) : null}
 
         <input
           className="djp-audio-range"
@@ -182,15 +220,33 @@ function AudioPlayer({
         </div>
       </div>
 
-      <IconButton label="Действия с записью" onClick={openActions}>
-        ⋮
-      </IconButton>
+      {readOnly ? null : (
+        <>
+          <IconButton
+            label="Название и теги"
+            onClick={() => openAudioMetaEditor(store, entry)}
+          >
+            ✎
+          </IconButton>
+          <IconButton label="Действия с записью" onClick={openActions}>
+            ⋮
+          </IconButton>
+        </>
+      )}
     </div>
   );
 }
 
-export function VoiceSection({ data }: { data: DayData }): ReactNode {
+export function VoiceSection({
+  data,
+  readOnly = false,
+}: {
+  data: DayData;
+  readOnly?: boolean;
+}): ReactNode {
   const { store } = useDjpContext();
+  const snapshot = useAppSnapshot();
+  const reduceMotion = snapshot.settings.reduceMotion;
   const recorderRef = useRef<AudioRecorder | null>(null);
   const audioInput = useRef<HTMLInputElement>(null);
   const externalInput = useRef<HTMLInputElement>(null);
@@ -312,6 +368,31 @@ export function VoiceSection({ data }: { data: DayData }): ReactNode {
     }
   };
 
+  // Read-only: player only — no capture, import, hints or destructive menus.
+  if (readOnly) {
+    return (
+      <section className="djp-voice-section" aria-label="Голосовые заметки">
+        {data.audio.length > 0 ? (
+          <div className="djp-voice-list">
+            {data.audio.map((entry, index) => (
+              <AudioPlayer
+                key={entry.link}
+                entry={entry}
+                index={index}
+                active={activeLink === entry.link}
+                readOnly={readOnly}
+                reduceMotion={reduceMotion}
+                onRequestActivate={setActiveLink}
+              />
+            ))}
+          </div>
+        ) : (
+          <div className="djp-voice-empty">Аудиозаписей нет</div>
+        )}
+      </section>
+    );
+  }
+
   return (
     <section className="djp-voice-section" aria-label="Голосовые заметки">
       <input
@@ -387,6 +468,8 @@ export function VoiceSection({ data }: { data: DayData }): ReactNode {
                 entry={entry}
                 index={index}
                 active={activeLink === entry.link}
+                readOnly={readOnly}
+                reduceMotion={reduceMotion}
                 onRequestActivate={setActiveLink}
               />
             ))}

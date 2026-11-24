@@ -15,8 +15,10 @@ import { MediaActionPanel } from "./MediaActionPanel";
 
 export function PhotoSection({
   data,
+  readOnly = false,
 }: {
   data: DayData;
+  readOnly?: boolean;
 }): ReactNode {
   const { app, store } = useDjpContext();
   const cameraInput = useRef<HTMLInputElement>(null);
@@ -30,7 +32,7 @@ export function PhotoSection({
     async (from, to) => {
       await store.movePhoto(from, to);
     },
-    !busy,
+    !busy && !readOnly,
   );
 
   const handleFiles = async (
@@ -108,45 +110,51 @@ export function PhotoSection({
 
   return (
     <section className="djp-media-section" aria-label="Фото дня">
-      <div className="djp-media-toolbar">
-        <Button
-          tone="primary"
-          size="large"
-          disabled={busy}
-          onClick={openCamera}
-        >
-          {busy ? "Сохранение…" : "📷 Камера"}
-        </Button>
-        <Button
-          size="large"
-          disabled={busy}
-          onClick={() => galleryInput.current?.click()}
-        >
-          🖼 Галерея
-        </Button>
-      </div>
+      {readOnly ? null : (
+        <>
+          <div className="djp-media-toolbar">
+            <Button
+              tone="primary"
+              size="large"
+              disabled={busy}
+              onClick={openCamera}
+            >
+              {busy ? "Сохранение…" : "📷 Камера"}
+            </Button>
+            <Button
+              size="large"
+              disabled={busy}
+              onClick={() => galleryInput.current?.click()}
+            >
+              🖼 Галерея
+            </Button>
+          </div>
 
-      <input
-        ref={cameraInput}
-        type="file"
-        accept="image/*"
-        hidden
-        onChange={(event) => void handleFiles(event, "camera")}
-      />
-      <input
-        ref={galleryInput}
-        type="file"
-        accept="image/*"
-        multiple
-        hidden
-        onChange={(event) => void handleFiles(event, "gallery")}
-      />
+          <input
+            ref={cameraInput}
+            type="file"
+            accept="image/*"
+            hidden
+            onChange={(event) => void handleFiles(event, "camera")}
+          />
+          <input
+            ref={galleryInput}
+            type="file"
+            accept="image/*"
+            multiple
+            hidden
+            onChange={(event) => void handleFiles(event, "gallery")}
+          />
+        </>
+      )}
 
       {busy && data.photos.length === 0 ? (
         <Skeleton lines={4} />
       ) : sortable.items.length === 0 ? (
         <div className="djp-photo-empty">
-          Сделайте или выберите фото дня — порядок можно менять перетаскиванием.
+          {readOnly
+            ? "Фотографий в этот день не добавлено."
+            : "Сделайте или выберите фото дня — порядок можно менять перетаскиванием."}
         </div>
       ) : (
         <div className="djp-photo-grid" ref={sortable.containerRef}>
@@ -174,24 +182,28 @@ export function PhotoSection({
                   </div>
                 )}
 
-                <span
-                  className="djp-photo__handle"
-                  role="button"
-                  tabIndex={0}
-                  aria-label={`Переместить фото ${index + 1}`}
-                  onPointerDown={(event) => sortable.beginDrag(event, index)}
-                >
-                  ⠿
-                </span>
+                {readOnly ? null : (
+                  <>
+                    <span
+                      className="djp-photo__handle"
+                      role="button"
+                      tabIndex={0}
+                      aria-label={`Переместить фото ${index + 1}`}
+                      onPointerDown={(event) => sortable.beginDrag(event, index)}
+                    >
+                      ⠿
+                    </span>
 
-                <IconButton
-                  className="djp-photo__remove"
-                  label="Удалить фото"
-                  onClick={() => openActions(link)}
-                  disabled={busy}
-                >
-                  ✕
-                </IconButton>
+                    <IconButton
+                      className="djp-photo__remove"
+                      label="Удалить фото"
+                      onClick={() => openActions(link)}
+                      disabled={busy}
+                    >
+                      ✕
+                    </IconButton>
+                  </>
+                )}
               </div>
             );
           })}

@@ -77,11 +77,6 @@ export function DaySummary({
           </div>
         </dl>
       </div>
-
-      <div className="djp-day-summary__hint">
-        Запись открыта только для просмотра. Кнопка «Изменить» снова откроет
-        день.
-      </div>
     </section>
   );
 }

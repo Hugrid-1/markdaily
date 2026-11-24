@@ -1,15 +1,16 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Notice } from "obsidian";
 import { useAppSnapshot, useDjpContext } from "../ui/DjpProvider";
 import { useSwipe } from "../../hooks/useSwipe";
-import { addIsoDays } from "../../utils/date";
+import { addIsoDays, plural } from "../../utils/date";
 import { errorMessage } from "../../utils/errors";
-import { Button, SectionTitle, Skeleton } from "../ui/Primitives";
+import { Button, Skeleton } from "../ui/Primitives";
 import { openCalendarModal } from "../ui/CalendarModal";
 import { openDjpModal } from "../ui/Modal";
 import { openGoalEditor } from "../goals/GoalsEditorModal";
 import { goalIsCompleted } from "../../goals/normalize";
+import type { DaySectionId, EditorSize } from "../../types";
 import { TextEditor } from "./TextEditor";
 import { PhotoSection } from "../media/PhotoSection";
 import { VoiceSection } from "../media/VoiceSection";
@@ -17,6 +18,18 @@ import { GoalsSection } from "../goals/GoalsSection";
 import { WellbeingSection } from "./WellbeingSection";
 import { DaySummary } from "./DaySummary";
 import { DayCover } from "./DayCover";
+import { DaySection } from "./DaySection";
+import {
+  nextSectionOverride,
+  resolveSectionCollapsed,
+} from "./section-state";
+import type { SectionOverrides } from "./section-state";
+import {
+  energyFace,
+  energyLabel,
+  moodFace,
+  moodLabel,
+} from "./day-faces";
 
 export function DayScreen(): ReactNode {
   const { store } = useDjpContext();
@@ -70,6 +83,61 @@ export function DayScreen(): ReactNode {
         ).length
       : 0;
 
+  // Collapsed sections: user preferences in the editable day; in the
+  // closed day sections auto-collapse unless manually expanded — local
+  // overrides only, preferences are never rewritten by the read-only mode.
+  const [sectionOverrides, setSectionOverrides] = useState<SectionOverrides>(
+    {},
+  );
+
+  useEffect(() => {
+    setSectionOverrides({});
+  }, [date, closed]);
+
+  const sectionCollapsed = (id: DaySectionId): boolean =>
+    data !== null &&
+    resolveSectionCollapsed(
+      id,
+      closed,
+      snapshot.settings.daySections,
+      sectionOverrides,
+    );
+
+  const toggleSection = useCallback(
+    (id: DaySectionId): void => {
+      const { overrides, preferenceValue } = nextSectionOverride(
+        id,
+        closed,
+        snapshot.settings.daySections,
+        sectionOverrides,
+      );
+      setSectionOverrides(overrides);
+
+      if (!closed) {
+        void store
+          .saveUiPreferences({
+            daySections: {
+              ...snapshot.settings.daySections,
+              [id]: preferenceValue,
+            },
+          })
+          .catch((error) => {
+            new Notice(errorMessage(error), 6_000);
+          });
+      }
+    },
+    [closed, sectionOverrides, snapshot.settings.daySections, store],
+  );
+
+  const changeEditorSize = useCallback(
+    (size: EditorSize): void => {
+      void store.saveUiPreferences({ editorSize: size }).catch((error) => {
+        new Notice(errorMessage(error), 6_000);
+      });
+    },
+    [store],
+  );
+
   const handleWellbeing = useCallback(
     (kind: "mood" | "energy", value: number): void => {
       const current = kind === "mood" ? data?.mood ?? null : data?.energy ?? null;
@@ -114,6 +182,19 @@ export function DayScreen(): ReactNode {
       new Notice(errorMessage(error), 8_000);
     });
   }, [date, store]);
+
+  const mediaSummary = data
+    ? `${data.photos.length} ${plural(data.photos.length, ["фото", "фото", "фото"])} · ${data.audio.length} ${plural(data.audio.length, ["аудио", "аудио", "аудио"])}`
+    : "";
+  const goalsSummary = `${completedGoals} из ${activeGoals.length} выполнено`;
+  const wellbeingParts: string[] = [];
+  if (data?.mood != null) {
+    wellbeingParts.push(`${moodFace(data.mood)} ${moodLabel(data.mood)}`);
+  }
+  if (data?.energy != null) {
+    wellbeingParts.push(`${energyFace(data.energy)} ${energyLabel(data.energy)}`);
+  }
+  const wellbeingSummary = wellbeingParts.length > 0 ? wellbeingParts.join(" · ") : "—";
 
   return (
     <div
@@ -175,33 +256,54 @@ export function DayScreen(): ReactNode {
             body={data.body}
             status={day?.status ?? "ready"}
             readOnly={closed}
+            editorSize={snapshot.settings.editorSize}
+            onEditorSizeChange={changeEditorSize}
             onSave={saveText}
           />
 
-          <div className="djp-section">
-            <SectionTitle>Медиа</SectionTitle>
-            <PhotoSection data={data} />
-            <VoiceSection data={data} />
-          </div>
+          <DaySection
+            id="media"
+            title="Медиа"
+            summary={mediaSummary}
+            collapsed={sectionCollapsed("media")}
+            onToggle={() => toggleSection("media")}
+          >
+            <PhotoSection data={data} readOnly={closed} />
+            <VoiceSection data={data} readOnly={closed} />
+          </DaySection>
 
-          <div className="djp-section">
-            <div className="djp-section-heading">
-              <SectionTitle>Цели и трекеры</SectionTitle>
-              <Button size="large" onClick={() => openGoalEditor(store)}>
-                Настроить
-              </Button>
-            </div>
-            <GoalsSection data={data} locked={closed} />
-          </div>
+          <DaySection
+            id="goals"
+            title="Цели и трекеры"
+            summary={goalsSummary}
+            collapsed={sectionCollapsed("goals")}
+            onToggle={() => toggleSection("goals")}
+            actions={
+              closed ? undefined : (
+                <Button size="large" onClick={() => openGoalEditor(store)}>
+                  Настроить
+                </Button>
+              )
+            }
+          >
+            <GoalsSection data={data} readOnly={closed} />
+          </DaySection>
 
-          <div className="djp-section">
+          <DaySection
+            id="wellbeing"
+            title="Самочувствие"
+            summary={wellbeingSummary}
+            collapsed={sectionCollapsed("wellbeing")}
+            onToggle={() => toggleSection("wellbeing")}
+          >
             <WellbeingSection
               mood={data.mood}
               energy={data.energy}
               locked={closed}
+              readOnly={closed}
               onSelect={handleWellbeing}
             />
-          </div>
+          </DaySection>
 
           {!closed ? (
             <div className="djp-day-close-bar">
