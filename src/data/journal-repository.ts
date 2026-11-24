@@ -222,6 +222,22 @@ export class JournalRepository {
     );
   }
 
+  /** One file mutation for the closing ritual: closedAt + highlight. */
+  async setClosedDay(
+    date: string,
+    closedAt: string | null,
+    highlight: string | null,
+  ): Promise<DayData> {
+    return this.updateDay(
+      date,
+      (draft) => {
+        draft.closedAt = closedAt;
+        draft.highlight = highlight;
+      },
+      true,
+    );
+  }
+
   async setPhotos(date: string, photos: string[]): Promise<DayData> {
     return this.updateDay(
       date,

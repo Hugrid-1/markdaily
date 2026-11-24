@@ -3560,3 +3560,481 @@ body.djp-reduced-motion .view-content.djp-nav-enter-forward > .djp-root,
 body.djp-reduced-motion .view-content.djp-nav-enter-back > .djp-root {
   animation: none;
 }
+
+/* ══════════════════════════════════════════════════════════════════════
+   Iteration 3 — gallery: tabs, photo feed, lightbox, year mosaic (3B)
+   ══════════════════════════════════════════════════════════════════════ */
+
+/* mode tabs: [ Дни ] [ Фото ] [ Год ] — one history entry for all */
+
+.djp-gallery-tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 12px;
+  padding: 3px;
+  border-radius: var(--djp-radius-sm);
+  background: var(--djp-surface-2);
+}
+
+.djp-gallery-tab {
+  flex: 1 1 0;
+  min-height: 40px;
+  padding: 6px 14px;
+  border: none;
+  border-radius: var(--djp-radius-xs);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background var(--djp-duration) var(--djp-ease),
+    color var(--djp-duration) var(--djp-ease);
+}
+
+.djp-gallery-tab:hover {
+  color: var(--text-normal);
+}
+
+.djp-gallery-tab.is-active {
+  background: var(--djp-accent);
+  color: #fff;
+}
+
+.djp-gallery-tab:focus-visible {
+  outline: 2px solid var(--djp-accent);
+  outline-offset: 2px;
+}
+
+/* ── masonry photo feed («Фото») ─────────────────────────────────────── */
+
+.djp-photo-feed-group {
+  margin-bottom: 18px;
+}
+
+.djp-photo-feed-date {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--text-muted);
+  text-transform: capitalize;
+}
+
+.djp-photo-feed {
+  column-count: 2;
+  column-gap: 8px;
+}
+
+@media (min-width: 760px) {
+  .djp-photo-feed {
+    column-count: 3;
+  }
+}
+
+@media (min-width: 1200px) {
+  .djp-photo-feed {
+    column-count: 4;
+  }
+}
+
+.djp-photo-tile {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  margin: 0 0 8px;
+  padding: 0;
+  border: none;
+  border-radius: var(--djp-radius-xs);
+  overflow: hidden;
+  background: var(--djp-surface-2);
+  cursor: zoom-in;
+  break-inside: avoid;
+}
+
+.djp-photo-tile:focus-visible {
+  outline: 2px solid var(--djp-accent);
+  outline-offset: 2px;
+}
+
+/* placeholder with aspect ratio against layout jumps until loaded */
+.djp-photo-tile.is-placeholder {
+  aspect-ratio: 3 / 4;
+}
+
+.djp-photo-tile img {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-width: 0;
+}
+
+.djp-photo-tile__missing {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 3 / 4;
+  font-size: 22px;
+  opacity: 0.6;
+}
+
+/* ── fullscreen lightbox ─────────────────────────────────────────────── */
+
+.djp-lightbox .modal-close-button {
+  display: block;
+  z-index: 4;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.djp-lightbox__titlebar {
+  display: none;
+}
+
+.modal.djp-lightbox {
+  background: rgba(8, 8, 12, 0.92);
+  border: none;
+  width: 100vw;
+  height: 100vh;
+  max-width: 100vw;
+  max-height: 100vh;
+  padding: 0;
+  animation: djp-lightbox-in 160ms ease-out both;
+}
+
+@keyframes djp-lightbox-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.djp-lightbox .modal-content {
+  height: 100%;
+}
+
+.djp-lightbox__view {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: transparent;
+}
+
+.djp-lightbox__stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  touch-action: none;
+}
+
+.djp-lightbox__image {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  user-select: none;
+  will-change: transform;
+}
+
+.djp-lightbox__missing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 15px;
+}
+
+.djp-lightbox__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  color: #fff;
+}
+
+.djp-lightbox__nav {
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: var(--djp-radius-sm);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.djp-lightbox__nav:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.djp-lightbox__nav:focus-visible,
+.djp-lightbox__action:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.djp-lightbox__caption {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: center;
+}
+
+.djp-lightbox__counter {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.djp-lightbox__date {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.djp-lightbox__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 10px 12px;
+}
+
+.djp-lightbox__action {
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: var(--djp-radius-full);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.djp-lightbox__action:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* ── year mosaic («Год») ─────────────────────────────────────────────── */
+
+.djp-year-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.djp-year-toolbar__year {
+  font-size: 20px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.djp-year-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 14px;
+}
+
+@media (max-width: 560px) {
+  .djp-year-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.djp-year-month {
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--djp-surface-3);
+  border-radius: var(--djp-radius-sm);
+  background: var(--djp-surface);
+}
+
+.djp-year-month__title {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.djp-year-month__title span {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.djp-year-month__weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+  margin-bottom: 2px;
+  text-align: center;
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--text-faint);
+}
+
+.djp-year-month__grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+}
+
+.djp-year-cell {
+  position: relative;
+  aspect-ratio: 1;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: var(--djp-surface-2);
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.djp-year-cell:focus-visible {
+  outline: 2px solid var(--djp-accent);
+  outline-offset: 1px;
+  z-index: 1;
+}
+
+.djp-year-cell.is-outside {
+  background: transparent;
+  cursor: default;
+}
+
+.djp-year-cell.is-empty {
+  background: var(--djp-surface-2);
+  opacity: 0.5;
+}
+
+.djp-year-cell.is-entry {
+  background: var(--djp-accent-soft);
+}
+
+.djp-year-cell.is-today {
+  box-shadow: inset 0 0 0 2px var(--djp-accent);
+}
+
+.djp-year-cell img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  min-width: 0;
+}
+
+.djp-year-cell__mood {
+  position: absolute;
+  inset: 0;
+  opacity: 0.45;
+}
+
+.djp-year-cell__entry {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 26%;
+  height: 26%;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: var(--djp-accent);
+  opacity: 0.55;
+}
+
+.djp-year-cell__day {
+  position: absolute;
+  right: 2px;
+  bottom: 1px;
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--text-normal);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+
+.djp-year-empty {
+  padding: 24px 12px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+/* compact preview popover (coarse pointer) */
+
+.djp-year-preview-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: rgba(0, 0, 0, 0.25);
+}
+
+.djp-year-preview {
+  position: fixed;
+  left: 50%;
+  bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: 41;
+  width: min(320px, calc(100vw - 32px));
+  padding: 12px 14px;
+  border-radius: var(--djp-radius-sm);
+  background: var(--djp-surface-raised);
+  box-shadow: var(--djp-shadow);
+  font-size: 12px;
+  animation: djp-enter var(--djp-duration) var(--djp-ease) both;
+}
+
+.djp-year-preview__date {
+  font-weight: 800;
+  margin-bottom: 4px;
+}
+
+.djp-year-preview__info {
+  color: var(--text-muted);
+  margin-bottom: 10px;
+  max-height: 96px;
+  overflow: hidden;
+}
+
+.djp-year-preview__open {
+  width: 100%;
+  min-height: 44px;
+  border: none;
+  border-radius: var(--djp-radius-xs);
+  background: var(--djp-accent);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.djp-year-preview__open:focus-visible {
+  outline: 2px solid var(--djp-accent);
+  outline-offset: 2px;
+}
+
+.djp-year-preview__close {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: var(--djp-radius-full);
+  background: var(--djp-surface-2);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+/* day screen photos are clickable for the lightbox */
+
+.djp-photo img {
+  cursor: zoom-in;
+}

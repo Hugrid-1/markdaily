@@ -60,10 +60,15 @@ import type {
   GoalValue,
   GoalValues,
   JournalSettings,
+  YearDaySummary,
 } from "../types";
 import type { PluginNavigator } from "../navigation/navigator";
 import { cloneSettings, validateSettings } from "../settings/settings-utils";
 import { cloneAudioEntry } from "./day-schema";
+import {
+  normalizeHighlight,
+  normalizePhotos,
+} from "./day-schema";
 import { JournalRepository } from "./journal-repository";
 import { GoalsRepository } from "./goals-repository";
 import { StatsRepository } from "./stats-repository";
@@ -119,6 +124,7 @@ function cloneDay(day: DayData): DayData {
     goals: { ...day.goals },
     photos: [...day.photos],
     audio: day.audio.map(cloneAudioEntry),
+    highlight: day.highlight,
   };
 }
 
@@ -150,6 +156,18 @@ function createDashboardState(): DashboardState {
   };
 }
 
+function isRecordValue(value: unknown): Record<string, unknown> | null {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+/** Mood/energy are stored on a 1–5 scale; anything else is neutral. */
+function scaleMood(value: number): number | null {
+  const rounded = Math.round(value);
+  return rounded >= 1 && rounded <= 5 ? rounded : null;
+}
+
 export class AppStore {
   private listeners = new Set<() => void>();
   private settings: JournalSettings;
@@ -166,6 +184,10 @@ export class AppStore {
   private galleryDates: string[] = [];
   private galleryCache = new Map<string, DayCardData>();
   private dashboardCache = new Map<string, DayCardData>();
+  private yearSummaryCache = new Map<
+    string,
+    { statsVersion: number; data: YearDaySummary[] }
+  >();
   private dashboardLoadToken = 0;
   private dashboardSearchToken = 0;
   private dayLoadToken = 0;
@@ -253,6 +275,7 @@ export class AppStore {
     this.chartCache.clear();
     this.galleryCache.clear();
     this.dashboardCache.clear();
+    this.yearSummaryCache.clear();
     this.dayFiles.clear();
     this.statsEntries.clear();
   }
@@ -472,14 +495,29 @@ export class AppStore {
     );
   }
 
-  async closeDay(date: string): Promise<void> {
+  /** Close the day with an optional «Главный момент дня». Highlight and
+   * closedAt are persisted in a single day mutation; pass `highlight` as
+   * null to clear it on re-close. */
+  async closeDay(
+    date: string,
+    options: { highlight?: string | null } = {},
+  ): Promise<void> {
     await this.flushAll();
+    const highlight =
+      options.highlight === undefined
+        ? undefined
+        : normalizeHighlight(options.highlight);
+
     await this.applyDayMutation(
       date,
       (day) => {
         day.closedAt = new Date().toISOString();
+        if (highlight !== undefined) {
+          day.highlight = highlight;
+        }
       },
-      (day) => this.journal.setClosedAt(day.date, day.closedAt),
+      (day) =>
+        this.journal.setClosedDay(day.date, day.closedAt, day.highlight),
       "Не удалось завершить день",
     );
   }
@@ -1257,6 +1295,114 @@ export class AppStore {
     } else {
       this.setGallery({ results: [], loadedCount: 0, scanning: false });
       void this.loadGalleryPage();
+    }
+  }
+
+  /** Per-day summaries for the year mosaic, cached by year and invalidated
+   * whenever statsVersion changes (any day mutation bumps it). Reads go
+   * through metadataCache first; the file is read only as a fallback. */
+  async yearSummaries(year: number): Promise<YearDaySummary[]> {
+    const version = this.snapshot.statsVersion;
+    const cacheKey = String(year);
+    const cached = this.yearSummaryCache.get(cacheKey);
+    if (cached && cached.statsVersion === version) {
+      return cached.data;
+    }
+
+    const dates = this.galleryDates.filter(
+      (date) => yearOf(date) === year,
+    );
+
+    const activeGoals = this.snapshot.goals.filter(
+      (goal) => goal.status === "active" && !goal.system,
+    );
+
+    const data: YearDaySummary[] = [];
+    for (const date of dates) {
+      const file = this.dayFiles.get(date);
+      if (!file) {
+        continue;
+      }
+
+      const summary = await this.readYearSummary(date, file);
+      const values = await this.readYearGoalValues(date, file);
+      summary.goalsCompleted = activeGoals.filter((goal) =>
+        goalIsCompleted(goal, values[goal.id] ?? null),
+      ).length;
+      summary.goalsTotal = activeGoals.length;
+      data.push(summary);
+
+      // Yield periodically so a cold year does not block the UI.
+      if (data.length % 24 === 0) {
+        await this.yieldUi();
+      }
+    }
+
+    this.yearSummaryCache.set(cacheKey, { statsVersion: version, data });
+    return data;
+  }
+
+  private async readYearSummary(date: string, file: TFile): Promise<YearDaySummary> {
+    const cache = this.app.metadataCache.getFileCache(file);
+    const media = isRecordValue(cache?.frontmatter?.djp_media);
+    const rawPhotos = media ? media.photos : undefined;
+    const photos = normalizePhotos(rawPhotos);
+    const rawGoals = isRecordValue(cache?.frontmatter?.djp_goals);
+    const rawMeta = isRecordValue(cache?.frontmatter?.djp_meta);
+
+    const moodValue = rawGoals?.djp_mood;
+    const energyValue = rawGoals?.djp_energy;
+    let mood = typeof moodValue === "number" ? scaleMood(moodValue) : null;
+    let energy = typeof energyValue === "number" ? scaleMood(energyValue) : null;
+    let highlight = normalizeHighlight(rawMeta?.highlight);
+    let closedAt =
+      typeof rawMeta?.closedAt === "string" ? rawMeta.closedAt : null;
+    let photoCount = photos.length;
+    let firstPhoto = photos.length > 0 ? (photos[0] ?? null) : null;
+
+    // Fallback when the metadata cache has not caught up (freshly written
+    // or externally modified files).
+    if (photos.length === 0 && mood === null && closedAt === null) {
+      try {
+        const data = await this.journal.getDay(date, false);
+        photoCount = data.photos.length;
+        firstPhoto = data.photos.length > 0 ? (data.photos[0] ?? null) : null;
+        mood = data.mood;
+        energy = data.energy;
+        highlight = data.highlight;
+        closedAt = data.closedAt;
+      } catch {
+        // Unreadable file: neutral cell.
+      }
+    }
+
+    return {
+      date,
+      photoCount,
+      firstPhoto,
+      mood,
+      energy,
+      closed: closedAt !== null,
+      highlight,
+      goalsCompleted: 0,
+      goalsTotal: 0,
+    };
+  }
+
+  private async readYearGoalValues(
+    date: string,
+    file: TFile,
+  ): Promise<GoalValues> {
+    const cache = this.app.metadataCache.getFileCache(file);
+    const rawValues = cache?.frontmatter?.djp_goals;
+    if (rawValues !== undefined) {
+      return normalizeGoalValues(rawValues);
+    }
+    try {
+      const data = await this.journal.getDay(date, false);
+      return data.goals;
+    } catch {
+      return {};
     }
   }
 

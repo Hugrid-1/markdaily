@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import type { DayCardData, Goal, GoalValues } from "../../types";
 import { useDjpContext } from "../ui/DjpProvider";
@@ -5,6 +6,7 @@ import { vaultResourceUrl } from "../../data/resource";
 import { goalIsCompleted } from "../../goals/normalize";
 import { formatShortDate } from "../../utils/date";
 import { cn } from "../../utils/classnames";
+import { mosaicLayout } from "./mosaic";
 
 function hashString(value: string): number {
   let hash = 2166136261;
@@ -36,14 +38,19 @@ export function DayCard({
   onOpen,
 }: DayCardProps): ReactNode {
   const { app } = useDjpContext();
-  const photos = card.photos;
   const values: GoalValues = card.values;
   const indicators = goals.filter((goal) => values[goal.id] !== undefined).slice(0, 7);
 
-  const renderThumbMedia = (): ReactNode => {
-    const first = photos[0];
+  // Resolve once per card render: unresolvable links are skipped and the
+  // hero-mosaic layout is rebuilt from what is actually displayable.
+  const layout = useMemo(
+    () =>
+      mosaicLayout(card.photos, (link) => vaultResourceUrl(app, link)),
+    [app, card.photos],
+  );
 
-    if (!first) {
+  const renderThumbMedia = (): ReactNode => {
+    if (layout.mode === "empty") {
       return (
         <div
           className="djp-gallery-thumb"
@@ -58,8 +65,8 @@ export function DayCard({
       );
     }
 
-    if (photos.length === 1) {
-      const url = vaultResourceUrl(app, first);
+    if (layout.mode === "single") {
+      const url = layout.hero ? vaultResourceUrl(app, layout.hero) : null;
 
       return (
         <div className="djp-gallery-thumb">
@@ -70,28 +77,47 @@ export function DayCard({
       );
     }
 
+    // duo / trio / quad: hero on the left (⅔ width, full height) plus a
+    // right column of tiles. Flex layout guarantees no empty tracks for
+    // any tile count.
     return (
       <div
-        className="djp-gallery-mosaic"
+        className={cn(
+          "djp-hero-mosaic",
+          `djp-hero-mosaic--${layout.tiles.length}`,
+        )}
         aria-label={`Все фото за ${formatShortDate(card.date)}`}
       >
-        {photos.map((link) => {
-          const url = vaultResourceUrl(app, link);
-          if (!url) {
-            return null;
-          }
+        <div className="djp-hero-mosaic__hero">
+          {layout.hero ? (
+            <img
+              src={vaultResourceUrl(app, layout.hero) ?? undefined}
+              alt=""
+              loading="lazy"
+              decoding="async"
+            />
+          ) : null}
+        </div>
 
-          return (
-            <div key={link} className="djp-gallery-mosaic__cell">
-              <img
-                src={url}
-                alt=""
-                loading="lazy"
-                decoding="async"
-              />
-            </div>
-          );
-        })}
+        <div className="djp-hero-mosaic__column">
+          {layout.tiles.map((link, index) => {
+            const url = vaultResourceUrl(app, link);
+            const isLast = index === layout.tiles.length - 1;
+            const showExtra = isLast && layout.extra > 0;
+
+            return (
+              <div key={link} className="djp-hero-mosaic__cell">
+                {url ? (
+                  <img src={url} alt="" loading="lazy" decoding="async" />
+                ) : null}
+
+                {showExtra ? (
+                  <span className="djp-hero-mosaic__more">+{layout.extra}</span>
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
       </div>
     );
   };
@@ -111,14 +137,14 @@ export function DayCard({
       <div className="djp-gallery-frame">
         {renderThumbMedia()}
 
-        {photos.length > 0 ? (
+        {card.photos.length > 0 ? (
           <span className="djp-gallery-daybadge">
             {formatShortDate(card.date)}
           </span>
         ) : null}
 
-        {photos.length > 1 ? (
-          <span className="djp-gallery-count">📷 {photos.length}</span>
+        {card.photos.length > 1 ? (
+          <span className="djp-gallery-count">📷 {card.photos.length}</span>
         ) : null}
 
         {card.closed ? (

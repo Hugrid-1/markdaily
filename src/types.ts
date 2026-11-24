@@ -51,6 +51,8 @@ export interface DayData {
   closedAt: string | null;
   mood: number | null;
   energy: number | null;
+  /** Optional «Главный момент дня», normalized (trim, empty → null). */
+  highlight: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -135,6 +137,21 @@ export interface DayCardData {
   preview: string;
   updatedAt: string;
   closed: boolean;
+}
+
+/** Lightweight per-day summary for the year mosaic. */
+export interface YearDaySummary {
+  date: string;
+  photoCount: number;
+  /** First photo link of the day (thumbnail source), if any. */
+  firstPhoto: string | null;
+  mood: number | null;
+  energy: number | null;
+  closed: boolean;
+  highlight: string | null;
+  /** Completed / scheduled goals for the day (active non-system goals). */
+  goalsCompleted: number;
+  goalsTotal: number;
 }
 
 export interface DashboardState {

@@ -127,7 +127,7 @@ describe("NavigationController: overlay (lightbox)", () => {
     const second = vi.fn();
 
     const unregisterFirst = nav.setOverlay(first);
-    const unregisterSecond = nav.setOverlay(second);
+    nav.setOverlay(second);
 
     unregisterFirst();
     expect(nav.canBack()).toBe(true);

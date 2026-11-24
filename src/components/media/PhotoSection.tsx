@@ -11,6 +11,7 @@ import {
 } from "../../data/resource";
 import { errorMessage } from "../../utils/errors";
 import { openDjpModal } from "../ui/Modal";
+import { openLightbox } from "../gallery/Lightbox";
 import { MediaActionPanel } from "./MediaActionPanel";
 
 export function PhotoSection({
@@ -108,6 +109,16 @@ export function PhotoSection({
     ));
   };
 
+  // Lightbox over the day's photos; «Открыть день» is hidden — the day
+  // is already on screen.
+  const openPhotoLightbox = (index: number): void => {
+    openLightbox({
+      store,
+      photos: data.photos.map((photo) => ({ link: photo, date: data.date })),
+      startIndex: index,
+    });
+  };
+
   return (
     <section className="djp-media-section" aria-label="Фото дня">
       {readOnly ? null : (
@@ -174,6 +185,7 @@ export function PhotoSection({
                     alt={`Фото ${index + 1}`}
                     loading="lazy"
                     decoding="async"
+                    onClick={() => openPhotoLightbox(index)}
                   />
                 ) : (
                   <div className="djp-photo__missing">

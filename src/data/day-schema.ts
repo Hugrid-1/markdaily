@@ -138,6 +138,19 @@ export function normalizeAudioEntries(raw: unknown): AudioEntry[] {
   return result;
 }
 
+/** Maximum length of the «Главный момент дня» text. */
+export const HIGHLIGHT_MAX_LENGTH = 240;
+
+/** Normalize the highlight: trim, cap length, empty → null. */
+export function normalizeHighlight(value: unknown): string | null {
+  if (typeof value !== "string") {
+    return null;
+  }
+
+  const trimmed = value.trim().slice(0, HIGHLIGHT_MAX_LENGTH);
+  return trimmed.length > 0 ? trimmed : null;
+}
+
 export function dayFromFrontmatter(
   date: string,
   frontmatter: YamlRecord,
@@ -161,6 +174,8 @@ export function dayFromFrontmatter(
     closedAt: asText(meta.closedAt, "") || null,
     mood: scaleValue(goals.djp_mood),
     energy: scaleValue(goals.djp_energy),
+    // Days written before this field get null — additive, no migration.
+    highlight: normalizeHighlight(meta.highlight),
     createdAt: asText(meta.createdAt ?? meta.created, new Date().toISOString()),
     updatedAt: asText(meta.updatedAt ?? meta.updated, new Date().toISOString()),
   };
@@ -186,6 +201,7 @@ export function emptyDay(date: string): DayData {
     closedAt: null,
     mood: null,
     energy: null,
+    highlight: null,
     createdAt: timestamp,
     updatedAt: timestamp,
   };
@@ -205,6 +221,7 @@ export function cloneDay(day: DayData): DayData {
     closedAt: day.closedAt,
     mood: day.mood,
     energy: day.energy,
+    highlight: day.highlight,
     createdAt: day.createdAt,
     updatedAt: day.updatedAt,
   };
@@ -245,6 +262,15 @@ export function applyDayToDocument(
     existingMeta.closedAt = day.closedAt;
   } else {
     delete existingMeta.closedAt;
+  }
+
+  // Write the highlight only when non-empty, so notes untouched by this
+  // feature stay byte-compatible (same approach as audio title/tags).
+  const highlight = normalizeHighlight(day.highlight);
+  if (highlight !== null) {
+    existingMeta.highlight = highlight;
+  } else {
+    delete existingMeta.highlight;
   }
 
   frontmatter.djp_meta = existingMeta;
