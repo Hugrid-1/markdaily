@@ -4038,3 +4038,545 @@ body.djp-reduced-motion .view-content.djp-nav-enter-back > .djp-root {
 .djp-photo img {
   cursor: zoom-in;
 }
+
+/* ══════════════════════════════════════════════════════════════════════
+   Iteration 3 — day close ritual, «Огонь дня» (3C)
+   ══════════════════════════════════════════════════════════════════════ */
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ── DayFlame: inline SVG inside the summary ring ────────────────────── */
+
+.djp-day-summary__ringwrap {
+  position: relative;
+  display: inline-block;
+  line-height: 0;
+}
+
+.djp-flame {
+  position: absolute;
+  left: 50%;
+  bottom: 46%;
+  width: 34%;
+  height: 44%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.djp-flame__svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  transform-origin: 50% 100%;
+}
+
+.djp-flame__layer,
+.djp-flame__halo,
+.djp-flame__spark {
+  transform-origin: 50px 104px;
+}
+
+/* default: hidden layers per tier, visible ones controlled below */
+.djp-flame__layer--outer { fill: #ff8a3c; }
+.djp-flame__layer--mid   { fill: #ffb84d; }
+.djp-flame__layer--inner { fill: #ffe066; }
+
+.djp-flame__halo,
+.djp-flame__layer,
+.djp-flame__spark {
+  opacity: 0;
+  transition: opacity 300ms ease;
+}
+
+/* levels: искра → уголёк → маленький → средний → высокое → яркое → золото */
+
+.djp-flame--spark .djp-flame__spark {
+  opacity: 0.7;
+  fill: var(--text-muted);
+}
+
+.djp-flame--ember .djp-flame__halo { opacity: 0.35; }
+.djp-flame--ember .djp-flame__layer--outer { opacity: 0.4; }
+.djp-flame--ember .djp-flame__layer--outer,
+.djp-flame--ember .djp-flame__layer--mid,
+.djp-flame--ember .djp-flame__layer--inner {
+  transform: scaleY(0.42);
+}
+
+.djp-flame--low .djp-flame__halo { opacity: 0.45; }
+.djp-flame--low .djp-flame__layer--outer { opacity: 0.8; }
+.djp-flame--low .djp-flame__layer--mid { opacity: 0.75; }
+.djp-flame--low .djp-flame__layer--outer,
+.djp-flame--low .djp-flame__layer--mid {
+  transform: scaleY(0.72);
+}
+.djp-flame--low .djp-flame__layer--inner {
+  transform: scaleY(0.55);
+}
+
+.djp-flame--medium .djp-flame__halo { opacity: 0.6; }
+.djp-flame--medium .djp-flame__layer--outer { opacity: 0.95; }
+.djp-flame--medium .djp-flame__layer--mid { opacity: 0.9; }
+.djp-flame--medium .djp-flame__layer--inner { opacity: 0.9; }
+.djp-flame--medium .djp-flame__layer--mid { transform: scaleY(0.9); }
+.djp-flame--medium .djp-flame__layer--inner { transform: scaleY(0.78); }
+
+.djp-flame--high .djp-flame__halo { opacity: 0.85; }
+.djp-flame--high .djp-flame__layer--outer { opacity: 1; }
+.djp-flame--high .djp-flame__layer--mid,
+.djp-flame--high .djp-flame__layer--inner { opacity: 1; transform: none; }
+
+.djp-flame--bright .djp-flame__halo { opacity: 0.95; }
+.djp-flame--bright .djp-flame__layer--outer { fill: #ffb14d; opacity: 1; }
+.djp-flame--bright .djp-flame__layer--mid,
+.djp-flame--bright .djp-flame__layer--inner { opacity: 1; transform: none; }
+.djp-flame--bright .djp-flame__svg {
+  animation: djp-flame-pulse 1.6s var(--djp-ease) 1;
+}
+
+.djp-flame--gold .djp-flame__halo { opacity: 1; }
+.djp-flame--gold .djp-flame__layer--outer { fill: #ffc04d; opacity: 1; }
+.djp-flame--gold .djp-flame__layer--mid,
+.djp-flame--gold .djp-flame__layer--inner { opacity: 1; transform: none; }
+
+/* ignition: one grow-in, gold also gets a single pronounced pulse */
+.djp-flame__svg.is-ignited {
+  animation: djp-flame-ignite 420ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.djp-flame--gold .djp-flame__svg.is-ignited {
+  animation: djp-flame-ignite 420ms cubic-bezier(0.34, 1.56, 0.64, 1) both,
+    djp-flame-pulse 700ms var(--djp-ease) 420ms 1;
+}
+
+@keyframes djp-flame-ignite {
+  from {
+    transform: scale(0.1);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes djp-flame-pulse {
+  0% { filter: brightness(1); }
+  40% { filter: brightness(1.35); }
+  100% { filter: brightness(1); }
+}
+
+/* тихое догорание: едва заметное покачивание 3–5 % высоты */
+.djp-flame:not([data-flame-paused]) .djp-flame__layer--outer,
+.djp-flame:not([data-flame-paused]) .djp-flame__layer--mid {
+  animation: djp-flame-sway 2.4s ease-in-out infinite alternate;
+}
+
+.djp-flame:not([data-flame-paused]) .djp-flame__layer--inner {
+  animation: djp-flame-sway 1.7s ease-in-out infinite alternate-reverse;
+}
+
+.djp-flame:not([data-flame-paused]) .djp-flame__halo {
+  animation: djp-flame-breathe 3.2s ease-in-out infinite alternate;
+}
+
+@keyframes djp-flame-sway {
+  from {
+    transform: skewX(-2deg) scaleY(0.97);
+  }
+  to {
+    transform: skewX(2deg) scaleY(1.03);
+  }
+}
+
+@keyframes djp-flame-breathe {
+  from { opacity: 0.9; transform: scale(0.96); }
+  to { opacity: 1; transform: scale(1.04); }
+}
+
+/* pause when off-screen or document hidden */
+.djp-flame[data-flame-paused] .djp-flame__layer,
+.djp-flame[data-flame-paused] .djp-flame__halo {
+  animation-play-state: paused !important;
+}
+
+/* tier width/height accents */
+.djp-flame--low { width: 24%; height: 30%; }
+.djp-flame--medium { width: 30%; height: 40%; }
+.djp-flame--high { width: 34%; height: 48%; }
+.djp-flame--bright,
+.djp-flame--gold { width: 38%; height: 54%; }
+.djp-flame--spark,
+.djp-flame--ember { width: 18%; height: 20%; }
+
+/* particles: only on ignition, transform/opacity, decorative */
+.djp-flame__particles {
+  position: absolute;
+  left: 50%;
+  bottom: 30%;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.djp-flame__particle {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #ffd166;
+  opacity: 0;
+  animation: djp-flame-particle var(--dur, 1000ms) ease-out var(--delay, 0ms) 1
+    forwards;
+}
+
+@keyframes djp-flame-particle {
+  0% {
+    opacity: 0.9;
+    transform: translate(0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--dx, 0px), -42px) scale(0.4);
+  }
+}
+
+/* reduced motion: статичное финальное пламя, без частиц */
+@media (prefers-reduced-motion: reduce) {
+  .djp-flame__svg,
+  .djp-flame__svg.is-ignited,
+  .djp-flame__layer,
+  .djp-flame__halo {
+    animation: none !important;
+    transform: none;
+  }
+
+  .djp-flame__particle {
+    display: none;
+  }
+}
+
+.djp-reduced-motion .djp-flame__svg,
+.djp-reduced-motion .djp-flame__svg.is-ignited,
+.djp-reduced-motion .djp-flame__layer,
+.djp-reduced-motion .djp-flame__halo {
+  animation: none !important;
+  transform: none;
+}
+
+.djp-reduced-motion .djp-flame__particle {
+  display: none;
+}
+
+body.djp-reduced-motion .djp-flame__svg,
+body.djp-reduced-motion .djp-flame__svg.is-ignited,
+body.djp-reduced-motion .djp-flame__layer,
+body.djp-reduced-motion .djp-flame__halo {
+  animation: none !important;
+  transform: none;
+}
+
+body.djp-reduced-motion .djp-flame__particle {
+  display: none;
+}
+
+/* ember tier keeps its squash under reduced motion too */
+.djp-reduced-motion .djp-flame--ember .djp-flame__layer--outer,
+body.djp-reduced-motion .djp-flame--ember .djp-flame__layer--outer {
+  transform: scaleY(0.42);
+}
+
+/* ── summary: highlight quote + ignition stagger ────────────────────── */
+
+.djp-day-summary.is-ignite {
+  animation: djp-summary-pop 360ms var(--djp-ease) both;
+}
+
+@keyframes djp-summary-pop {
+  from {
+    transform: scale(0.985);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+.djp-day-summary__body.is-ignite .djp-day-summary__facts .djp-day-summary__fact {
+  animation: djp-fact-in 260ms var(--djp-ease) both;
+}
+
+.djp-day-summary__body.is-ignite .djp-day-summary__facts
+  .djp-day-summary__fact:nth-child(1) { animation-delay: 500ms; }
+.djp-day-summary__body.is-ignite .djp-day-summary__facts
+  .djp-day-summary__fact:nth-child(2) { animation-delay: 580ms; }
+.djp-day-summary__body.is-ignite .djp-day-summary__facts
+  .djp-day-summary__fact:nth-child(3) { animation-delay: 660ms; }
+.djp-day-summary__body.is-ignite .djp-day-summary__facts
+  .djp-day-summary__fact:nth-child(4) { animation-delay: 740ms; }
+
+.djp-day-summary__body.is-ignite .djp-day-summary__highlight {
+  animation: djp-fact-in 260ms var(--djp-ease) 820ms both;
+}
+
+@keyframes djp-fact-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.djp-day-summary__highlight {
+  margin: 12px 0 0;
+  padding: 8px 12px;
+  border-left: 3px solid #4cc38a;
+  border-radius: var(--djp-radius-xs);
+  background: var(--djp-surface-2);
+  color: var(--text-normal);
+  font-size: 13px;
+  font-style: italic;
+  overflow-wrap: anywhere;
+}
+
+/* gold tier: один выраженный импульс кольца */
+.djp-day-summary__body[data-flame-tier="gold"] .djp-ring.is-complete,
+.djp-day-summary__body[data-flame-tier="gold"] .djp-ring {
+  animation: djp-ring-gold-pulse 700ms var(--djp-ease) 1 both;
+}
+
+@keyframes djp-ring-gold-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(255, 196, 77, 0.0); }
+  40% { box-shadow: 0 0 0 10px rgba(255, 196, 77, 0.28); }
+  100% { box-shadow: 0 0 0 0 rgba(255, 196, 77, 0); }
+}
+
+.djp-reduced-motion .djp-day-summary__body[data-flame-tier="gold"] .djp-ring,
+body.djp-reduced-motion .djp-day-summary__body[data-flame-tier="gold"] .djp-ring {
+  animation: none;
+}
+
+/* ── closing ritual modal ───────────────────────────────────────────── */
+
+.modal.djp-close-ritual-modal .modal-content {
+  overflow: visible;
+}
+
+.djp-close-ritual {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 180px;
+}
+
+.djp-close-ritual__progress {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.djp-close-ritual__progress-text {
+  font-size: 14px;
+  color: var(--text-muted);
+}
+
+.djp-close-ritual__progress-text strong {
+  color: var(--text-normal);
+  font-size: 15px;
+}
+
+.djp-close-ritual__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.djp-close-ritual__todo {
+  padding: 10px 12px;
+  border-radius: var(--djp-radius-xs);
+  background: var(--djp-surface-2);
+  font-size: 13px;
+}
+
+.djp-close-ritual__todo-title {
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+
+.djp-close-ritual__todo ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.djp-close-ritual__todo-icon {
+  display: inline-block;
+  width: 18px;
+}
+
+.djp-close-ritual__highlight {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.djp-close-ritual__highlight-label {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.djp-close-ritual__highlight-label em {
+  font-weight: 400;
+  color: var(--text-muted);
+  font-style: normal;
+}
+
+.djp-close-ritual__highlight textarea {
+  width: 100%;
+  min-height: 64px;
+  resize: vertical;
+}
+
+.djp-close-ritual__highlight-count {
+  align-self: flex-end;
+  font-size: 11px;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.djp-close-ritual__error {
+  padding: 10px 12px;
+  border-radius: var(--djp-radius-xs);
+  border: 1px solid var(--text-error, #e35767);
+  background: color-mix(in srgb, var(--text-error, #e35767) 12%, transparent);
+  color: var(--text-normal);
+  font-size: 13px;
+}
+
+.djp-close-ritual__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* saving: instant button feedback, controls stay calm */
+.djp-close-ritual.is-saving .djp-close-ritual__actions button {
+  opacity: 0.85;
+}
+
+/* celebrate: модалка превращается в сводку */
+.djp-close-ritual.is-celebrate {
+  min-height: 260px;
+}
+
+.djp-close-ritual__scene {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  animation: djp-scene-in 260ms var(--djp-ease) both;
+}
+
+@keyframes djp-scene-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.djp-close-ritual__scene-title {
+  font-size: 16px;
+  font-weight: 800;
+  color: #4cc38a;
+}
+
+.djp-close-ritual__scene .djp-day-summary__body {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.djp-close-ritual__scene .djp-day-summary__ring {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.djp-close-ritual__scene .djp-day-summary__facts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px 18px;
+  margin: 0;
+}
+
+.djp-close-ritual__scene .djp-day-summary__fact dd {
+  margin: 0;
+  font-size: 18px;
+}
+
+.djp-close-ritual__scene .djp-day-summary__fact dt {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .djp-close-ritual__scene,
+  .djp-day-summary.is-ignite {
+    animation: none;
+  }
+}
+
+body.djp-reduced-motion .djp-close-ritual__scene,
+body.djp-reduced-motion .djp-day-summary.is-ignite,
+.djp-reduced-motion .djp-close-ritual__scene,
+.djp-reduced-motion .djp-day-summary.is-ignite {
+  animation: none;
+}
+
+/* long-term goal completion badge (не смешивается с огнём) */
+
+.djp-day-summary__longterm {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.djp-day-summary__longterm-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border: 1px solid;
+  border-radius: var(--djp-radius-full);
+  background: var(--djp-surface-2);
+  font-size: 12px;
+  font-weight: 700;
+}

@@ -20,6 +20,7 @@ import { WellbeingSection } from "./WellbeingSection";
 import { DaySummary } from "./DaySummary";
 import { DayCover } from "./DayCover";
 import { DaySection } from "./DaySection";
+import { openDayCloseModal } from "./DayCloseModal";
 import {
   nextSectionOverride,
   resolveSectionCollapsed,
@@ -98,9 +99,22 @@ export function DayScreen(): ReactNode {
     {},
   );
 
+  // Ignition of the summary scene right after a successful close ritual.
+  const [ignite, setIgnite] = useState(false);
+  const summaryRef = useRef<HTMLElement | null>(null);
+
+  // Reset per-day local state when switching dates or opening/closing.
   useEffect(() => {
     setSectionOverrides({});
+    setIgnite(false);
   }, [date, closed]);
+
+  // After the celebrate scene: focus moves logically to the summary.
+  useEffect(() => {
+    if (ignite && summaryRef.current) {
+      summaryRef.current.focus({ preventScroll: false });
+    }
+  }, [ignite, closed]);
 
   const sectionCollapsed = (id: DaySectionId): boolean =>
     data !== null &&
@@ -194,11 +208,21 @@ export function DayScreen(): ReactNode {
     ));
   }, [date, store]);
 
+  // The close ritual: preview modal first, then the joyful scene — never
+  // an immediate silent closeDay.
   const closeDay = useCallback((): void => {
-    void store.closeDay(date).catch((error) => {
-      new Notice(errorMessage(error), 8_000);
+    if (!data) {
+      return;
+    }
+
+    openDayCloseModal({
+      store,
+      date,
+      data,
+      goals: activeGoals,
+      onCelebrated: () => setIgnite(true),
     });
-  }, [date, store]);
+  }, [activeGoals, data, date, store]);
 
   const mediaSummary = data
     ? `${data.photos.length} ${plural(data.photos.length, ["фото", "фото", "фото"])} · ${data.audio.length} ${plural(data.audio.length, ["аудио", "аудио", "аудио"])}`
@@ -266,6 +290,10 @@ export function DayScreen(): ReactNode {
               data={data}
               goals={activeGoals}
               onReopen={requestReopen}
+              ignite={ignite}
+              innerRef={(element) => {
+                summaryRef.current = element;
+              }}
             />
           ) : null}
 
