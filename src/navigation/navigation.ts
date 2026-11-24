@@ -41,6 +41,9 @@ function sameEntry(left: ScreenEntry, right: ScreenEntry): boolean {
 export class NavigationController {
   private entries: ScreenEntry[] = [{ screen: "dashboard" }];
   private transactionId = 0;
+  /** Cached snapshot: useSyncExternalStore compares snapshots by
+   * reference, so a fresh object per call would loop renders forever. */
+  private snapshotCache: NavigationSnapshot | null = null;
   /** Set while a lightbox-like overlay is open: the next back closes the
    * overlay instead of navigating. */
   private overlay: (() => void) | null = null;
@@ -55,11 +58,16 @@ export class NavigationController {
     return () => this.listeners.delete(listener);
   };
 
-  getSnapshot = (): NavigationSnapshot => ({
-    entries: this.entries,
-    canBack: this.canBack(),
-    transactionId: this.transactionId,
-  });
+  getSnapshot = (): NavigationSnapshot => {
+    if (!this.snapshotCache) {
+      this.snapshotCache = {
+        entries: this.entries,
+        canBack: this.canBack(),
+        transactionId: this.transactionId,
+      };
+    }
+    return this.snapshotCache;
+  };
 
   current(): ScreenEntry {
     return this.entries[this.entries.length - 1] ?? { screen: "dashboard" };
@@ -171,6 +179,7 @@ export class NavigationController {
   }
 
   private notify(): void {
+    this.snapshotCache = null;
     for (const listener of Array.from(this.listeners)) {
       listener();
     }

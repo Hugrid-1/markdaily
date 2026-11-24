@@ -152,4 +152,23 @@ describe("NavigationController: подписка", () => {
     nav.navigate({ screen: "goals" } satisfies ScreenEntry);
     expect(listener).not.toHaveBeenCalled();
   });
+
+  it("getSnapshot возвращает стабильную ссылку между изменениями (React #185)", () => {
+    const nav = new NavigationController();
+    const first = nav.getSnapshot();
+    // повторные вызовы без изменений — тот же объект, иначе
+    // useSyncExternalStore уходит в бесконечный ре-рендер
+    expect(nav.getSnapshot()).toBe(first);
+    expect(nav.getSnapshot()).toBe(first);
+
+    nav.navigate({ screen: "gallery", galleryTab: "days" });
+    const second = nav.getSnapshot();
+    expect(second).not.toBe(first);
+    expect(second.canBack).toBe(true);
+
+    // тихий патч не меняет кэш (уведомлений нет)
+    nav.replaceCurrentSilently({ scrollTop: 100 });
+    expect(nav.getSnapshot()).toBe(second);
+    expect(nav.current().scrollTop).toBe(100);
+  });
 });
