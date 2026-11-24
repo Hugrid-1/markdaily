@@ -85,6 +85,19 @@ export function GalleryScreen({ onOpenDay }: GalleryScreenProps): ReactNode {
 
   const gallery = snapshot.gallery;
 
+  const [photosOnly, setPhotosOnly] = useState(false);
+
+  const visibleCards = useMemo(
+    () =>
+      gallery.results.filter(
+        (card) =>
+          // skip days that have neither photos nor text — pure clutter
+          (card.photos.length > 0 || card.excerpt.trim().length > 0) &&
+          (!photosOnly || card.photos.length > 0),
+      ),
+    [gallery.results, photosOnly],
+  );
+
   return (
     <div className="djp-gallery-screen">
       <header className="djp-gallery-header">
@@ -151,6 +164,10 @@ export function GalleryScreen({ onOpenDay }: GalleryScreenProps): ReactNode {
             {RU_LONG_MONTHS[month - 1]?.slice(1)}
           </Chip>
         ))}
+
+        <Chip active={photosOnly} onClick={() => setPhotosOnly((value) => !value)}>
+          📷 Только с фото
+        </Chip>
       </section>
 
       {gallery.error ? (
@@ -166,7 +183,7 @@ export function GalleryScreen({ onOpenDay }: GalleryScreenProps): ReactNode {
       ) : null}
 
       <div className="djp-gallery-grid">
-        {gallery.results.map((card, index) => (
+        {visibleCards.map((card, index) => (
           <DayCard
             key={card.date}
             card={card}
@@ -176,6 +193,17 @@ export function GalleryScreen({ onOpenDay }: GalleryScreenProps): ReactNode {
           />
         ))}
       </div>
+
+      {visibleCards.length === 0 &&
+      gallery.results.length > 0 &&
+      !gallery.loading &&
+      !gallery.scanning ? (
+        <div className="djp-gallery-empty">
+          {photosOnly
+            ? "В выбранном периоде пока нет дней с фотографиями."
+            : "Показывать нечего — записи без фото и текста скрыты."}
+        </div>
+      ) : null}
 
       {gallery.loading || gallery.scanning ? (
         <div className="djp-gallery-grid">

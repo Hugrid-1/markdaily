@@ -104,8 +104,12 @@ export function ChartCard({
           <IconButton label="Редактировать график" onClick={() => openChartEditor(store, chart)}>
             ✎
           </IconButton>
-          <IconButton label="Удалить график" onClick={confirmDelete}>
-            ⌫
+          <IconButton
+            label="Удалить график"
+            className="djp-icon-button--danger"
+            onClick={confirmDelete}
+          >
+            🗑
           </IconButton>
         </div>
       </header>

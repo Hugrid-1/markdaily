@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import type { Goal } from "../../types";
 import {
@@ -8,6 +9,64 @@ import {
 } from "../../stats/calculate";
 import { parseIsoDate } from "../../utils/date";
 import { cn } from "../../utils/classnames";
+
+// Plot geometry shared by line and bar charts. The left gutter holds the
+// Y-axis tick labels, so the drawing area starts at 36 instead of 12.
+const PLOT_LEFT = 36;
+const PLOT_RIGHT = 292;
+const PLOT_TOP = 20;
+const PLOT_BOTTOM = 112;
+
+function tickText(value: number): string {
+  if (!Number.isFinite(value)) {
+    return "—";
+  }
+  if (Math.abs(value) >= 100) {
+    return String(Math.round(value));
+  }
+  return String(Math.round(value * 10) / 10);
+}
+
+function YAxisTicks({ max }: { max: number }): ReactNode {
+  const half = max / 2;
+  return (
+    <>
+      <text className="djp-chart-y-label" x={4} y={PLOT_TOP + 3}>
+        {tickText(max)}
+      </text>
+      <text className="djp-chart-y-label" x={4} y={(PLOT_TOP + PLOT_BOTTOM) / 2 + 3}>
+        {tickText(half)}
+      </text>
+      <text className="djp-chart-y-label" x={4} y={PLOT_BOTTOM + 3}>
+        0
+      </text>
+    </>
+  );
+}
+
+function labelX(
+  index: number,
+  count: number,
+  xAt: (i: number) => number,
+): number {
+  if (count === 1) {
+    return (PLOT_LEFT + PLOT_RIGHT) / 2;
+  }
+  return xAt(index);
+}
+
+function labelAnchor(index: number, count: number): "start" | "middle" | "end" {
+  if (count === 1) {
+    return "middle";
+  }
+  if (index === 0) {
+    return "start";
+  }
+  if (index === count - 1) {
+    return "end";
+  }
+  return "middle";
+}
 
 interface HeatmapProps {
   points: DailyPoint[];
@@ -78,21 +137,54 @@ interface SeriesProps {
   target: number | null;
 }
 
+interface LabelItem {
+  bucketIndex: number;
+  label: string;
+}
+
+function buildLabels(buckets: ChartBucket[]): LabelItem[] {
+  if (buckets.length <= 6) {
+    return buckets.map((bucket, index) => ({
+      bucketIndex: index,
+      label: bucket.label,
+    }));
+  }
+  const first = buckets[0];
+  const last = buckets.at(-1);
+  const items: LabelItem[] = [];
+  if (first) {
+    items.push({ bucketIndex: 0, label: first.label });
+  }
+  if (last && last.label !== first?.label) {
+    items.push({ bucketIndex: buckets.length - 1, label: last.label });
+  }
+  return items;
+}
+
 export function LineChart({
   buckets,
   color,
   target,
 }: SeriesProps): ReactNode {
+  const [selected, setSelected] = useState<number | null>(null);
+
   const values = buckets.map((bucket) => bucket.numeric);
   const max = Math.max(1, ...values, target ?? 0);
-  const points = buckets.map((bucket, index) => {
-    const x =
-      buckets.length === 1
-        ? 150
-        : 12 + (index * 276) / (buckets.length - 1);
-    const y = 112 - (bucket.numeric / max) * 92;
-    return { x, y, bucket };
-  });
+
+  const xAt = (index: number): number =>
+    buckets.length === 1
+      ? (PLOT_LEFT + PLOT_RIGHT) / 2
+      : PLOT_LEFT + (index * (PLOT_RIGHT - PLOT_LEFT)) / (buckets.length - 1);
+
+  const yAt = (value: number): number =>
+    PLOT_BOTTOM - (value / max) * (PLOT_BOTTOM - PLOT_TOP);
+
+  const points = buckets.map((bucket, index) => ({
+    x: xAt(index),
+    y: yAt(bucket.numeric),
+    bucket,
+    index,
+  }));
 
   const path = points
     .map((point, index) =>
@@ -100,13 +192,10 @@ export function LineChart({
     )
     .join(" ");
 
-  const targetY = target === null ? null : 112 - (target / max) * 92;
-  const labels =
-    buckets.length <= 6
-      ? buckets.map((bucket) => bucket.label)
-      : [buckets[0]?.label, buckets.at(-1)?.label].filter(
-          (label): label is string => Boolean(label),
-        );
+  const targetY = target === null ? null : yAt(target);
+  const labels = buildLabels(buckets);
+  const selectedPoint =
+    selected !== null ? points[selected] ?? null : null;
 
   return (
     <svg
@@ -116,22 +205,42 @@ export function LineChart({
       role="img"
       aria-label="Линейный график"
     >
-      <line x1="12" y1="20" x2="288" y2="20" className="djp-chart-grid" />
-      <line x1="12" y1="66" x2="288" y2="66" className="djp-chart-grid" />
-      <line x1="12" y1="112" x2="288" y2="112" className="djp-chart-axis" />
+      <line
+        x1={PLOT_LEFT}
+        y1={PLOT_TOP}
+        x2={PLOT_RIGHT}
+        y2={PLOT_TOP}
+        className="djp-chart-grid"
+      />
+      <line
+        x1={PLOT_LEFT}
+        y1={(PLOT_TOP + PLOT_BOTTOM) / 2}
+        x2={PLOT_RIGHT}
+        y2={(PLOT_TOP + PLOT_BOTTOM) / 2}
+        className="djp-chart-grid"
+      />
+      <line
+        x1={PLOT_LEFT}
+        y1={PLOT_BOTTOM}
+        x2={PLOT_RIGHT}
+        y2={PLOT_BOTTOM}
+        className="djp-chart-axis"
+      />
 
       {targetY !== null ? (
         <line
-          x1="12"
+          x1={PLOT_LEFT}
           y1={targetY}
-          x2="288"
+          x2={PLOT_RIGHT}
           y2={targetY}
           className="djp-chart-target"
         />
       ) : null}
 
+      <YAxisTicks max={max} />
+
       <path
-        d={`${path} L ${points.at(-1)?.x ?? 12} 112 L ${points[0]?.x ?? 12} 112 Z`}
+        d={`${path} L ${points.at(-1)?.x ?? PLOT_LEFT} ${PLOT_BOTTOM} L ${points[0]?.x ?? PLOT_LEFT} ${PLOT_BOTTOM} Z`}
         fill={color}
         opacity="0.13"
         className="linepath"
@@ -147,46 +256,56 @@ export function LineChart({
         className="linepath"
       />
 
-      {points.map((point, index) => (
-        <circle
-          key={point.bucket.key}
-          cx={point.x}
-          cy={point.y}
-          r={points.length === 1 ? 5 : 3.5}
-          fill={color}
-          stroke="var(--djp-surface)"
-          strokeWidth="2"
-          style={
-            {
-              animationDelay: `${index * 12}ms`,
-            } as CSSProperties
-          }
-        >
-          <title>{`${point.bucket.label}: ${point.bucket.display}`}</title>
-        </circle>
-      ))}
+      {points.map((point) => {
+        const isActive = selected === point.index;
 
-      {labels.map((label, index) => (
+        return (
+          <circle
+            key={point.bucket.key}
+            cx={point.x}
+            cy={point.y}
+            r={isActive ? 5.5 : points.length === 1 ? 5 : 3.5}
+            fill={color}
+            stroke="var(--djp-surface)"
+            strokeWidth="2"
+            className="djp-chart-point"
+            style={
+              {
+                animationDelay: `${point.index * 12}ms`,
+              } as CSSProperties
+            }
+            onClick={() =>
+              setSelected((current) => (current === point.index ? null : point.index))
+            }
+          >
+            <title>{`${point.bucket.label}: ${point.bucket.display}`}</title>
+          </circle>
+        );
+      })}
+
+      {selectedPoint ? (
         <text
-          key={label}
-          className="djp-chart-label"
-          x={
-            labels.length === 1
-              ? 150
-              : index === 0
-                ? 12
-                : 288
-          }
-          y="127"
-          textAnchor={
-            labels.length === 1
-              ? "middle"
-              : index === 0
-                ? "start"
-                : "end"
-          }
+          className="djp-chart-value-label"
+          x={Math.min(
+            PLOT_RIGHT - 28,
+            Math.max(PLOT_LEFT + 28, selectedPoint.x),
+          )}
+          y={Math.max(12, selectedPoint.y - 8)}
+          textAnchor="middle"
         >
-          {label}
+          {`${selectedPoint.bucket.label}: ${selectedPoint.bucket.display}`}
+        </text>
+      ) : null}
+
+      {labels.map((item, itemIndex) => (
+        <text
+          key={`${item.bucketIndex}-${item.label}`}
+          className="djp-chart-label"
+          x={labelX(item.bucketIndex, labels.length, xAt)}
+          y="127"
+          textAnchor={labelAnchor(itemIndex, labels.length)}
+        >
+          {item.label}
         </text>
       ))}
     </svg>
@@ -198,11 +317,22 @@ export function BarChart({
   color,
   target,
 }: SeriesProps): ReactNode {
+  const [selected, setSelected] = useState<number | null>(null);
+
   const max = Math.max(1, ...buckets.map((bucket) => bucket.numeric), target ?? 0);
   const gap = buckets.length > 18 ? 2 : 5;
+  const plotWidth = PLOT_RIGHT - PLOT_LEFT;
   const totalGap = gap * (buckets.length + 1);
-  const width = buckets.length > 0 ? Math.max(4, (288 - totalGap) / buckets.length) : 0;
-  const targetY = target === null ? null : 112 - (target / max) * 92;
+  const width = buckets.length > 0 ? Math.max(4, (plotWidth - totalGap) / buckets.length) : 0;
+  const yAt = (value: number): number =>
+    PLOT_BOTTOM - (value / max) * (PLOT_BOTTOM - PLOT_TOP);
+  const targetY = target === null ? null : yAt(target);
+  const labels = buildLabels(buckets);
+
+  const centerXAt = (index: number): number =>
+    PLOT_LEFT + gap + index * (width + gap) + width / 2;
+
+  const selectedBucket = selected !== null ? buckets[selected] ?? null : null;
 
   return (
     <svg
@@ -212,37 +342,49 @@ export function BarChart({
       role="img"
       aria-label="Столбчатый график"
     >
-      <line x1="12" y1="112" x2="288" y2="112" className="djp-chart-axis" />
+      <line
+        x1={PLOT_LEFT}
+        y1={PLOT_BOTTOM}
+        x2={PLOT_RIGHT}
+        y2={PLOT_BOTTOM}
+        className="djp-chart-axis"
+      />
 
       {targetY !== null ? (
         <line
-          x1="12"
+          x1={PLOT_LEFT}
           y1={targetY}
-          x2="288"
+          x2={PLOT_RIGHT}
           y2={targetY}
           className="djp-chart-target"
         />
       ) : null}
 
+      <YAxisTicks max={max} />
+
       {buckets.map((bucket, index) => {
-        const height = Math.max(2, (bucket.numeric / max) * 92);
-        const x = 12 + gap + index * (width + gap);
+        const height = Math.max(2, (bucket.numeric / max) * (PLOT_BOTTOM - PLOT_TOP));
+        const x = PLOT_LEFT + gap + index * (width + gap);
+        const isActive = selected === index;
 
         return (
           <g key={bucket.key}>
             <rect
               x={x}
-              y={112 - height}
+              y={PLOT_BOTTOM - height}
               width={width}
               height={height}
               rx={Math.min(4, width / 3)}
               fill={color}
-              className="djp-bar"
-              opacity={bucket.total === 0 ? 0.2 : 0.85}
+              className="djp-bar djp-chart-point"
+              opacity={isActive ? 1 : bucket.total === 0 ? 0.2 : 0.85}
               style={
                 {
                   animationDelay: `${index * 12}ms`,
                 } as CSSProperties
+              }
+              onClick={() =>
+                setSelected((current) => (current === index ? null : index))
               }
             >
               <title>{`${bucket.label}: ${bucket.display}`}</title>
@@ -251,15 +393,48 @@ export function BarChart({
         );
       })}
 
-      {[buckets[0]?.label, buckets.at(-1)?.label].filter(Boolean).map((label) => (
+      {selectedBucket ? (
         <text
-          key={label}
-          className="djp-chart-label"
-          x={label === buckets[0]?.label ? 12 : 288}
-          y="127"
-          textAnchor={label === buckets[0]?.label ? "start" : "end"}
+          className="djp-chart-value-label"
+          x={Math.min(
+            PLOT_RIGHT - 28,
+            Math.max(PLOT_LEFT + 28, centerXAt(selected ?? 0)),
+          )}
+          y={Math.max(
+            12,
+            yAt(selectedBucket.numeric) - 8,
+          )}
+          textAnchor="middle"
         >
-          {label ?? ""}
+          {`${selectedBucket.label}: ${selectedBucket.display}`}
+        </text>
+      ) : null}
+
+      {labels.map((item, itemIndex) => (
+        <text
+          key={`${item.bucketIndex}-${item.label}`}
+          className="djp-chart-label"
+          x={
+            labels.length === 1
+              ? (PLOT_LEFT + PLOT_RIGHT) / 2
+              : itemIndex === 0
+                ? PLOT_LEFT
+                : itemIndex === labels.length - 1
+                  ? PLOT_RIGHT
+                  : centerXAt(item.bucketIndex)
+          }
+          y="127"
+          textAnchor={
+            labels.length === 1
+              ? "middle"
+              : itemIndex === 0
+                ? "start"
+                : itemIndex === labels.length - 1
+                  ? "end"
+                  : "middle"
+          }
+        >
+          {item.label}
         </text>
       ))}
     </svg>

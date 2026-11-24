@@ -1,22 +1,12 @@
 import type { ReactNode } from "react";
 import { SectionTitle } from "../ui/Primitives";
 import { cn } from "../../utils/classnames";
-
-const MOOD_FACES = ["😞", "😕", "😐", "🙂", "🤩"] as const;
-const MOOD_LABELS = [
-  "Плохо",
-  "Так себе",
-  "Нормально",
-  "Хорошо",
-  "Отлично",
-] as const;
-const ENERGY_LABELS = [
-  "Разбит",
-  "Устал",
-  "Норм",
-  "Бодр",
-  "Заряжен",
-] as const;
+import {
+  ENERGY_FACES,
+  ENERGY_LABELS,
+  MOOD_FACES,
+  MOOD_LABELS,
+} from "./day-faces";
 
 interface WellbeingSectionProps {
   mood: number | null;
@@ -116,7 +106,7 @@ export function WellbeingSection({
       <ScaleRow
         title="Энергия"
         value={energy}
-        faces={["🪫", "😧", "🙃", "💡", "⚡"]}
+        faces={ENERGY_FACES}
         labels={ENERGY_LABELS}
         accent="#3ab0f0"
         locked={locked}

@@ -442,6 +442,16 @@ export function StatsScreen(): ReactNode {
     (goal) => goal.status === "active" && !goal.system,
   );
 
+  const periodDaysActive = (days: number): boolean =>
+    snapshot.charts.length > 0 &&
+    snapshot.charts.every(
+      (chart) => chart.period === "custom" && chart.periodDays === days,
+    );
+
+  const periodAllActive =
+    snapshot.charts.length > 0 &&
+    snapshot.charts.every((chart) => chart.period === "all");
+
   const renderChart = (chart: Chart, goal: Goal | null): ReactNode => {
     const entry = cache[chart.id] ?? {
       loading: true,
@@ -508,12 +518,16 @@ export function StatsScreen(): ReactNode {
         {[7, 14, 30, 90, 365].map((days) => (
           <Chip
             key={days}
+            active={periodDaysActive(days)}
             onClick={() => void store.setAllChartPeriods("custom", days)}
           >
             За {days}
           </Chip>
         ))}
-        <Chip onClick={() => void store.setAllChartPeriods("all", null)}>
+        <Chip
+          active={periodAllActive}
+          onClick={() => void store.setAllChartPeriods("all", null)}
+        >
           Всё время
         </Chip>
       </section>

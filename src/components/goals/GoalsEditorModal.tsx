@@ -795,7 +795,8 @@ export function GoalsEditorScreen({
                 </div>
 
                 <IconButton
-                  label={goal.status === "archived" ? "Возобновить" : "В архив"}
+                  label={goal.status === "archived" ? "Возобновить" : "Убрать в архив"}
+                  className={goal.status === "archived" ? "" : "djp-icon-button--danger"}
                   onClick={() =>
                     void store.setGoalStatus(
                       goal.id,
@@ -803,7 +804,7 @@ export function GoalsEditorScreen({
                     )
                   }
                 >
-                  {goal.status === "archived" ? "↺" : "⌫"}
+                  {goal.status === "archived" ? "↺" : "🗑"}
                 </IconButton>
               </div>
             );

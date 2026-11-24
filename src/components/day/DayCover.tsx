@@ -8,7 +8,7 @@ import {
 } from "../../utils/date";
 import { IconButton } from "../ui/Primitives";
 import { ProgressRing } from "../ui/ProgressRing";
-import { energyFace, moodFace, moodLabel } from "./day-faces";
+import { energyFace, energyLabel, moodFace, moodLabel } from "./day-faces";
 
 interface DayCoverProps {
   date: string;
@@ -135,7 +135,9 @@ export function DayCover({
             </span>
           ) : null}
           {energy !== null ? (
-            <span className="djp-day-cover__fact">{energyFace(energy)} энергия</span>
+            <span className="djp-day-cover__fact">
+              {energyFace(energy)} {energyLabel(energy)}
+            </span>
           ) : null}
           {photosCount > 0 ? (
             <span className="djp-day-cover__fact">📷 {photosCount} фото</span>

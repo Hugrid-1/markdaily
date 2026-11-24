@@ -136,8 +136,12 @@ function GoalPageRow({ goal, stats, onEdit, onStatus }: GoalPageRowProps): React
               >
                 ✓
               </IconButton>
-              <IconButton label="В архив" onClick={() => onStatus("archived")}>
-                ⌫
+              <IconButton
+                label="Убрать в архив"
+                className="djp-icon-button--danger"
+                onClick={() => onStatus("archived")}
+              >
+                🗑
               </IconButton>
             </>
           ) : (
