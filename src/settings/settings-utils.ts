@@ -1,7 +1,35 @@
 import { DEFAULT_SETTINGS } from "../constants";
-import type { JournalSettings } from "../types";
+import type {
+  DaySectionsPreference,
+  EditorSize,
+  JournalSettings,
+} from "../types";
 import { isValidVaultFolder, normalizeFolder } from "../utils/paths";
 import { hexColor } from "../utils/numbers";
+
+const EDITOR_SIZES = new Set<EditorSize>(["collapsed", "normal", "expanded"]);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function editorSizeFor(value: unknown): EditorSize {
+  return typeof value === "string" && EDITOR_SIZES.has(value as EditorSize)
+    ? (value as EditorSize)
+    : DEFAULT_SETTINGS.editorSize;
+}
+
+function daySectionsFor(value: unknown): DaySectionsPreference {
+  const source = isRecord(value) ? value : {};
+  const flag = (key: keyof DaySectionsPreference): boolean =>
+    source[key] === true;
+
+  return {
+    media: flag("media"),
+    goals: flag("goals"),
+    wellbeing: flag("wellbeing"),
+  };
+}
 
 export function validateSettings(raw: unknown): JournalSettings {
   const source =
@@ -33,11 +61,13 @@ export function validateSettings(raw: unknown): JournalSettings {
       typeof source.reduceMotion === "boolean"
         ? source.reduceMotion
         : DEFAULT_SETTINGS.reduceMotion,
+    editorSize: editorSizeFor(source.editorSize),
+    daySections: daySectionsFor(source.daySections),
   };
 }
 
 export function cloneSettings(settings: JournalSettings): JournalSettings {
-  return { ...settings };
+  return { ...settings, daySections: { ...settings.daySections } };
 }
 
 export function settingsIssue(settings: JournalSettings): string | null {

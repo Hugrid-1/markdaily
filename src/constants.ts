@@ -28,6 +28,12 @@ export const DEFAULT_SETTINGS: JournalSettings = {
   accentColor: "#8b7cf6",
   hapticsEnabled: true,
   reduceMotion: false,
+  editorSize: "normal",
+  daySections: {
+    media: false,
+    goals: false,
+    wellbeing: false,
+  },
 };
 
 export const RU_WEEKDAYS = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"] as const;

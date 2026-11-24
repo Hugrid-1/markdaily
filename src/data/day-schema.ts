@@ -4,6 +4,10 @@ import { isValidGoalId } from "../utils/id";
 import { isFiniteNumber } from "../utils/numbers";
 import { normalizeWikiLink } from "../utils/wiki";
 import {
+  normalizeAudioTags,
+  normalizeAudioTitle,
+} from "./audio-meta";
+import {
   ensureFrontmatterObject,
   serializeMarkdownDocument,
 } from "./markdown";
@@ -98,7 +102,13 @@ export function normalizeAudioEntries(raw: unknown): AudioEntry[] {
     if (typeof value === "string") {
       const link = normalizeWikiLink(value);
       if (link) {
-        result.push({ link, duration: null, createdAt: "" });
+        result.push({
+          link,
+          duration: null,
+          createdAt: "",
+          title: null,
+          tags: [],
+        });
       }
       continue;
     }
@@ -120,6 +130,8 @@ export function normalizeAudioEntries(raw: unknown): AudioEntry[] {
       link,
       duration,
       createdAt: asText(value.createdAt ?? value.created),
+      title: normalizeAudioTitle(value.title),
+      tags: normalizeAudioTags(value.tags),
     });
   }
 
@@ -179,13 +191,17 @@ export function emptyDay(date: string): DayData {
   };
 }
 
+export function cloneAudioEntry(entry: AudioEntry): AudioEntry {
+  return { ...entry, tags: [...entry.tags] };
+}
+
 export function cloneDay(day: DayData): DayData {
   return {
     date: day.date,
     body: day.body,
     goals: { ...day.goals },
     photos: [...day.photos],
-    audio: day.audio.map((entry) => ({ ...entry })),
+    audio: day.audio.map(cloneAudioEntry),
     closedAt: day.closedAt,
     mood: day.mood,
     energy: day.energy,
@@ -207,10 +223,14 @@ export function applyDayToDocument(
   frontmatter.djp_goals = { ...day.goals };
   frontmatter.djp_media = {
     photos: [...day.photos],
+    // title/tags are additive and omitted while empty, so notes written
+    // before this iteration stay byte-compatible.
     audio: day.audio.map((entry) => ({
       link: entry.link,
       duration: entry.duration,
       createdAt: entry.createdAt,
+      ...(entry.title !== null ? { title: entry.title } : {}),
+      ...(entry.tags.length > 0 ? { tags: [...entry.tags] } : {}),
     })),
   };
 

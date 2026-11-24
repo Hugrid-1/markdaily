@@ -236,7 +236,10 @@ export class JournalRepository {
     return this.updateDay(
       date,
       (draft) => {
-        draft.audio = audio.map((entry) => ({ ...entry }));
+        draft.audio = audio.map((entry) => ({
+          ...entry,
+          tags: [...entry.tags],
+        }));
       },
       true,
     );

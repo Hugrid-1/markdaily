@@ -7,6 +7,7 @@ import {
   SCHEMA_VERSION,
   STATS_FILE_NAME,
 } from "../constants";
+import { normalizeAudioTags, normalizeAudioTitle } from "./audio-meta";
 import {
   createGoalFromDraft,
   goalIsCompleted,
@@ -61,6 +62,7 @@ import type {
   JournalSettings,
 } from "../types";
 import { cloneSettings, validateSettings } from "../settings/settings-utils";
+import { cloneAudioEntry } from "./day-schema";
 import { JournalRepository } from "./journal-repository";
 import { GoalsRepository } from "./goals-repository";
 import { StatsRepository } from "./stats-repository";
@@ -115,7 +117,7 @@ function cloneDay(day: DayData): DayData {
     ...day,
     goals: { ...day.goals },
     photos: [...day.photos],
-    audio: day.audio.map((entry) => ({ ...entry })),
+    audio: day.audio.map(cloneAudioEntry),
   };
 }
 
@@ -518,13 +520,15 @@ export class AppStore {
       link,
       duration: Number.isFinite(duration) ? Math.max(0, duration) : null,
       createdAt: new Date().toISOString(),
+      title: null,
+      tags: [],
     };
 
     await this.applyDayMutation(
       data.date,
       (day) => {
         if (!day.audio.some((item) => item.link === link)) {
-          day.audio = [...day.audio, entry];
+          day.audio = [...day.audio, cloneAudioEntry(entry)];
         }
       },
       (day) => this.journal.setAudio(day.date, day.audio),
@@ -532,6 +536,34 @@ export class AppStore {
     );
 
     return entry;
+  }
+
+  async updateAudioMetadata(
+    link: string,
+    patch: { title: string | null; tags: string[] },
+  ): Promise<void> {
+    const { data } = this.requireDay();
+
+    if (!data.audio.some((item) => item.link === link)) {
+      throw new Error("Аудиозапись не найдена в этом дне");
+    }
+
+    await this.applyDayMutation(
+      data.date,
+      (day) => {
+        day.audio = day.audio.map((item) =>
+          item.link === link
+            ? {
+                ...item,
+                title: normalizeAudioTitle(patch.title),
+                tags: normalizeAudioTags(patch.tags),
+              }
+            : item,
+        );
+      },
+      (day) => this.journal.setAudio(day.date, day.audio),
+      "Не удалось сохранить название и теги",
+    );
   }
 
   async movePhoto(from: number, to: number): Promise<void> {
@@ -1103,6 +1135,22 @@ export class AppStore {
       await this.refreshGalleryIndex();
     } catch (error) {
       throw withContext("Не удалось сохранить настройки", error);
+    }
+  }
+
+  /** Lightweight persistence for UI preferences (editor size, collapsed
+   * day sections): no goals/stats reload, unlike saveSettings. */
+  async saveUiPreferences(
+    patch: Partial<Pick<JournalSettings, "editorSize" | "daySections">>,
+  ): Promise<void> {
+    const next = validateSettings({ ...this.settings, ...patch });
+    this.settings = next;
+
+    try {
+      await this.options.persistSettings(cloneSettings(next));
+      this.setState({ settings: cloneSettings(next) });
+    } catch (error) {
+      throw withContext("Не удалось сохранить настройки интерфейса", error);
     }
   }
 
@@ -1743,7 +1791,7 @@ export class AppStore {
           day.photos = [...photos];
         }
         if (audio) {
-          day.audio = audio.map((entry) => ({ ...entry }));
+          day.audio = audio.map(cloneAudioEntry);
         }
       },
       (day) =>

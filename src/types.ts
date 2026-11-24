@@ -38,6 +38,8 @@ export interface AudioEntry {
   link: string;
   duration: number | null;
   createdAt: string;
+  title: string | null;
+  tags: string[];
 }
 
 export interface DayData {
@@ -89,6 +91,8 @@ export interface JournalSettings {
   accentColor: string;
   hapticsEnabled: boolean;
   reduceMotion: boolean;
+  editorSize: EditorSize;
+  daySections: DaySectionsPreference;
 }
 
 export type DayStatus = "loading" | "ready" | "saving" | "error";
@@ -98,6 +102,17 @@ export interface DayState {
   data: DayData | null;
   status: DayStatus;
   error: string | null;
+}
+
+export type EditorSize = "collapsed" | "normal" | "expanded";
+
+export type DaySectionId = "media" | "goals" | "wellbeing";
+
+/** true = section is collapsed in the editable day; UI preference only. */
+export interface DaySectionsPreference {
+  media: boolean;
+  goals: boolean;
+  wellbeing: boolean;
 }
 
 export interface GoalCardValue {
