@@ -22,6 +22,10 @@ export class GoalsView extends ObsidianReactView {
     return DJP_ICON;
   }
 
+  protected override screenId() {
+    return "goals" as const;
+  }
+
   protected override screen(): ReactNode {
     return <GoalsPage />;
   }

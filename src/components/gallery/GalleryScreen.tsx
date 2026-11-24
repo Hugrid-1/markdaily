@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useAppSnapshot, useDjpContext } from "../ui/DjpProvider";
+import { ScreenHeader } from "../ui/ScreenHeader";
 import { useDebouncedValue } from "../../hooks/useDebouncedValue";
 import { Button, Chip, IconButton, Skeleton, StatusPill } from "../ui/Primitives";
 import { DayCard } from "./DayCard";
@@ -100,6 +101,8 @@ export function GalleryScreen({ onOpenDay }: GalleryScreenProps): ReactNode {
 
   return (
     <div className="djp-gallery-screen">
+      <ScreenHeader title="Галерея" />
+
       <header className="djp-gallery-header">
         <div>
           <div className="djp-screen-title">Галерея</div>

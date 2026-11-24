@@ -1,13 +1,6 @@
 import type { WorkspaceLeaf } from "obsidian";
 import type { ReactNode } from "react";
-import {
-  DAY_VIEW_ID,
-  DASHBOARD_VIEW_ID,
-  DJP_ICON,
-  GALLERY_VIEW_ID,
-  GOALS_VIEW_ID,
-  STATS_VIEW_ID,
-} from "../constants";
+import { DASHBOARD_VIEW_ID, DJP_ICON } from "../constants";
 import type { AppStore } from "../data/store";
 import { DashboardScreen } from "../components/dashboard/DashboardScreen";
 import { ObsidianReactView } from "./react-view";
@@ -29,31 +22,25 @@ export class DashboardView extends ObsidianReactView {
     return DJP_ICON;
   }
 
+  protected override screenId() {
+    return "dashboard" as const;
+  }
+
   protected override screen(): ReactNode {
+    const nav = this.store.navigator;
     return (
       <DashboardScreen
         onOpenDay={(date) => {
-          void this.store
-            .selectDate(date)
-            .then(() =>
-              this.leaf.setViewState({ type: DAY_VIEW_ID, active: true }),
-            )
-            .catch((error) => console.error(error));
+          void nav?.open({ screen: "day", selectedDate: date });
         }}
         onOpenGallery={() => {
-          void this.leaf
-            .setViewState({ type: GALLERY_VIEW_ID, active: true })
-            .catch((error) => console.error(error));
+          void nav?.open({ screen: "gallery" });
         }}
         onOpenStats={() => {
-          void this.leaf
-            .setViewState({ type: STATS_VIEW_ID, active: true })
-            .catch((error) => console.error(error));
+          void nav?.open({ screen: "stats" });
         }}
         onOpenGoals={() => {
-          void this.leaf
-            .setViewState({ type: GOALS_VIEW_ID, active: true })
-            .catch((error) => console.error(error));
+          void nav?.open({ screen: "goals" });
         }}
       />
     );

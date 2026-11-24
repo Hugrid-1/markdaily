@@ -6,6 +6,7 @@ import type { Goal } from "../../types";
 import { goalMetaLine } from "../../goals/presentation";
 import { formatAmount, formatDuration } from "../../goals/normalize";
 import { useAppSnapshot, useDjpContext } from "../ui/DjpProvider";
+import { ScreenHeader } from "../ui/ScreenHeader";
 import { openDjpModal } from "../ui/Modal";
 import { Button, Chip, IconButton, SectionTitle } from "../ui/Primitives";
 import { openGoalEditor, GoalsEditorScreen } from "./GoalsEditorModal";
@@ -317,6 +318,7 @@ export function GoalsPage(): ReactNode {
 
   return (
     <div className="djp-goals-page">
+      <ScreenHeader title="Цели" />
       <header className="djp-goals-page__header">
         <div>
           <div className="djp-screen-title">Цели и трекеры</div>

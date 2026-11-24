@@ -1,0 +1,207 @@
+import { Notice } from "obsidian";
+import type { App, WorkspaceLeaf } from "obsidian";
+import {
+  DAY_VIEW_ID,
+  DASHBOARD_VIEW_ID,
+  GALLERY_VIEW_ID,
+  GOALS_VIEW_ID,
+  STATS_VIEW_ID,
+} from "../constants";
+import type { AppStore } from "../data/store";
+import { NavigationController } from "./navigation";
+import type { NavigationDirection, ScreenEntry, ScreenId } from "./navigation";
+
+const SCREEN_VIEW_IDS: Record<ScreenId, string> = {
+  dashboard: DASHBOARD_VIEW_ID,
+  day: DAY_VIEW_ID,
+  gallery: GALLERY_VIEW_ID,
+  stats: STATS_VIEW_ID,
+  goals: GOALS_VIEW_ID,
+};
+
+const PLUGIN_VIEW_TYPES: string[] = [
+  DASHBOARD_VIEW_ID,
+  DAY_VIEW_ID,
+  GALLERY_VIEW_ID,
+  STATS_VIEW_ID,
+  GOALS_VIEW_ID,
+];
+
+export interface PendingTransition {
+  direction: NavigationDirection;
+  transactionId: number;
+}
+
+/**
+ * Obsidian-facing wrapper around the pure NavigationController: performs
+ * the actual leaf work, flushes the open day before leaving and hands the
+ * enter-animation direction to the mounting screen.
+ */
+export class PluginNavigator {
+  readonly controller = new NavigationController();
+  private pending: PendingTransition | null = null;
+
+  constructor(
+    private readonly app: App,
+    private readonly store: AppStore,
+  ) {}
+
+  getSnapshot = this.controller.getSnapshot;
+  subscribe = this.controller.subscribe;
+
+  currentEntry(): ScreenEntry {
+    return this.controller.current();
+  }
+
+  /** Direction of the navigation that caused the current screen mount,
+   * consumed by the mounting screen. */
+  takeTransition(lastSeenId: number): PendingTransition | null {
+    const pending = this.pending;
+    if (!pending || pending.transactionId <= lastSeenId) {
+      return null;
+    }
+    return pending;
+  }
+
+  private setPending(direction: NavigationDirection): void {
+    this.pending = {
+      direction,
+      transactionId: this.controller.getSnapshot().transactionId,
+    };
+  }
+
+  /** Open a screen, optionally pushing a history entry. */
+  async open(
+    target: ScreenEntry,
+    options: { push?: boolean } = {},
+  ): Promise<void> {
+    // Leaving the current screen must not lose text or audio drafts.
+    if (options.push !== false) {
+      if (!(await this.flushBeforeLeaving())) {
+        return;
+      }
+    }
+
+    const direction = this.controller.navigate(target, options);
+
+    if (direction === null) {
+      // Same screen and key: nothing to animate or reopen, but make sure
+      // the day data matches the requested date (cheap when unchanged).
+      await this.applyDataContext(target);
+      return;
+    }
+
+    this.setPending(direction);
+    await this.applyDataContext(target);
+    await this.showScreen(target.screen);
+  }
+
+  async back(): Promise<void> {
+    const entry = this.controller.back();
+
+    if (entry === null) {
+      // An overlay (lightbox) was closed, or there is nothing to go back to.
+      return;
+    }
+
+    this.setPending("back");
+
+    if (!(await this.flushBeforeLeaving())) {
+      return;
+    }
+
+    await this.applyDataContext(entry);
+    await this.showScreen(entry.screen);
+  }
+
+  async home(): Promise<void> {
+    const entry = this.controller.home();
+    this.setPending("back");
+
+    if (!(await this.flushBeforeLeaving())) {
+      return;
+    }
+
+    await this.showScreen(entry.screen);
+  }
+
+  /** Patch the current history entry without notifying subscribers
+   * (scroll positions and other high-frequency ephemeral context). */
+  patchCurrentSilently(patch: Partial<ScreenEntry>): void {
+    this.controller.replaceCurrentSilently(patch);
+  }
+
+  /** Patch the current history entry with a notify (tab switches, date
+   * changes — affects header availability and dedup). */
+  patchCurrent(patch: Partial<ScreenEntry>): void {
+    this.controller.replaceCurrent(patch);
+  }
+
+  registerOverlay(close: () => void): () => void {
+    return this.controller.setOverlay(close);
+  }
+
+  private async flushBeforeLeaving(): Promise<boolean> {
+    try {
+      await this.store.flushAllStrict();
+      return true;
+    } catch (error) {
+      // Stay on the current screen: no fake successful transition.
+      new Notice(
+        `Не удалось сохранить день перед переходом: ${errorMessageOf(error)}`,
+        8_000,
+      );
+      return false;
+    }
+  }
+
+  private async applyDataContext(entry: ScreenEntry): Promise<void> {
+    if (entry.screen === "day" && entry.selectedDate) {
+      const snapshot = this.store.getSnapshot();
+      if (
+        snapshot.selectedDate !== entry.selectedDate ||
+        snapshot.day?.date !== entry.selectedDate
+      ) {
+        try {
+          await this.store.selectDate(entry.selectedDate);
+        } catch (error) {
+          console.error("Не удалось открыть день", error);
+        }
+      }
+    }
+  }
+
+  /** Reuse an existing leaf of the target type; otherwise replace the
+   * current plugin leaf instead of spawning a new tab per transition. */
+  private async showScreen(screen: ScreenId): Promise<void> {
+    const { workspace } = this.app;
+    const viewType = SCREEN_VIEW_IDS[screen];
+
+    const existing = workspace.getLeavesOfType(viewType)[0];
+    if (existing) {
+      await existing.setViewState({ type: viewType, active: true });
+      workspace.revealLeaf(existing);
+      return;
+    }
+
+    let leaf: WorkspaceLeaf | null = null;
+    for (const type of PLUGIN_VIEW_TYPES) {
+      const candidate = workspace.getLeavesOfType(type)[0];
+      if (candidate) {
+        leaf = candidate;
+        break;
+      }
+    }
+
+    if (!leaf) {
+      leaf = workspace.getLeaf(true);
+    }
+
+    await leaf.setViewState({ type: viewType, active: true });
+    workspace.revealLeaf(leaf);
+  }
+}
+
+function errorMessageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}

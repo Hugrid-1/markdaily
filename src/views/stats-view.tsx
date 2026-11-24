@@ -22,6 +22,10 @@ export class StatsView extends ObsidianReactView {
     return DJP_ICON;
   }
 
+  protected override screenId() {
+    return "stats" as const;
+  }
+
   protected override screen(): ReactNode {
     return <StatsScreen />;
   }

@@ -1,6 +1,6 @@
 import type { WorkspaceLeaf } from "obsidian";
 import type { ReactNode } from "react";
-import { DAY_VIEW_ID, DJP_ICON, GALLERY_VIEW_ID } from "../constants";
+import { DJP_ICON, GALLERY_VIEW_ID } from "../constants";
 import type { AppStore } from "../data/store";
 import { GalleryScreen } from "../components/gallery/GalleryScreen";
 import { ObsidianReactView } from "./react-view";
@@ -22,19 +22,18 @@ export class GalleryView extends ObsidianReactView {
     return DJP_ICON;
   }
 
+  protected override screenId() {
+    return "gallery" as const;
+  }
+
   protected override screen(): ReactNode {
     return (
       <GalleryScreen
         onOpenDay={(date) => {
-          void this.store
-            .selectDate(date)
-            .then(() =>
-              this.leaf.setViewState({
-                type: DAY_VIEW_ID,
-                active: true,
-              }),
-            )
-            .catch((error) => console.error(error));
+          void this.store.navigator?.open({
+            screen: "day",
+            selectedDate: date,
+          });
         }}
       />
     );

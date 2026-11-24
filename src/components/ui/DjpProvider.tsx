@@ -4,6 +4,7 @@ import type { App } from "obsidian";
 import type { WorkspaceLeaf } from "obsidian";
 import type { AppSnapshot } from "../../types";
 import type { AppStore } from "../../data/store";
+import type { PluginNavigator } from "../../navigation/navigator";
 import { AppShell } from "./AppShell";
 import { ErrorBoundary } from "./ErrorBoundary";
 
@@ -11,6 +12,7 @@ export interface DjpContextValue {
   app: App;
   store: AppStore;
   leaf?: WorkspaceLeaf;
+  nav: PluginNavigator | null;
 }
 
 const DjpContext = createContext<DjpContextValue | null>(null);
@@ -21,6 +23,14 @@ export function useDjpContext(): DjpContextValue {
     throw new Error("Daily Journal Pro context is unavailable");
   }
   return value;
+}
+
+export function useNav(): PluginNavigator {
+  const { nav } = useDjpContext();
+  if (!nav) {
+    throw new Error("Daily Journal Pro navigation is unavailable");
+  }
+  return nav;
 }
 
 export function useAppSnapshot(): AppSnapshot {

@@ -4,6 +4,7 @@ import { Platform } from "obsidian";
 import type { ChartCalculationResult } from "../../stats/calculate";
 import type { Chart, ChartLayout, DesktopRect, Goal } from "../../types";
 import { useAppSnapshot, useDjpContext } from "../ui/DjpProvider";
+import { ScreenHeader } from "../ui/ScreenHeader";
 import { Button, Chip, EmptyState, IconButton } from "../ui/Primitives";
 import { openChartEditor } from "./ChartEditor";
 import { ChartCard } from "./ChartCard";
@@ -473,6 +474,7 @@ export function StatsScreen(): ReactNode {
   if (snapshot.charts.length === 0) {
     return (
       <div className="djp-stats-screen" ref={containerRef}>
+        <ScreenHeader title="Статистика" />
         <EmptyState
           icon="📈"
           title="Графиков пока нет"
@@ -489,6 +491,7 @@ export function StatsScreen(): ReactNode {
 
   return (
     <div className="djp-stats-screen" ref={containerRef}>
+      <ScreenHeader title="Статистика" />
       <header className="djp-stats-header">
         <div>
           <div className="djp-screen-title">Статистика</div>

@@ -6,17 +6,27 @@ import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 import type { AppStore } from "../data/store";
+import type { ScreenId } from "../navigation/navigation";
 import { DjpProvider } from "../components/ui/DjpProvider";
+
+const NAV_ANIMATION_MS = 240;
 
 export abstract class ObsidianReactView extends ItemView {
   protected root: Root | null = null;
   protected host: HTMLDivElement | null = null;
+  private navCleanup: (() => void) | null = null;
+  private animationTimer: number | null = null;
 
   constructor(leaf: WorkspaceLeaf, protected readonly store: AppStore) {
     super(leaf);
   }
 
   protected abstract screen(): ReactNode;
+
+  /** Which plugin screen this view shows; null = no navigation chrome. */
+  protected screenId(): ScreenId | null {
+    return null;
+  }
 
   override async onOpen(): Promise<void> {
     await super.onOpen();
@@ -33,6 +43,7 @@ export abstract class ObsidianReactView extends ItemView {
               app: this.app,
               store: this.store,
               leaf: this.leaf,
+              nav: this.store.navigator,
             },
             title: this.getDisplayText(),
           },
@@ -41,9 +52,69 @@ export abstract class ObsidianReactView extends ItemView {
         this.contentEl,
       ),
     );
+
+    this.attachNavigationChrome();
+  }
+
+  /** Directional enter animation + scroll save/restore against the plugin
+   * navigation history. The scroll container is the view's contentEl. */
+  private attachNavigationChrome(): void {
+    const navigator = this.store.navigator;
+    const screen = this.screenId();
+    const container = this.contentEl;
+
+    if (!navigator || !screen) {
+      return;
+    }
+
+    // Enter animation: consume the pending transition exactly once.
+    const transition = navigator.takeTransition(-1);
+    if (transition) {
+      const className =
+        transition.direction === "back"
+          ? "djp-nav-enter-back"
+          : "djp-nav-enter-forward";
+      container.addClass(className);
+      this.animationTimer = window.setTimeout(() => {
+        container.removeClass("djp-nav-enter-back");
+        container.removeClass("djp-nav-enter-forward");
+        this.animationTimer = null;
+      }, NAV_ANIMATION_MS);
+    }
+
+    // Restore scroll recorded for the history entry being reopened.
+    const entry = navigator.currentEntry();
+    if (typeof entry.scrollTop === "number" && entry.screen === screen) {
+      const target = entry.scrollTop;
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          container.scrollTop = target;
+        });
+      });
+    }
+
+    // Continuously record scroll position into the current entry (silent).
+    const onScroll = (): void => {
+      if (navigator.currentEntry().screen === screen) {
+        navigator.patchCurrentSilently({ scrollTop: container.scrollTop });
+      }
+    };
+    container.addEventListener("scroll", onScroll, { passive: true });
+
+    this.navCleanup = () => {
+      container.removeEventListener("scroll", onScroll);
+      if (this.animationTimer !== null) {
+        window.clearTimeout(this.animationTimer);
+        this.animationTimer = null;
+      }
+      container.removeClass("djp-nav-enter-back");
+      container.removeClass("djp-nav-enter-forward");
+    };
   }
 
   override async onClose(): Promise<void> {
+    this.navCleanup?.();
+    this.navCleanup = null;
     await this.beforeViewClose();
     this.root?.unmount();
     this.root = null;

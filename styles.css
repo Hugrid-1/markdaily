@@ -3434,3 +3434,129 @@ body.djp-reduced-motion .djp-eq i {
     margin: 2px 0 0;
   }
 }
+
+/* ══════════════════════════════════════════════════════════════════════
+   Iteration 3 — navigation (3A)
+   ══════════════════════════════════════════════════════════════════════ */
+
+/* shared sticky screen header: [← Назад] … [🏠 На главную] */
+
+.djp-screen-header {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--djp-space-2, 8px);
+  margin: -10px -16px 10px;
+  padding: calc(6px + env(safe-area-inset-top, 0px)) 10px 6px;
+  background: var(--djp-surface);
+  border-bottom: 1px solid var(--djp-surface-3);
+  backdrop-filter: blur(8px);
+}
+
+.djp-screen-header__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 1px solid var(--djp-surface-3);
+  border-radius: var(--djp-radius-sm);
+  background: var(--djp-surface-2);
+  color: var(--djp-text);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--djp-duration) var(--djp-ease);
+}
+
+.djp-screen-header__btn:hover {
+  background: var(--djp-surface-3);
+}
+
+.djp-screen-header__btn:focus-visible {
+  outline: 2px solid var(--djp-accent);
+  outline-offset: 2px;
+}
+
+.djp-screen-header__spacer {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.djp-screen-header__title {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 480px) {
+  .djp-screen-header__btn {
+    padding: 6px 8px;
+    font-size: 12px;
+  }
+
+  /* narrow screens: labels hidden, icons remain — still ≥ 44 px */
+  .djp-screen-header__btn span + span:not([aria-hidden]) {
+    display: none;
+  }
+}
+
+/* directional screen transitions: forward enters from the right,
+   back enters from the left — transform/opacity only */
+
+@keyframes djp-nav-enter-forward {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes djp-nav-enter-back {
+  from {
+    opacity: 0;
+    transform: translateX(-16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.view-content.djp-nav-enter-forward > .djp-root {
+  animation: djp-nav-enter-forward 200ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+
+.view-content.djp-nav-enter-back > .djp-root {
+  animation: djp-nav-enter-back 200ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .view-content.djp-nav-enter-forward > .djp-root,
+  .view-content.djp-nav-enter-back > .djp-root {
+    animation: none;
+  }
+}
+
+.djp-reduced-motion .view-content.djp-nav-enter-forward > .djp-root,
+.djp-reduced-motion.view-content.djp-nav-enter-forward > .djp-root,
+.djp-reduced-motion .view-content.djp-nav-enter-back > .djp-root,
+.djp-reduced-motion.view-content.djp-nav-enter-back > .djp-root,
+body.djp-reduced-motion .view-content.djp-nav-enter-forward > .djp-root,
+body.djp-reduced-motion .view-content.djp-nav-enter-back > .djp-root {
+  animation: none;
+}

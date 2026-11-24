@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Notice } from "obsidian";
-import { useAppSnapshot, useDjpContext } from "../ui/DjpProvider";
+import { useAppSnapshot, useDjpContext, useNav } from "../ui/DjpProvider";
+import { ScreenHeader } from "../ui/ScreenHeader";
 import { useSwipe } from "../../hooks/useSwipe";
 import { addIsoDays, plural } from "../../utils/date";
 import { errorMessage } from "../../utils/errors";
@@ -33,6 +34,7 @@ import {
 
 export function DayScreen(): ReactNode {
   const { store } = useDjpContext();
+  const nav = useNav();
   const snapshot = useAppSnapshot();
   const scrollRef = useRef<HTMLDivElement>(null);
   const day = snapshot.day;
@@ -46,6 +48,12 @@ export function DayScreen(): ReactNode {
       });
     }
   }, [date, day?.date, store]);
+
+  // Keep the navigation history entry in sync with day-to-day moves
+  // (cover arrows, calendar), so Back returns to the actually shown day.
+  useEffect(() => {
+    nav.patchCurrentSilently({ screen: "day", selectedDate: date });
+  }, [nav, date]);
 
   const move = useCallback(
     (amount: number): void => {
@@ -211,6 +219,8 @@ export function DayScreen(): ReactNode {
       ref={scrollRef}
       data-day-status={day?.status ?? "loading"}
     >
+      <ScreenHeader title="День" />
+
       <DayCover
         date={date}
         today={snapshot.today}

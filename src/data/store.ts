@@ -61,6 +61,7 @@ import type {
   GoalValues,
   JournalSettings,
 } from "../types";
+import type { PluginNavigator } from "../navigation/navigator";
 import { cloneSettings, validateSettings } from "../settings/settings-utils";
 import { cloneAudioEntry } from "./day-schema";
 import { JournalRepository } from "./journal-repository";
@@ -212,6 +213,10 @@ export class AppStore {
     return this.options.app;
   }
 
+  /** Assigned by the plugin after construction; screens reach it through
+   * the React context. Kept off the constructor to avoid a cycle. */
+  navigator: PluginNavigator | null = null;
+
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
@@ -261,6 +266,25 @@ export class AppStore {
       } catch (error) {
         this.report("Не удалось сохранить изменения", error);
       }
+    }
+  }
+
+  /** Like flushAll, but rethrows the first failure after all flushers ran:
+   * navigation callers use it to abort leaving the day. */
+  async flushAllStrict(): Promise<void> {
+    const current = Array.from(this.flushers);
+    let firstError: unknown = null;
+
+    for (const flusher of current) {
+      try {
+        await flusher();
+      } catch (error) {
+        firstError ??= error;
+      }
+    }
+
+    if (firstError !== null) {
+      throw firstError;
     }
   }
 

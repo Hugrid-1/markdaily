@@ -25,7 +25,7 @@ class DjpReactModal extends Modal {
 
     this.root.render(
       <DjpProvider
-        value={{ app: this.app, store: this.store }}
+        value={{ app: this.app, store: this.store, nav: this.store.navigator }}
         title={this.title}
       >
         {this.factory(() => this.close())}

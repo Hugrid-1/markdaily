@@ -8,6 +8,7 @@ import {
   STATS_VIEW_ID,
 } from "./constants";
 import { AppStore } from "./data/store";
+import { PluginNavigator } from "./navigation/navigator";
 import { errorMessage } from "./utils/errors";
 import { validateSettings } from "./settings/settings-utils";
 import { JournalSettingTab } from "./settings/setting-tab";
@@ -21,6 +22,7 @@ import { todayIso } from "./utils/date";
 
 export default class DailyJournalPro extends Plugin {
   store!: AppStore;
+  navigator!: PluginNavigator;
 
   override async onload(): Promise<void> {
     const rawSettings = await this.loadData();
@@ -36,18 +38,20 @@ export default class DailyJournalPro extends Plugin {
       },
       registerEvent: (ref) => this.registerEvent(ref),
     });
+    this.navigator = new PluginNavigator(this.app, this.store);
+    this.store.navigator = this.navigator;
 
     this.registerViews();
 
     this.addRibbonIcon(DJP_ICON, "Daily Journal Pro: главная", () => {
-      void this.openView(DASHBOARD_VIEW_ID);
+      void this.navigator.open({ screen: "dashboard" });
     });
 
     this.addCommand({
       id: "open-dashboard",
       name: "Открыть главную страницу",
       callback: () => {
-        void this.openView(DASHBOARD_VIEW_ID);
+        void this.navigator.open({ screen: "dashboard" });
       },
     });
 
@@ -55,7 +59,7 @@ export default class DailyJournalPro extends Plugin {
       id: "open-today",
       name: "Открыть сегодняшний день",
       callback: () => {
-        void this.openDayView(todayIso());
+        void this.navigator.open({ screen: "day", selectedDate: todayIso() });
       },
     });
 
@@ -63,7 +67,7 @@ export default class DailyJournalPro extends Plugin {
       id: "open-gallery",
       name: "Открыть галерею",
       callback: () => {
-        void this.openView(GALLERY_VIEW_ID);
+        void this.navigator.open({ screen: "gallery" });
       },
     });
 
@@ -71,7 +75,7 @@ export default class DailyJournalPro extends Plugin {
       id: "open-stats",
       name: "Открыть статистику",
       callback: () => {
-        void this.openView(STATS_VIEW_ID);
+        void this.navigator.open({ screen: "stats" });
       },
     });
 
@@ -79,7 +83,7 @@ export default class DailyJournalPro extends Plugin {
       id: "open-goals",
       name: "Открыть страницу целей",
       callback: () => {
-        void this.openView(GOALS_VIEW_ID);
+        void this.navigator.open({ screen: "goals" });
       },
     });
 
@@ -116,23 +120,5 @@ export default class DailyJournalPro extends Plugin {
     this.registerView(GALLERY_VIEW_ID, (leaf) => new GalleryView(leaf, this.store));
     this.registerView(GOALS_VIEW_ID, (leaf) => new GoalsView(leaf, this.store));
     this.registerView(STATS_VIEW_ID, (leaf) => new StatsView(leaf, this.store));
-  }
-
-  private async openView(type: string): Promise<void> {
-    const { workspace } = this.app;
-    const existing = workspace.getLeavesOfType(type)[0];
-    const leaf = existing ?? workspace.getLeaf(true);
-
-    await leaf.setViewState({ type, active: true });
-    workspace.revealLeaf(leaf);
-  }
-
-  private async openDayView(date: string): Promise<void> {
-    try {
-      await this.store.selectDate(date);
-      await this.openView(DAY_VIEW_ID);
-    } catch (error) {
-      new Notice(errorMessage(error), 8_000);
-    }
   }
 }

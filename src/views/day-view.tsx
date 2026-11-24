@@ -22,6 +22,10 @@ export class DayView extends ObsidianReactView {
     return DJP_ICON;
   }
 
+  protected override screenId() {
+    return "day" as const;
+  }
+
   protected override screen(): ReactNode {
     return <DayScreen />;
   }
