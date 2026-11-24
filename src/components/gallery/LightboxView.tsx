@@ -103,8 +103,13 @@ export function LightboxView({
     return () => document.removeEventListener("keydown", handler, true);
   }, [step]);
 
+  // Live zoom mirror for pointer handlers (listeners attach once).
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
+
   // Pointer interaction: swipe navigation at scale 1, pinch zoom + pan
-  // when zoomed, double-tap toggles zoom.
+  // when zoomed, double-tap toggles zoom. Mutable state lives in refs so
+  // rapid zoom updates never re-attach the listeners mid-gesture.
   useEffect(() => {
     const element = containerRef.current;
     if (!element) {
@@ -127,18 +132,24 @@ export function LightboxView({
       return Math.hypot(a.x - b.x, a.y - b.y);
     };
 
+    const applyZoom = (next: { scale: number; x: number; y: number }): void => {
+      zoomRef.current = next;
+      setZoom(next);
+    };
+
     const handleDown = (event: PointerEvent): void => {
       pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
       element.setPointerCapture(event.pointerId);
+      const zoomNow = zoomRef.current;
 
       if (pointers.size === 1) {
         swipeStart = { x: event.clientX, y: event.clientY };
-        if (zoom.scale > 1) {
+        if (zoomNow.scale > 1) {
           panStart = {
             x: event.clientX,
             y: event.clientY,
-            ox: zoom.x,
-            oy: zoom.y,
+            ox: zoomNow.x,
+            oy: zoomNow.y,
           };
         }
 
@@ -151,11 +162,11 @@ export function LightboxView({
           Math.hypot(event.clientX - previous.x, event.clientY - previous.y) <
             DOUBLE_TAP_PX
         ) {
-          if (zoom.scale > 1) {
-            setZoom({ scale: 1, x: 0, y: 0 });
-          } else {
-            setZoom({ scale: 2.4, x: 0, y: 0 });
-          }
+          applyZoom(
+            zoomNow.scale > 1
+              ? { scale: 1, x: 0, y: 0 }
+              : { scale: 2.4, x: 0, y: 0 },
+          );
           lastTap = null;
           swipeStart = null;
           panStart = null;
@@ -163,7 +174,7 @@ export function LightboxView({
         }
         lastTap = { time: now, x: event.clientX, y: event.clientY };
       } else if (pointers.size === 2) {
-        pinchStart = { distance: distanceBetween(), scale: zoom.scale };
+        pinchStart = { distance: distanceBetween(), scale: zoomNow.scale };
         swipeStart = null;
         panStart = null;
       }
@@ -174,43 +185,50 @@ export function LightboxView({
         return;
       }
       pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      const zoomNow = zoomRef.current;
 
       if (pointers.size === 2 && pinchStart) {
         const distance = distanceBetween();
         const scale = Math.max(
           1,
-          Math.min(MAX_SCALE, pinchStart.scale * (distance / pinchStart.distance)),
+          Math.min(
+            MAX_SCALE,
+            pinchStart.scale * (distance / pinchStart.distance),
+          ),
         );
-        setZoom((current) => ({ ...current, scale }));
+        applyZoom({ ...zoomNow, scale });
         return;
       }
 
-      if (pointers.size === 1 && panStart && zoom.scale > 1) {
-        setZoom((current) => ({
-          ...current,
-          x: panStart!.ox + (event.clientX - panStart!.x),
-          y: panStart!.oy + (event.clientY - panStart!.y),
-        }));
+      if (pointers.size === 1 && panStart && zoomNow.scale > 1) {
+        applyZoom({
+          ...zoomNow,
+          x: panStart.ox + (event.clientX - panStart.x),
+          y: panStart.oy + (event.clientY - panStart.y),
+        });
       }
     };
 
     const handleUp = (event: PointerEvent): void => {
       pointers.delete(event.pointerId);
+      const zoomNow = zoomRef.current;
 
       if (pointers.size < 2) {
         pinchStart = null;
       }
       if (pointers.size === 0) {
-        if (panStart) {
-          panStart = null;
-        } else if (
+        panStart = null;
+        if (
           swipeStart &&
-          zoom.scale === 1 &&
+          zoomNow.scale === 1 &&
           !(event.target instanceof Element && event.target.closest("button"))
         ) {
           const deltaX = event.clientX - swipeStart.x;
           const deltaY = event.clientY - swipeStart.y;
-          if (Math.abs(deltaX) >= SWIPE_PX && Math.abs(deltaX) > Math.abs(deltaY)) {
+          if (
+            Math.abs(deltaX) >= SWIPE_PX &&
+            Math.abs(deltaX) > Math.abs(deltaY)
+          ) {
             step(deltaX < 0 ? 1 : -1);
           }
         }
@@ -220,16 +238,14 @@ export function LightboxView({
 
     const handleWheel = (event: WheelEvent): void => {
       event.preventDefault();
-      setZoom((current) => {
-        const scale = Math.max(
-          1,
-          Math.min(MAX_SCALE, current.scale * (event.deltaY < 0 ? 1.12 : 0.89)),
-        );
-        if (scale === 1) {
-          return { scale: 1, x: 0, y: 0 };
-        }
-        return { ...current, scale };
-      });
+      const zoomNow = zoomRef.current;
+      const scale = Math.max(
+        1,
+        Math.min(MAX_SCALE, zoomNow.scale * (event.deltaY < 0 ? 1.12 : 0.89)),
+      );
+      applyZoom(
+        scale === 1 ? { scale: 1, x: 0, y: 0 } : { ...zoomNow, scale },
+      );
     };
 
     element.addEventListener("pointerdown", handleDown);
@@ -245,7 +261,7 @@ export function LightboxView({
       element.removeEventListener("pointercancel", handleUp);
       element.removeEventListener("wheel", handleWheel);
     };
-  }, [step, zoom.scale, zoom.x, zoom.y]);
+  }, [step]);
 
   if (!photo) {
     return null;
