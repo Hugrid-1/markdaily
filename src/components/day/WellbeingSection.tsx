@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { SectionTitle } from "../ui/Primitives";
 import { cn } from "../../utils/classnames";
 import {
   ENERGY_FACES,
@@ -158,7 +157,6 @@ export function WellbeingSection({
 
   return (
     <div className="djp-wellbeing">
-      <SectionTitle>Самочувствие</SectionTitle>
       <ScaleRow
         title="Настроение"
         value={mood}

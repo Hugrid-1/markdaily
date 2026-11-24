@@ -9,3 +9,4 @@ data.json
 
 *.zip
 .zcode/
+.tmp-harness/

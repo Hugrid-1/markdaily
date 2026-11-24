@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { Component, MarkdownRenderer, normalizePath } from "obsidian";
-import type { App } from "obsidian";
+import { normalizePath } from "obsidian";
 import { AUTOSAVE_MS } from "../../constants";
 import { errorMessage } from "../../utils/errors";
 import { cn } from "../../utils/classnames";
 import { dayPath } from "../../utils/paths";
-import type { DayStatus, EditorSize } from "../../types";
+import type { DayStatus, EditorMode, EditorSize } from "../../types";
 import type { AppStore } from "../../data/store";
 import { useDjpContext, useAppSnapshot } from "../ui/DjpProvider";
 import { Chip, StatusPill } from "../ui/Primitives";
+import { MarkdownPreview } from "./MarkdownPreview";
+import { LiveEditor } from "./LiveEditor";
 
 interface TextEditorProps {
   store: AppStore;
@@ -18,7 +19,9 @@ interface TextEditorProps {
   status: DayStatus;
   readOnly?: boolean;
   editorSize?: EditorSize;
+  editorMode?: EditorMode;
   onEditorSizeChange?: (size: EditorSize) => void;
+  onEditorModeChange?: (mode: EditorMode) => void;
   onSave: (body: string) => Promise<void>;
 }
 
@@ -26,6 +29,12 @@ const EDITOR_SIZES: Array<{ value: EditorSize; label: string }> = [
   { value: "collapsed", label: "Компактно" },
   { value: "normal", label: "Обычный" },
   { value: "expanded", label: "Высокий" },
+];
+
+const EDITOR_MODES: Array<{ value: EditorMode; label: string }> = [
+  { value: "edit", label: "✏️ Редактирование" },
+  { value: "live", label: "⚡ Динамика" },
+  { value: "preview", label: "👁 Просмотр" },
 ];
 
 /** First line preview for the collapsed state, trimmed to stay compact. */
@@ -38,69 +47,6 @@ function collapsedPreview(draft: string): string {
   return firstLine.length > 80 ? `${firstLine.slice(0, 77)}…` : firstLine;
 }
 
-interface MarkdownPreviewProps {
-  app: App;
-  markdown: string;
-  sourcePath: string;
-}
-
-/**
- * Rendered Markdown via the standard Obsidian renderer. Each render owns a
- * fresh `Component`; it is unloaded on cleanup so listeners never leak.
- * The preview is strictly read-only: checkboxes are disabled so they can
- * never flip markdown behind the store's back.
- */
-function MarkdownPreview({
-  app,
-  markdown,
-  sourcePath,
-}: MarkdownPreviewProps): ReactNode {
-  const containerRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const el = containerRef.current;
-    if (!el) {
-      return;
-    }
-
-    el.textContent = "";
-    const component = new Component();
-    component.load();
-    let cancelled = false;
-
-    MarkdownRenderer.render(app, markdown, el, sourcePath, component)
-      .then(() => {
-        if (cancelled) {
-          return;
-        }
-        el
-          .querySelectorAll<HTMLInputElement>('input[type="checkbox"]')
-          .forEach((checkbox) => {
-            checkbox.disabled = true;
-          });
-      })
-      .catch((error) => {
-        if (cancelled) {
-          return;
-        }
-        console.error("Markdown preview failed", error);
-        const fallback = document.createElement("div");
-        fallback.className = "djp-markdown-preview__fallback";
-        fallback.textContent = "Не удалось отобразить запись";
-        el.textContent = "";
-        el.appendChild(fallback);
-      });
-
-    return () => {
-      cancelled = true;
-      component.unload();
-      el.textContent = "";
-    };
-  }, [app, markdown, sourcePath]);
-
-  return <div className="djp-markdown-preview" ref={containerRef} />;
-}
-
 export function TextEditor({
   store,
   date,
@@ -108,7 +54,9 @@ export function TextEditor({
   status,
   readOnly = false,
   editorSize = "normal",
+  editorMode = "edit",
   onEditorSizeChange,
+  onEditorModeChange,
   onSave,
 }: TextEditorProps): ReactNode {
   const { app } = useDjpContext();
@@ -117,9 +65,8 @@ export function TextEditor({
   const draftRef = useRef(body);
   const dirtyRef = useRef(false);
   const timerRef = useRef<number | null>(null);
-  // null until the user picks a mode; closed days always read preview.
-  const [userMode, setUserMode] = useState<"edit" | "preview" | null>(null);
-  const mode = readOnly ? "preview" : (userMode ?? "edit");
+  // Closed days always read preview; editable days follow the saved mode.
+  const mode: EditorMode = readOnly ? "preview" : editorMode;
   // Closed days always start readable (preview, not compact); collapsing
   // there is a local toggle and never rewrites the editor-size preference.
   const [localCollapsed, setLocalCollapsed] = useState(false);
@@ -223,6 +170,10 @@ export function TextEditor({
     onEditorSizeChange?.(size);
   };
 
+  const setMode = (next: EditorMode): void => {
+    onEditorModeChange?.(next);
+  };
+
   const toggleCollapsed = (): void => {
     if (readOnly) {
       setLocalCollapsed((value) => !value);
@@ -231,6 +182,19 @@ export function TextEditor({
 
     setSize(collapsed ? "normal" : "collapsed");
   };
+
+  const updateDraft = useCallback((value: string): void => {
+    draftRef.current = value;
+    dirtyRef.current = true;
+    setDraft(value);
+    cancelTimer();
+    timerRef.current = window.setTimeout(
+      () => void flush().catch((error) => {
+        console.error(errorMessage(error));
+      }),
+      AUTOSAVE_MS,
+    );
+  }, [flush]);
 
   const previewText = collapsedPreview(draft);
 
@@ -257,44 +221,42 @@ export function TextEditor({
 
         {!readOnly && !collapsed ? (
           <div className="djp-text-card__tools">
-            <div
-              className="djp-text-card__sizes"
-              role="group"
-              aria-label="Размер редактора"
-            >
-              {EDITOR_SIZES.filter((size) => size.value !== "collapsed").map(
-                (size) => (
-                  <Chip
-                    key={size.value}
-                    active={editorSize === size.value}
-                    aria-label={`Размер редактора: ${size.label}`}
-                    onClick={() => setSize(size.value)}
-                  >
-                    {size.label}
-                  </Chip>
-                ),
-              )}
-            </div>
+            {mode === "edit" ? (
+              <div
+                className="djp-text-card__sizes"
+                role="group"
+                aria-label="Размер редактора"
+              >
+                {EDITOR_SIZES.filter((size) => size.value !== "collapsed").map(
+                  (size) => (
+                    <Chip
+                      key={size.value}
+                      active={editorSize === size.value}
+                      aria-label={`Размер редактора: ${size.label}`}
+                      onClick={() => setSize(size.value)}
+                    >
+                      {size.label}
+                    </Chip>
+                  ),
+                )}
+              </div>
+            ) : null}
 
             <div
               className="djp-text-card__modes"
               role="group"
               aria-label="Режим отображения"
             >
-              <Chip
-                active={mode === "edit"}
-                aria-label="Режим: редактирование"
-                onClick={() => setUserMode("edit")}
-              >
-                ✏️ Редактирование
-              </Chip>
-              <Chip
-                active={mode === "preview"}
-                aria-label="Режим: просмотр"
-                onClick={() => setUserMode("preview")}
-              >
-                👁 Просмотр
-              </Chip>
+              {EDITOR_MODES.map((item) => (
+                <Chip
+                  key={item.value}
+                  active={mode === item.value}
+                  aria-label={`Режим: ${item.label}`}
+                  onClick={() => setMode(item.value)}
+                >
+                  {item.label}
+                </Chip>
+              ))}
             </div>
           </div>
         ) : null}
@@ -318,22 +280,18 @@ export function TextEditor({
               spellCheck
               readOnly={readOnly}
               aria-label="Текст дневниковой записи"
-              onChange={(event) => {
-                const value = event.currentTarget.value;
-                draftRef.current = value;
-                dirtyRef.current = true;
-                setDraft(value);
-                cancelTimer();
-                timerRef.current = window.setTimeout(
-                  () => void flush().catch((error) => {
-                    console.error(errorMessage(error));
-                  }),
-                  AUTOSAVE_MS,
-                );
-              }}
+              onChange={(event) => updateDraft(event.currentTarget.value)}
               onBlur={() => void flush().catch((error) => {
                 console.error(errorMessage(error));
               })}
+            />
+          ) : mode === "live" ? (
+            <LiveEditor
+              app={app}
+              draft={draft}
+              sourcePath={sourcePath}
+              onDraftChange={updateDraft}
+              placeholder="Что произошло сегодня?"
             />
           ) : (
             <MarkdownPreview

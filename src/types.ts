@@ -92,6 +92,7 @@ export interface JournalSettings {
   hapticsEnabled: boolean;
   reduceMotion: boolean;
   editorSize: EditorSize;
+  editorMode: EditorMode;
   daySections: DaySectionsPreference;
 }
 
@@ -105,6 +106,8 @@ export interface DayState {
 }
 
 export type EditorSize = "collapsed" | "normal" | "expanded";
+
+export type EditorMode = "edit" | "live" | "preview";
 
 export type DaySectionId = "media" | "goals" | "wellbeing";
 

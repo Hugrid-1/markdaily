@@ -248,6 +248,7 @@ body.theme-light {
 .djp-tab:focus-visible,
 .djp-day-section__toggle:focus-visible,
 .djp-text-card__toggle:focus-visible,
+.djp-live-block:focus-visible,
 .djp-textarea:focus-visible,
 .djp-input:focus-visible {
   outline: 2px solid var(--djp-accent);
@@ -2640,6 +2641,7 @@ body.theme-light {
 
 .djp-wellbeing {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
 }
 
@@ -2647,6 +2649,8 @@ body.theme-light {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
+  gap: 8px;
+  min-width: 0;
   margin-bottom: 6px;
 }
 
@@ -2659,19 +2663,23 @@ body.theme-light {
 }
 
 .djp-wellbeing-row__value {
+  flex: none;
   font-size: 12.5px;
   font-weight: 700;
 }
 
 .djp-wellbeing-scale {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
 .djp-wellbeing-btn {
-  flex: 1;
+  /* min-width 0: five buttons always fit the row — on narrow screens they
+     shrink, then wrap; the 44px touch target is kept via min-height. */
+  flex: 1 1 48px;
   min-height: 44px;
-  min-width: 44px;
+  min-width: 0;
   border: 1.5px solid var(--background-modifier-border);
   border-radius: 14px;
   background: var(--djp-surface);
@@ -3005,6 +3013,10 @@ body.theme-light {
 .djp-day-section__body,
 .djp-text-card__body {
   display: grid;
+  /* explicit column + min-width 0 on content: the auto track can
+     otherwise be blown out by unwrappable children (wellbeing buttons),
+     pushing content past the card edge — seen on the wellbeing section */
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: 1fr;
   opacity: 1;
   transition:
@@ -3021,6 +3033,8 @@ body.theme-light {
 .djp-day-section__content,
 .djp-text-card__content {
   min-height: 0;
+  min-width: 0;
+  max-width: 100%;
   overflow: hidden;
   transition: visibility 0s linear 0s;
 }
@@ -3129,6 +3143,53 @@ body.theme-light {
 .djp-markdown-preview__fallback {
   color: var(--djp-text-muted);
   font-size: var(--djp-fs-sm);
+}
+
+/* live editor ("Динамика"): raw textarea for the focused block,
+   rendered markdown for everything else */
+
+.djp-live-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 2px;
+}
+
+.djp-live-block {
+  border-radius: var(--djp-radius-sm);
+  padding: 2px 6px;
+  min-height: 36px;
+  cursor: text;
+  transition: background var(--djp-duration-instant) var(--djp-ease);
+}
+
+.djp-live-block.is-empty {
+  min-height: 44px;
+}
+
+.djp-live-block .djp-markdown-preview {
+  padding: 0;
+}
+
+@media (hover: hover) {
+  .djp-live-block:hover {
+    background: var(--djp-surface-2);
+  }
+}
+
+.djp-live-block-input {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--text-normal);
+  font-size: 15px;
+  line-height: 1.6;
+  font-family: inherit;
+  resize: none;
+  overflow: hidden;
+  padding: 2px 6px;
+  border-radius: var(--djp-radius-sm);
+  display: block;
 }
 
 /* audio: playback indicator */

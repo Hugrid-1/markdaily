@@ -1,6 +1,7 @@
 import { DEFAULT_SETTINGS } from "../constants";
 import type {
   DaySectionsPreference,
+  EditorMode,
   EditorSize,
   JournalSettings,
 } from "../types";
@@ -8,6 +9,7 @@ import { isValidVaultFolder, normalizeFolder } from "../utils/paths";
 import { hexColor } from "../utils/numbers";
 
 const EDITOR_SIZES = new Set<EditorSize>(["collapsed", "normal", "expanded"]);
+const EDITOR_MODES = new Set<EditorMode>(["edit", "live", "preview"]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -17,6 +19,12 @@ function editorSizeFor(value: unknown): EditorSize {
   return typeof value === "string" && EDITOR_SIZES.has(value as EditorSize)
     ? (value as EditorSize)
     : DEFAULT_SETTINGS.editorSize;
+}
+
+function editorModeFor(value: unknown): EditorMode {
+  return typeof value === "string" && EDITOR_MODES.has(value as EditorMode)
+    ? (value as EditorMode)
+    : DEFAULT_SETTINGS.editorMode;
 }
 
 function daySectionsFor(value: unknown): DaySectionsPreference {
@@ -62,6 +70,7 @@ export function validateSettings(raw: unknown): JournalSettings {
         ? source.reduceMotion
         : DEFAULT_SETTINGS.reduceMotion,
     editorSize: editorSizeFor(source.editorSize),
+    editorMode: editorModeFor(source.editorMode),
     daySections: daySectionsFor(source.daySections),
   };
 }

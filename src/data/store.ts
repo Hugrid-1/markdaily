@@ -1138,10 +1138,12 @@ export class AppStore {
     }
   }
 
-  /** Lightweight persistence for UI preferences (editor size, collapsed
-   * day sections): no goals/stats reload, unlike saveSettings. */
+  /** Lightweight persistence for UI preferences (editor size/mode,
+   * collapsed day sections): no goals/stats reload, unlike saveSettings. */
   async saveUiPreferences(
-    patch: Partial<Pick<JournalSettings, "editorSize" | "daySections">>,
+    patch: Partial<
+      Pick<JournalSettings, "editorSize" | "editorMode" | "daySections">
+    >,
   ): Promise<void> {
     const next = validateSettings({ ...this.settings, ...patch });
     this.settings = next;

@@ -10,7 +10,7 @@ import { openCalendarModal } from "../ui/CalendarModal";
 import { openDjpModal } from "../ui/Modal";
 import { openGoalEditor } from "../goals/GoalsEditorModal";
 import { goalIsCompleted } from "../../goals/normalize";
-import type { DaySectionId, EditorSize } from "../../types";
+import type { DaySectionId, EditorMode, EditorSize } from "../../types";
 import { TextEditor } from "./TextEditor";
 import { PhotoSection } from "../media/PhotoSection";
 import { VoiceSection } from "../media/VoiceSection";
@@ -138,6 +138,15 @@ export function DayScreen(): ReactNode {
     [store],
   );
 
+  const changeEditorMode = useCallback(
+    (value: EditorMode): void => {
+      void store.saveUiPreferences({ editorMode: value }).catch((error) => {
+        new Notice(errorMessage(error), 6_000);
+      });
+    },
+    [store],
+  );
+
   const handleWellbeing = useCallback(
     (kind: "mood" | "energy", value: number): void => {
       const current = kind === "mood" ? data?.mood ?? null : data?.energy ?? null;
@@ -257,7 +266,9 @@ export function DayScreen(): ReactNode {
             status={day?.status ?? "ready"}
             readOnly={closed}
             editorSize={snapshot.settings.editorSize}
+            editorMode={snapshot.settings.editorMode}
             onEditorSizeChange={changeEditorSize}
+            onEditorModeChange={changeEditorMode}
             onSave={saveText}
           />
 

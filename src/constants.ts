@@ -29,6 +29,7 @@ export const DEFAULT_SETTINGS: JournalSettings = {
   hapticsEnabled: true,
   reduceMotion: false,
   editorSize: "normal",
+  editorMode: "edit",
   daySections: {
     media: false,
     goals: false,
