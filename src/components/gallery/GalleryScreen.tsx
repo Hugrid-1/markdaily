@@ -369,11 +369,16 @@ export function GalleryScreen({ onOpenDay }: GalleryScreenProps): ReactNode {
               aria-label={`Фотографии за ${group.date}`}
             >
               <h3 className="djp-photo-feed-date">
-                {group.date.slice(8, 10)}{" "}
-                {RU_LONG_MONTHS[Number(group.date.slice(5, 7)) - 1]}
-                {Number(group.date.slice(0, 4)) !== yearOf(todayIso()) ? (
-                  <span> {group.date.slice(0, 4)}</span>
-                ) : null}
+                <span>
+                  {group.date.slice(8, 10)}{" "}
+                  {RU_LONG_MONTHS[Number(group.date.slice(5, 7)) - 1]}
+                  {Number(group.date.slice(0, 4)) !== yearOf(todayIso()) ? (
+                    <span> {group.date.slice(0, 4)}</span>
+                  ) : null}
+                </span>
+                <span className="djp-photo-feed-count">
+                  {group.photos.length} фото
+                </span>
               </h3>
 
               <div className="djp-photo-feed">
@@ -384,14 +389,15 @@ export function GalleryScreen({ onOpenDay }: GalleryScreenProps): ReactNode {
                   );
 
                   return (
-                    <PhotoTile
-                      key={`${photo.date}|${photo.link}`}
-                      link={photo.link}
-                      caption={group.date}
-                      onOpen={(opener) =>
-                        openPhotoLightbox(flatIndex >= 0 ? flatIndex : 0, opener)
-                      }
-                    />
+                    <div key={`${photo.date}|${photo.link}`} className="djp-photo-feed-cell">
+                      <PhotoTile
+                        link={photo.link}
+                        caption={group.date}
+                        onOpen={(opener) =>
+                          openPhotoLightbox(flatIndex >= 0 ? flatIndex : 0, opener)
+                        }
+                      />
+                    </div>
                   );
                 })}
               </div>

@@ -10,8 +10,9 @@ export interface RitualState {
   error: string | null;
 }
 
-/** Total target duration of the celebrate scene (~0.9–1 s). */
-export const CELEBRATE_DURATION_MS = 950;
+/** Fallback auto-dismiss of the celebrate modal: the scene waits for the
+ * «Ок» button, but never blocks longer than this. */
+export const CELEBRATE_AUTO_CLOSE_MS = 20_000;
 
 export const ritualInitial: RitualState = { phase: "form", error: null };
 

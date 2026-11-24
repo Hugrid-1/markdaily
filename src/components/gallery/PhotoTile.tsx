@@ -3,7 +3,6 @@ import type { ReactNode } from "react";
 import { useDjpContext } from "../ui/DjpProvider";
 import { vaultResourceUrl } from "../../data/resource";
 import { formatLongDate } from "../../utils/date";
-import { cn } from "../../utils/classnames";
 
 interface PhotoTileProps {
   link: string;
@@ -14,9 +13,13 @@ interface PhotoTileProps {
 }
 
 /**
- * One masonry tile of the «Фото» feed: natural proportions with an
- * aspect-ratio placeholder against layout jumps, lazy decoding, opens the
- * lightbox (never the day itself).
+ * One masonry tile of the «Фото» feed: natural proportions with a
+ * 3:4 aspect-ratio placeholder on the <img> itself against layout jumps,
+ * lazy decoding, opens the lightbox (never the day itself).
+ *
+ * Rendered as div[role=button], not <button>: Chromium's button-internal
+ * layout collapses the tile to ~28 px and clips the image no matter the
+ * display/aspect-ratio overrides — a plain div sizes correctly.
  */
 export function PhotoTile({
   link,
@@ -28,20 +31,25 @@ export function PhotoTile({
   const url = vaultResourceUrl(app, link);
 
   return (
-    <button
-      type="button"
-      className={cn(
-        "djp-photo-tile",
-        loaded ? "is-loaded" : "is-placeholder",
-      )}
+    <div
+      className="djp-photo-tile"
+      role="button"
+      tabIndex={0}
       aria-label={`Фото из дня ${formatLongDate(caption)}`}
       title={formatLongDate(caption)}
       onClick={(event) => onOpen(event.currentTarget)}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          onOpen(event.currentTarget);
+        }
+      }}
     >
       {url ? (
         <img
           src={url}
           alt=""
+          className={loaded ? "is-loaded" : ""}
           loading="lazy"
           decoding="async"
           onLoad={() => setLoaded(true)}
@@ -52,6 +60,6 @@ export function PhotoTile({
           🖼
         </span>
       )}
-    </button>
+    </div>
   );
 }

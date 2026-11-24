@@ -34,6 +34,11 @@ export abstract class ObsidianReactView extends ItemView {
     this.host = this.containerEl.createDiv({ cls: "djp-react-host" });
     this.root = createRoot(this.host);
 
+    // Consume the pending transition BEFORE the first React paint: applying
+    // the enter class after render lets one full-opacity frame through,
+    // which reads as a blink.
+    this.applyNavigationEnter();
+
     this.root.render(
       createPortal(
         createElement(
@@ -56,8 +61,32 @@ export abstract class ObsidianReactView extends ItemView {
     this.attachNavigationChrome();
   }
 
-  /** Directional enter animation + scroll save/restore against the plugin
-   * navigation history. The scroll container is the view's contentEl. */
+  /** Directional enter animation applied pre-paint. */
+  private applyNavigationEnter(): void {
+    const navigator = this.store.navigator;
+    if (!navigator) {
+      return;
+    }
+
+    const transition = navigator.takeTransition(-1);
+    if (!transition) {
+      return;
+    }
+
+    const className =
+      transition.direction === "back"
+        ? "djp-nav-enter-back"
+        : "djp-nav-enter-forward";
+    this.contentEl.addClass(className);
+    this.animationTimer = window.setTimeout(() => {
+      this.contentEl.removeClass("djp-nav-enter-back");
+      this.contentEl.removeClass("djp-nav-enter-forward");
+      this.animationTimer = null;
+    }, NAV_ANIMATION_MS);
+  }
+
+  /** Scroll save/restore against the plugin navigation history. The scroll
+   * container is the view's contentEl. */
   private attachNavigationChrome(): void {
     const navigator = this.store.navigator;
     const screen = this.screenId();
@@ -65,21 +94,6 @@ export abstract class ObsidianReactView extends ItemView {
 
     if (!navigator || !screen) {
       return;
-    }
-
-    // Enter animation: consume the pending transition exactly once.
-    const transition = navigator.takeTransition(-1);
-    if (transition) {
-      const className =
-        transition.direction === "back"
-          ? "djp-nav-enter-back"
-          : "djp-nav-enter-forward";
-      container.addClass(className);
-      this.animationTimer = window.setTimeout(() => {
-        container.removeClass("djp-nav-enter-back");
-        container.removeClass("djp-nav-enter-forward");
-        this.animationTimer = null;
-      }, NAV_ANIMATION_MS);
     }
 
     // Restore scroll recorded for the history entry being reopened.

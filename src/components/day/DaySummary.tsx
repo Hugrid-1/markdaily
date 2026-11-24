@@ -59,6 +59,9 @@ export function DaySummaryBody({
       data-flame-tier={tier}
     >
       <div className="djp-day-summary__ring">
+        <div className="djp-day-summary__flameslot" aria-hidden="true">
+          <DayFlame total={goals.length} ratio={ratio} ignite={ignite} />
+        </div>
         <div className="djp-day-summary__ringwrap">
           <ProgressRing
             size={124}
@@ -71,7 +74,6 @@ export function DaySummaryBody({
               </span>
             }
           />
-          <DayFlame total={goals.length} ratio={ratio} ignite={ignite} />
         </div>
         <div className="djp-day-summary__ring-caption">
           выполнено {completed} из {goals.length}

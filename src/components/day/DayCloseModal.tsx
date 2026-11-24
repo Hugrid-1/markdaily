@@ -14,7 +14,7 @@ import { ProgressRing } from "../ui/ProgressRing";
 import { Button } from "../ui/Primitives";
 import { energyFace, energyLabel, moodFace, moodLabel } from "./day-faces";
 import {
-  CELEBRATE_DURATION_MS,
+  CELEBRATE_AUTO_CLOSE_MS,
   ritualBusy,
   ritualInitial,
   ritualNext,
@@ -74,13 +74,22 @@ function DayCloseForm({
       await store.closeDay(date, { highlight: draftRef.current });
       dispatch({ type: "succeeded" });
 
+      // The scene stays open until «Ок»; auto-dismiss only as a fallback.
       celebrateTimer.current = window.setTimeout(() => {
-        onCelebrated();
-        close();
-      }, CELEBRATE_DURATION_MS);
+        dismissCelebrate();
+      }, CELEBRATE_AUTO_CLOSE_MS);
     } catch (error) {
       dispatch({ type: "failed", message: errorMessage(error) });
     }
+  };
+
+  const dismissCelebrate = (): void => {
+    if (celebrateTimer.current !== null) {
+      window.clearTimeout(celebrateTimer.current);
+      celebrateTimer.current = null;
+    }
+    onCelebrated();
+    close();
   };
 
   // ── celebrate: the modal turns into the day summary ───────────────────
@@ -92,6 +101,19 @@ function DayCloseForm({
         <div className="djp-close-ritual__scene" aria-live="polite">
           <div className="djp-close-ritual__scene-title">День завершён</div>
           <DaySummaryBody data={closed} goals={goals} ignite />
+        </div>
+        <div className="djp-close-ritual__celebrate-actions">
+          <Button
+            tone="primary"
+            size="large"
+            className="djp-close-ritual__ok"
+            onClick={dismissCelebrate}
+          >
+            Ок
+          </Button>
+          <div className="djp-close-ritual__celebrate-hint">
+            День сохранён — окно закроется само через 20 секунд
+          </div>
         </div>
       </div>
     );

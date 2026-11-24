@@ -4580,3 +4580,333 @@ body.djp-reduced-motion .djp-day-summary.is-ignite,
   font-size: 12px;
   font-weight: 700;
 }
+
+/* ══════════════════════════════════════════════════════════════════════
+   Iteration 3 feedback round 1 (2026-11-25): softer transitions,
+   flame pedestal beside the ring, slower celebrate scene,
+   readable «Фото» feed
+   ══════════════════════════════════════════════════════════════════════ */
+
+/* 1) softer directional transitions: no harsh blink on entry */
+
+@keyframes djp-nav-enter-forward {
+  from {
+    opacity: 0.35;
+    transform: translateX(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes djp-nav-enter-back {
+  from {
+    opacity: 0.35;
+    transform: translateX(-14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+/* 2) flame: pedestal beside the ring, never over the percentage */
+
+.djp-day-summary__ring {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+}
+
+.djp-day-summary__flameslot {
+  position: relative;
+  align-self: flex-end;
+  width: 58px;
+  height: 104px;
+  flex: 0 0 auto;
+  margin-bottom: 10px;
+}
+
+.djp-day-summary__ringwrap {
+  position: relative;
+  display: inline-block;
+  line-height: 0;
+}
+
+.djp-flame {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 100%;
+  height: 100%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.djp-flame--low { width: 70%; height: 62%; }
+.djp-flame--medium { width: 80%; height: 74%; }
+.djp-flame--high { width: 92%; height: 84%; }
+.djp-flame--bright,
+.djp-flame--gold { width: 100%; height: 92%; }
+.djp-flame--spark,
+.djp-flame--ember { width: 52%; height: 34%; }
+
+.djp-flame__svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  transform-origin: 50% 100%;
+}
+
+/* slower celebrate scene (~1.5–2× the first cut) */
+
+.djp-flame__svg.is-ignited {
+  animation: djp-flame-ignite 760ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.djp-flame--gold .djp-flame__svg.is-ignited {
+  animation: djp-flame-ignite 760ms cubic-bezier(0.34, 1.56, 0.64, 1) both,
+    djp-flame-pulse 1200ms var(--djp-ease) 760ms 1;
+}
+
+.djp-flame--bright .djp-flame__svg {
+  animation: djp-flame-pulse 2.4s var(--djp-ease) 1;
+}
+
+.djp-flame:not([data-flame-paused]) .djp-flame__layer--outer,
+.djp-flame:not([data-flame-paused]) .djp-flame__layer--mid {
+  animation: djp-flame-sway 3.6s ease-in-out infinite alternate;
+}
+
+.djp-flame:not([data-flame-paused]) .djp-flame__layer--inner {
+  animation: djp-flame-sway 2.6s ease-in-out infinite alternate-reverse;
+}
+
+.djp-flame:not([data-flame-paused]) .djp-flame__halo {
+  animation: djp-flame-breathe 4.8s ease-in-out infinite alternate;
+}
+
+.djp-flame__particle {
+  animation: djp-flame-particle var(--dur, 1400ms) ease-out var(--delay, 0ms) 1
+    forwards;
+}
+
+/* summary ring cascade slower + facts stagger stretched */
+
+.djp-day-summary__ringwrap .djp-ring__dot,
+.djp-close-ritual__scene .djp-ring__dot {
+  transition-duration: 900ms;
+}
+
+.djp-day-summary.is-ignite {
+  animation: djp-summary-pop 560ms var(--djp-ease) both;
+}
+
+.djp-day-summary__body.is-ignite .djp-day-summary__facts .djp-day-summary__fact {
+  animation: djp-fact-in 420ms var(--djp-ease) both;
+}
+
+.djp-day-summary__body.is-ignite .djp-day-summary__facts
+  .djp-day-summary__fact:nth-child(1) { animation-delay: 900ms; }
+.djp-day-summary__body.is-ignite .djp-day-summary__facts
+  .djp-day-summary__fact:nth-child(2) { animation-delay: 1150ms; }
+.djp-day-summary__body.is-ignite .djp-day-summary__facts
+  .djp-day-summary__fact:nth-child(3) { animation-delay: 1400ms; }
+.djp-day-summary__body.is-ignite .djp-day-summary__facts
+  .djp-day-summary__fact:nth-child(4) { animation-delay: 1650ms; }
+
+.djp-day-summary__body.is-ignite .djp-day-summary__highlight {
+  animation: djp-fact-in 420ms var(--djp-ease) 1900ms both;
+}
+
+.djp-day-summary__body.is-ignite .djp-day-summary__longterm {
+  animation: djp-fact-in 420ms var(--djp-ease) 1900ms both;
+}
+
+.djp-close-ritual__scene {
+  animation: djp-scene-in 480ms var(--djp-ease) both;
+}
+
+/* modal: «Ок» + hint */
+
+.djp-close-ritual__celebrate-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.djp-close-ritual__ok {
+  min-width: 132px;
+}
+
+.djp-close-ritual__celebrate-hint {
+  font-size: 11px;
+  color: var(--text-faint);
+}
+
+/* 3) readable «Фото» feed */
+
+.djp-photo-feed-group {
+  background: var(--djp-surface);
+  border: 1px solid var(--djp-surface-3);
+  border-radius: var(--djp-radius-md);
+  padding: 14px 16px 6px;
+  margin-bottom: 16px;
+}
+
+.djp-photo-feed-date {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 12px;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--text-normal);
+  text-transform: capitalize;
+}
+
+.djp-photo-feed-count {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  padding: 2px 10px;
+  border-radius: var(--djp-radius-full);
+  background: var(--djp-surface-2);
+  flex: 0 0 auto;
+}
+
+.djp-photo-feed {
+  column-count: 2;
+  column-gap: 14px;
+}
+
+@media (min-width: 760px) {
+  .djp-photo-feed {
+    column-count: 3;
+  }
+}
+
+@media (min-width: 1400px) {
+  .djp-photo-feed {
+    column-count: 4;
+  }
+}
+
+.djp-photo-tile {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  margin: 0 0 14px;
+  padding: 0;
+  border: 1px solid var(--djp-surface-3);
+  border-radius: var(--djp-radius-sm);
+  overflow: hidden;
+  background: var(--djp-surface-2);
+  cursor: zoom-in;
+  break-inside: avoid;
+  transition: border-color var(--djp-duration) var(--djp-ease),
+    box-shadow var(--djp-duration) var(--djp-ease);
+}
+
+@media (hover: hover) {
+  .djp-photo-tile:hover {
+    border-color: var(--djp-accent);
+    box-shadow: var(--djp-shadow-sm);
+  }
+}
+
+.djp-photo-tile img {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-width: 0;
+}
+
+/* reliable placeholder: aspect-ratio on the <img> itself, never on the
+   button (buttons ignore aspect-ratio in some Chromium builds) */
+.djp-photo-tile img:not(.is-loaded) {
+  aspect-ratio: 3 / 4;
+  background: var(--djp-surface-2);
+}
+
+.djp-photo-tile__missing {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 3 / 4;
+  font-size: 22px;
+  opacity: 0.6;
+}
+
+/* photo feed: CSS-multicol fragmentation collapses tile heights in
+   Chromium (container height ~30px, button clips the image) — use a
+   stable auto-fill grid with ragged bottoms instead */
+
+.djp-photo-feed {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+@media (max-width: 560px) {
+  .djp-photo-feed {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.djp-photo-feed-cell {
+  min-width: 0;
+}
+
+.djp-photo-feed .djp-photo-tile {
+  display: block;
+  margin: 0;
+}
+
+/* flame pedestal + ring layout: flame left-bottom, ring right,
+   caption spans underneath (grid, not flex — keeps the caption below) */
+
+.djp-day-summary__ring {
+  display: grid;
+  grid-template-columns: auto auto;
+  grid-template-areas:
+    "flame ring"
+    "caption caption";
+  align-items: end;
+  justify-items: center;
+  column-gap: 16px;
+  row-gap: 6px;
+}
+
+.djp-day-summary__flameslot {
+  grid-area: flame;
+  align-self: end;
+}
+
+.djp-day-summary__ringwrap {
+  grid-area: ring;
+}
+
+.djp-day-summary__ring-caption {
+  grid-area: caption;
+}
+
+.djp-close-ritual__scene .djp-day-summary__ring {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.djp-close-ritual__scene .djp-day-summary__flameslot {
+  align-self: center;
+  height: 84px;
+  margin-bottom: 0;
+}

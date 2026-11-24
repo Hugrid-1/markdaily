@@ -94,18 +94,22 @@ energy/photos/audio/stats идёт через `applyDayMutation` → `applySaved
    `applyDayMutation` (highlight + closedAt). `SCHEMA_VERSION` остаётся 2.
 10. **Ритуал закрытия — конечный автомат `close-ritual.ts`** (чистый,
     тестируемый): `form → saving → celebrate | form+error`. Модалка в фазе
-    celebrate рендерит ту же компоновку, что DaySummary, и закрывается
-    сама через ~1000 мс; экран дня монтирует DaySummary с `ignite` —
+    celebrate рендерит ту же компоновку, что DaySummary, и ждёт явного
+    «Ок»; автозакрытие — запасной механизм через 20 с (обратная связь по
+    итогам первой живой проверки: сцена замедлена до ~1,5–2 с и не
+    закрывается сама). Экран дня монтирует DaySummary с `ignite` —
     каскад кольца (ratio 0 → ratio через rAF, существующие
     transition-delay точек) и розжиг пламени. Ошибка возвращает `form`
     с сообщением, праздник не запускается.
 11. **`DayFlame` — inline SVG с 4 слоями** (внешний/средний/внутренний +
-    ореол), `data-tier` от чистой `flameTier(total, ratio)`; анимации —
-    CSS keyframes на transform (scaleY/skew, transform-origin bottom),
-    idle-покачивание 3–5 %; пауза через `animation-play-state` при
-    `document.hidden` и вне IntersectionObserver; reduced-motion —
-    статичный финальный кадр. Частицы — 6–12 абсолютных элементов только
-    для `gold`, `pointer-events: none`, `aria-hidden`.
+    ореол), `data-tier` от чистой `flameTier(total, ratio)`; по обратной
+    связи пламя стоит на «пьедестале» рядом с кольцом, а не внутри него,
+    чтобы не пересекаться с процентом; анимации — CSS keyframes на
+    transform (scaleY/skew, transform-origin bottom), idle-покачивание
+    3–5 %; пауза через `animation-play-state` при `document.hidden` и вне
+    IntersectionObserver; reduced-motion — статичный финальный кадр.
+    Частицы — 6–12 абсолютных элементов только для `gold`,
+    `pointer-events: none`, `aria-hidden`.
 12. **Sticky-шапка — общий компонент `ScreenHeader`** на djp-токенах,
     `position: sticky`, `padding-top: env(safe-area-inset-top)`, кнопки
     ≥ 44 px, focus-visible; видимость «Назад» — из контроллера (`canBack`).
