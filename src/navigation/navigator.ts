@@ -85,9 +85,13 @@ export class PluginNavigator {
     const direction = this.controller.navigate(target, options);
 
     if (direction === null) {
-      // Same screen and key: nothing to animate or reopen, but make sure
-      // the day data matches the requested date (cheap when unchanged).
+      // Same screen and key: no animation or history change, but the view
+      // may not exist anymore (restart, closed leaf) — make sure the
+      // target screen is actually on screen.
       await this.applyDataContext(target);
+      if (!this.isScreenVisible(target.screen)) {
+        await this.showScreen(target.screen);
+      }
       return;
     }
 
@@ -171,10 +175,22 @@ export class PluginNavigator {
     }
   }
 
+  /** True when the target screen's view is the currently active leaf —
+   * i.e. the user is literally looking at it right now. */
+  private isScreenVisible(screen: ScreenId): boolean {
+    const viewType = SCREEN_VIEW_IDS[screen];
+    const active = this.app.workspace.activeLeaf;
+
+    return !!(
+      active &&
+      active.view &&
+      active.view.getViewType() === viewType
+    );
+  }
+
   /** Reuse an existing leaf of the target type; otherwise replace the
    * current plugin leaf instead of spawning a new tab per transition. */
-  private async showScreen(screen: ScreenId): Promise<void> {
-    const { workspace } = this.app;
+  private async showScreen(screen: ScreenId): Promise<void> {    const { workspace } = this.app;
     const viewType = SCREEN_VIEW_IDS[screen];
 
     const existing = workspace.getLeavesOfType(viewType)[0];
