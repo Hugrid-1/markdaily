@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { currentStreak, calculateChart } from "../src/stats/calculate";
+import {
+  currentStreak,
+  calculateChart,
+  overallCompletionPercent,
+} from "../src/stats/calculate";
 import type { Chart, Goal, GoalValues } from "../src/types";
 
 const counter: Goal = {
@@ -19,6 +23,9 @@ const counter: Goal = {
   enumValues: [],
   currency: "",
   deadline: null,
+  start: null,
+  revisions: [],
+  milestones: [],
   system: false,
   order: 0,
   createdAt: "",
@@ -77,5 +84,60 @@ describe("statistics", () => {
 
     expect(result.daily[6]?.completed).toBe(false);
     expect(result.daily[6]?.display).toBe("2 раз");
+  });
+
+  it("judge history by revisions: before the change 27/25 counts, after 27/30 does not", () => {
+    const revised = {
+      ...counter,
+      target: 30,
+      revisions: [
+        { from: null, target: 25, schedule: { kind: "daily" } },
+        { from: "2026-11-23", target: 30, schedule: { kind: "daily" } },
+      ],
+    } as Goal;
+
+    const entries = new Map<string, GoalValues>([
+      ["2026-11-22", { workout: 27 }],
+      ["2026-11-23", { workout: 27 }],
+    ]);
+
+    const before = calculateChart(revised, chart, entries, "2026-11-23", "2026-11-22");
+    const byDate = new Map(before.daily.map((point) => [point.date, point]));
+    expect(byDate.get("2026-11-22")?.completed).toBe(true);
+    expect(byDate.get("2026-11-23")?.completed).toBe(false);
+  });
+
+  it("days before goal start are not chart points at all", () => {
+    const started: Goal = { ...counter, start: "2026-11-23" };
+    const entries = new Map<string, GoalValues>([
+      ["2026-11-20", { workout: 1 }],
+      ["2026-11-23", { workout: 2 }],
+    ]);
+    const result = calculateChart(started, chart, entries, "2026-11-23", "2026-11-18");
+
+    expect(result.daily).toHaveLength(1);
+    expect(result.daily[0]?.date).toBe("2026-11-23");
+  });
+
+  it("skipped days leave the denominator but do not break the streak", () => {
+    const entries = new Map<string, GoalValues>([
+      ["2026-11-21", { workout: 3 }],
+      ["2026-11-23", { workout: 3 }],
+    ]);
+    const skips = new Map<string, readonly string[]>([
+      ["2026-11-22", ["workout"]],
+    ]);
+
+    // Пн 21 ✓, Вт 22 — пропуск, Ср 23 ✓: стрик = 2.
+    expect(currentStreak(counter, entries, "2026-11-23", skips)).toBe(2);
+
+    // Процент недели: знаменатель без Вт.
+    const percent = overallCompletionPercent(
+      [counter],
+      entries,
+      ["2026-11-21", "2026-11-22", "2026-11-23"],
+      skips,
+    );
+    expect(percent).toBeCloseTo(100, 5);
   });
 });

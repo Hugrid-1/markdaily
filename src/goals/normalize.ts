@@ -1,14 +1,18 @@
 import type {
   BinaryInput,
   Goal,
+  GoalMilestone,
+  GoalRevision,
   GoalSchedule,
   GoalStatus,
   GoalType,
   GoalValue,
   TrackerFormat,
 } from "../types";
+import { GOAL_MILESTONES_MAX } from "../constants";
 import { createGoalId, isValidGoalId } from "../utils/id";
 import { hexColor, isFiniteNumber } from "../utils/numbers";
+import { todayIso } from "../utils/date";
 
 const TYPES = new Set<GoalType>(["binary", "counter", "tracker", "goal"]);
 const BINARY_INPUTS = new Set<BinaryInput>(["toggle", "time"]);
@@ -165,6 +169,147 @@ function deadlineFor(value: unknown): string | null {
   return value.trim();
 }
 
+function isoDateOf(value: unknown): string | null {
+  if (typeof value === "string" && ISO_DATE_PATTERN.test(value.trim())) {
+    return value.trim();
+  }
+  if (typeof value === "string" && value.length >= 10) {
+    const head = value.slice(0, 10);
+    if (ISO_DATE_PATTERN.test(head)) {
+      return head;
+    }
+  }
+  return null;
+}
+
+function sameSchedule(
+  left: GoalSchedule,
+  right: GoalSchedule,
+): boolean {
+  if (left.kind !== right.kind) {
+    return false;
+  }
+  if (left.kind === "weekdays" && right.kind === "weekdays") {
+    return left.days.join(",") === right.days.join(",");
+  }
+  if (left.kind === "timesPerWeek" && right.kind === "timesPerWeek") {
+    return left.times === right.times;
+  }
+  return true;
+}
+
+function revisionsFor(
+  type: GoalType,
+  raw: unknown,
+  fallbackTarget: number | null,
+  fallbackSchedule: GoalSchedule,
+): GoalRevision[] {
+  const result: GoalRevision[] = [];
+
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      if (!isRecord(item)) {
+        continue;
+      }
+      const from = isoDateOf(item.from);
+      const target =
+        type === "counter" || type === "goal"
+          ? optionalPositiveNumber(item.target, null)
+          : null;
+
+      result.push({
+        from,
+        target,
+        schedule: scheduleFor(item.schedule),
+      });
+      if (result.length >= 20) {
+        break;
+      }
+    }
+  }
+
+  if (result.length === 0) {
+    return [{ from: null, target: fallbackTarget, schedule: fallbackSchedule }];
+  }
+
+  // Sort: the base revision (from = null) first, then by date.
+  result.sort((left, right) => {
+    if (left.from === null) {
+      return -1;
+    }
+    if (right.from === null) {
+      return 1;
+    }
+    return left.from.localeCompare(right.from);
+  });
+
+  return collapseRevisions(result);
+}
+
+/** Drop consecutive revisions with identical norms (history noise). */
+export function collapseRevisions(
+  revisions: GoalRevision[],
+): GoalRevision[] {
+  const result: GoalRevision[] = [];
+
+  for (const revision of revisions) {
+    const previous = result[result.length - 1];
+    if (
+      previous &&
+      previous.from !== null &&
+      revision.from !== null &&
+      previous.target === revision.target &&
+      sameSchedule(previous.schedule, revision.schedule)
+    ) {
+      continue;
+    }
+    result.push(revision);
+  }
+
+  // Collapse everything back into one base revision when norms never
+  // actually diverged.
+  const first = result[0];
+  if (
+    result.length > 1 &&
+    first !== undefined &&
+    result.every((revision) => {
+      return (
+        first !== revision &&
+        first.target === revision.target &&
+        sameSchedule(first.schedule, revision.schedule)
+      );
+    })
+  ) {
+    return [first];
+  }
+
+  return result;
+}
+
+function milestonesFor(value: unknown): GoalMilestone[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  const result: GoalMilestone[] = [];
+  for (const item of value) {
+    if (!isRecord(item)) {
+      continue;
+    }
+    const target = optionalPositiveNumber(item.target, null);
+    const label = safeText(item.label, "", 80);
+    if (target === null || target <= 0) {
+      continue;
+    }
+    result.push({ target, label });
+    if (result.length >= GOAL_MILESTONES_MAX) {
+      break;
+    }
+  }
+
+  return result.sort((left, right) => left.target - right.target);
+}
+
 export function normalizeGoal(
   raw: unknown,
   fallbackOrder = 0,
@@ -193,19 +338,36 @@ export function normalizeGoal(
 
   const format = formatFor(type, raw.format);
 
+  const target = targetFor(type, raw.target);
+  const schedule = scheduleFor(raw.schedule);
+  const hasRawRevisions = Array.isArray(raw.revisions);
+  const revisions = revisionsFor(type, raw.revisions, target, schedule);
+
+  // Hand-edited frontmatter: the last dated revision is the source of
+  // truth for «what applies now».
+  const lastRevision = revisions[revisions.length - 1];
+  const effectiveTarget =
+    hasRawRevisions && lastRevision && lastRevision.from !== null
+      ? lastRevision.target
+      : target;
+  const effectiveSchedule =
+    hasRawRevisions && lastRevision && lastRevision.from !== null
+      ? lastRevision.schedule
+      : schedule;
+
   return {
     id,
     name,
     type,
     input: inputFor(type, raw.input),
-    target: targetFor(type, raw.target),
+    target: effectiveTarget,
     step: stepFor(type, raw.step),
     unit: safeText(raw.unit, "", 32),
     icon: safeText(raw.icon, "★", 12),
     color: hexColor(raw.color),
     note: safeText(raw.note, "", 1_000),
     status: statusFor(raw.status ?? raw.archived),
-    schedule: scheduleFor(raw.schedule),
+    schedule: effectiveSchedule,
     format,
     enumValues: format === "enum" ? enumValuesFor(raw.enumValues) : [],
     currency:
@@ -213,6 +375,12 @@ export function normalizeGoal(
         ? safeText(raw.currency, "", 8)
         : "",
     deadline: type === "goal" ? deadlineFor(raw.deadline) : null,
+    // Legacy goals without an explicit start count from their creation.
+    start:
+      isoDateOf(raw.start) ??
+      isoDateOf(safeIso(raw.createdAt ?? raw.created)),
+    revisions,
+    milestones: type === "goal" ? milestonesFor(raw.milestones) : [],
     system: raw.system === true,
     order: Number.isFinite(Number(raw.order)) ? Number(raw.order) : fallbackOrder,
     createdAt: safeIso(raw.createdAt ?? raw.created),
@@ -245,6 +413,17 @@ export function normalizeGoals(raw: unknown): Goal[] {
   return result.map((goal, index) => ({ ...goal, order: index }));
 }
 
+/**
+ * Permanent deletion from the configuration. Values already written into
+ * day notes are untouched — they become orphaned history, exactly as the
+ * goals-trackers spec allows.
+ */
+export function withoutGoal(goals: Goal[], goalId: string): Goal[] {
+  return goals
+    .filter((goal) => goal.id !== goalId)
+    .map((goal, index) => ({ ...goal, order: index }));
+}
+
 export interface GoalDraft {
   name: string;
   type: GoalType;
@@ -262,6 +441,9 @@ export interface GoalDraft {
   enumValues: string[];
   currency: string;
   deadline: string;
+  /** ISO start date; empty = today at creation / unchanged at update. */
+  start: string;
+  milestones: GoalMilestone[];
 }
 
 export function parseDraftNumber(value: string): number | null {
@@ -300,16 +482,18 @@ export function createGoalFromDraft(
 ): Goal {
   const usedIds = new Set(existing.map((goal) => goal.id));
   const timestamp = new Date().toISOString();
+  const target =
+    draft.type === "counter" || draft.type === "goal"
+      ? parseDraftNumber(draft.target) ?? 1
+      : null;
+  const schedule = scheduleFromDraft(draft);
 
   return {
     id: createGoalId(draft.name, usedIds),
     name: draft.name.trim().slice(0, 120) || "Цель",
     type: draft.type,
     input: draft.type === "binary" ? draft.input : "toggle",
-    target:
-      draft.type === "counter" || draft.type === "goal"
-        ? parseDraftNumber(draft.target) ?? 1
-        : null,
+    target,
     step:
       draft.type === "binary"
         ? null
@@ -319,7 +503,7 @@ export function createGoalFromDraft(
     color: hexColor(draft.color),
     note: draft.note.trim().slice(0, 1_000),
     status: "active",
-    schedule: scheduleFromDraft(draft),
+    schedule,
     format: draft.type === "tracker" ? draft.format : "number",
     enumValues: draft.type === "tracker" && draft.format === "enum"
       ? draft.enumValues.slice(0, 8)
@@ -328,6 +512,15 @@ export function createGoalFromDraft(
       ? draft.currency.trim().slice(0, 8)
       : "",
     deadline: draft.type === "goal" ? deadlineFor(draft.deadline) : null,
+    start: isoDateOf(draft.start) ?? todayIso(),
+    revisions: [
+      {
+        from: null,
+        target,
+        schedule,
+      },
+    ],
+    milestones: draft.type === "goal" ? milestonesFor(draft.milestones) : [],
     system: false,
     order: existing.length,
     createdAt: timestamp,
@@ -339,20 +532,47 @@ export function updateGoalFromDraft(
   original: Goal,
   draft: GoalDraft,
 ): Goal {
+  const schedule = scheduleFromDraft(draft);
+  const target =
+    draft.type === "counter" || draft.type === "goal"
+      ? parseDraftNumber(draft.target) ?? original.target ?? 1
+      : original.target;
+
+  // A change of target or schedule creates a revision effective today;
+  // past days keep their own norm.
+  const targetChanged =
+    (target ?? null) !== (original.target ?? null);
+  const scheduleChanged = !sameSchedule(schedule, original.schedule);
+  let revisions = [...original.revisions];
+  const last = revisions[revisions.length - 1];
+  const today = todayIso();
+
+  if (targetChanged || scheduleChanged) {
+    if (last && last.from === today) {
+      revisions[revisions.length - 1] = { from: today, target, schedule };
+    } else {
+      revisions.push({ from: today, target, schedule });
+    }
+  }
+  revisions = collapseRevisions(revisions);
+
   return normalizeGoal(
     {
       ...original,
       name: draft.name,
       type: original.type,
       input: draft.type === "binary" ? draft.input : "toggle",
-      target: draft.target,
+      target,
       step: draft.step,
       unit: draft.unit,
       icon: draft.icon,
       color: draft.color,
       note: draft.note,
       status: original.status,
-      schedule: scheduleFromDraft(draft),
+      schedule,
+      start: isoDateOf(draft.start) ?? original.start,
+      revisions,
+      milestones: draft.milestones,
       format: original.type === "tracker" ? draft.format : original.format,
       enumValues:
         original.type === "tracker" && draft.format === "enum"

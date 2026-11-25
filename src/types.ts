@@ -8,6 +8,20 @@ export type GoalSchedule =
   | { kind: "weekdays"; days: number[] }
   | { kind: "timesPerWeek"; times: number };
 
+/** Norm values valid from `from` (ISO date) onward; null `from` = base
+ * revision covering everything before the first dated revision. */
+export interface GoalRevision {
+  from: string | null;
+  target: number | null;
+  schedule: GoalSchedule;
+}
+
+/** Named cumulative target of a long-term goal (type "goal"). */
+export interface GoalMilestone {
+  target: number;
+  label: string;
+}
+
 export interface Goal {
   id: string;
   name: string;
@@ -25,6 +39,14 @@ export interface Goal {
   enumValues: string[];
   currency: string;
   deadline: string | null;
+  /** Date the goal started counting (ISO); null = unknown legacy goal,
+   * falls back to createdAt at load time. */
+  start: string | null;
+  /** Norm revisions; top-level target/schedule always equal the last
+   * revision. Missing revisions = base revision for all dates. */
+  revisions: GoalRevision[];
+  /** Milestones of a long-term goal, sorted by target. */
+  milestones: GoalMilestone[];
   system: boolean;
   order: number;
   createdAt: string;
@@ -46,6 +68,8 @@ export interface DayData {
   date: string;
   body: string;
   goals: GoalValues;
+  /** Goal ids explicitly skipped on this day («Не сегодня»). */
+  skips: string[];
   photos: string[];
   audio: AudioEntry[];
   closedAt: string | null;
@@ -96,6 +120,9 @@ export interface JournalSettings {
   editorSize: EditorSize;
   editorMode: EditorMode;
   daySections: DaySectionsPreference;
+  /** Hide completed goals from the editable day list (read-only days
+   * always show everything). */
+  hideCompletedGoals: boolean;
 }
 
 export type DayStatus = "loading" | "ready" | "saving" | "error";

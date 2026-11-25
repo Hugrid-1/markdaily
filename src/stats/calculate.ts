@@ -2,6 +2,7 @@ import {
   goalIsCompleted,
   goalValueDisplay,
 } from "../goals/normalize";
+import { resolveGoalOn } from "../goals/revisions";
 import {
   isGoalScheduledOn,
   startOfIsoWeek,
@@ -23,6 +24,37 @@ import {
 import { RU_SHORT_MONTHS } from "../constants";
 import { formatNumber, isFiniteNumber, safeNumber } from "../utils/numbers";
 import { minutesToTime, parseTime } from "../utils/time";
+
+/** date → goal ids skipped that day («Не сегодня»). */
+export type GoalSkips = ReadonlyMap<string, readonly string[]>;
+
+function isSkippedOn(
+  skips: GoalSkips | undefined,
+  date: string,
+  goalId: string,
+): boolean {
+  const list = skips?.get(date);
+  return list !== undefined && list.includes(goalId);
+}
+
+/**
+ * The goal as it counts on `date`, or null when the date is before the
+ * goal's start or the goal is skipped that day. Target/schedule come from
+ * the revision effective on the date.
+ */
+export function goalOn(
+  goal: Goal,
+  date: string,
+  skips?: GoalSkips,
+): Goal | null {
+  if (goal.start !== null && date < goal.start) {
+    return null;
+  }
+  if (isSkippedOn(skips, date, goal.id)) {
+    return null;
+  }
+  return resolveGoalOn(goal, date);
+}
 
 export interface DailyPoint {
   date: string;
@@ -160,6 +192,7 @@ export function currentStreak(
   goal: Goal,
   entries: ReadonlyMap<string, GoalValues>,
   today: string,
+  skips?: GoalSkips,
 ): number {
   if (goal.schedule.kind === "timesPerWeek") {
     return weeklyStreak(goal, entries, today);
@@ -168,8 +201,14 @@ export function currentStreak(
   let cursor = today;
   let guard = 0;
 
+  // Unplanned, skipped and pre-start days neither extend nor break the
+  // streak.
   const skipUnplanned = (): void => {
-    while (guard < 40_000 && !isGoalScheduledOn(goal, cursor)) {
+    while (guard < 40_000) {
+      const resolved = goalOn(goal, cursor, skips);
+      if (resolved !== null && isGoalScheduledOn(resolved, cursor)) {
+        return;
+      }
       cursor = addIsoDays(cursor, -1);
       guard += 1;
     }
@@ -183,22 +222,30 @@ export function currentStreak(
 
   // A missing today does not break the streak: it continues from the
   // previous scheduled day.
-  if (!goalIsCompleted(goal, entries.get(cursor)?.[goal.id] ?? null)) {
+  const resolvedToday = goalOn(goal, cursor, skips);
+  if (
+    resolvedToday === null ||
+    !goalIsCompleted(resolvedToday, entries.get(cursor)?.[goal.id] ?? null)
+  ) {
     cursor = addIsoDays(cursor, -1);
     skipUnplanned();
   }
 
   let count = 0;
 
-  while (
-    guard < 40_000 &&
-    goalIsCompleted(goal, entries.get(cursor)?.[goal.id] ?? null)
-  ) {
+  while (guard < 40_000) {
+    const resolved = goalOn(goal, cursor, skips);
+    if (
+      resolved === null ||
+      !isGoalScheduledOn(resolved, cursor) ||
+      !goalIsCompleted(resolved, entries.get(cursor)?.[goal.id] ?? null)
+    ) {
+      break;
+    }
+
     count += 1;
     cursor = addIsoDays(cursor, -1);
     guard += 1;
-
-    // Unplanned days neither extend nor break the streak.
     skipUnplanned();
   }
 
@@ -230,7 +277,11 @@ function weeklyStreak(
       if (iso > today) {
         break;
       }
-      if (goalIsCompleted(goal, entries.get(iso)?.[goal.id] ?? null)) {
+      const resolved = goalOn(goal, iso);
+      if (
+        resolved !== null &&
+        goalIsCompleted(resolved, entries.get(iso)?.[goal.id] ?? null)
+      ) {
         done += 1;
       }
     }
@@ -281,17 +332,19 @@ export function makeBuckets(
   goal: Goal,
   points: DailyPoint[],
   aggregation: ChartAggregation,
+  modeOverride?: "day" | "month" | "year",
 ): ChartBucket[] {
   if (points.length === 0) {
     return [];
   }
 
   const mode: "day" | "month" | "year" =
-    points.length <= 31
+    modeOverride ??
+    (points.length <= 31
       ? "day"
       : points.length <= 380
         ? "month"
-        : "year";
+        : "year");
 
   const groups = new Map<string, DailyPoint[]>();
 
@@ -380,6 +433,7 @@ export function calculateChart(
   entries: ReadonlyMap<string, GoalValues>,
   today: string,
   firstEntry: string | null,
+  skips?: GoalSkips,
 ): ChartCalculationResult {
   const dates = dateRangeForPeriod(
     chart.period,
@@ -394,12 +448,21 @@ export function calculateChart(
     warnings.push(sanitized.warning);
   }
 
+  // Days before the goal's start / skipped days are not chart points at
+  // all — not zero-valued placeholders.
   const daily = dates
-    .filter((date) => isGoalScheduledOn(goal, date))
-    .map((date) => {
-      const value = entries.get(date)?.[goal.id];
-      return toDailyPoint(goal, date, value ?? null);
-    });
+    .map((date) => ({ date, resolved: goalOn(goal, date, skips) }))
+    .filter(
+      ({ date, resolved }) =>
+        resolved !== null && isGoalScheduledOn(resolved, date),
+    )
+    .map(({ date, resolved }) =>
+      toDailyPoint(
+        resolved as Goal,
+        date,
+        entries.get(date)?.[goal.id] ?? null,
+      ),
+    );
 
   const buckets = makeBuckets(goal, daily, sanitized.aggregation);
   const hasData = daily.some((point) => point.raw !== null);
@@ -444,7 +507,7 @@ export function calculateChart(
       : formatNumber(total);
   }
 
-  const current = currentStreak(goal, entries, today);
+  const current = currentStreak(goal, entries, today, skips);
   const longest = longestConsecutiveCompleted(daily);
 
   return {
@@ -470,9 +533,10 @@ export function overallCompletionPercent(
   goals: Goal[],
   entries: ReadonlyMap<string, GoalValues>,
   dates: string[],
+  skips?: GoalSkips,
 ): number {
   const activeGoals = goals.filter(
-    (goal) => goal.status === "active" && !goal.system,
+    (goal) => goal.status === "active" && !goal.system && goal.type !== "goal",
   );
   if (activeGoals.length === 0 || dates.length === 0) {
     return 0;
@@ -484,15 +548,17 @@ export function overallCompletionPercent(
   for (const date of dates) {
     const dayValues = entries.get(date);
     for (const goal of activeGoals) {
-      // Unplanned days are excluded from both numerator and denominator.
-      if (!isGoalScheduledOn(goal, date)) {
+      // Unplanned, pre-start and skipped days are excluded from both the
+      // numerator and the denominator — same rule as the day engine.
+      const resolved = goalOn(goal, date, skips);
+      if (resolved === null || !isGoalScheduledOn(resolved, date)) {
         continue;
       }
 
       total += 1;
       if (
         goalIsCompleted(
-          goal,
+          resolved,
           dayValues?.[goal.id] ?? null,
         )
       ) {
@@ -572,9 +638,10 @@ export function wellbeingCorrelation(
   entries: ReadonlyMap<string, GoalValues>,
   goals: Goal[],
   dates: string[],
+  skips?: GoalSkips,
 ): WellbeingCorrelation {
   const activeGoals = goals.filter(
-    (goal) => goal.status === "active" && !goal.system,
+    (goal) => goal.status === "active" && !goal.system && goal.type !== "goal",
   );
 
   const xs: number[] = [];
@@ -587,12 +654,21 @@ export function wellbeingCorrelation(
       continue;
     }
 
-    const completed = activeGoals.filter((goal) =>
-      goalIsCompleted(goal, dayValues?.[goal.id] ?? null),
-    ).length;
+    const planned: Goal[] = [];
+    let completed = 0;
+    for (const goal of activeGoals) {
+      const resolved = goalOn(goal, date, skips);
+      if (resolved === null || !isGoalScheduledOn(resolved, date)) {
+        continue;
+      }
+      planned.push(resolved);
+      if (goalIsCompleted(resolved, dayValues?.[goal.id] ?? null)) {
+        completed += 1;
+      }
+    }
 
     xs.push(mood);
-    ys.push(activeGoals.length > 0 ? completed / activeGoals.length : 0);
+    ys.push(planned.length > 0 ? completed / planned.length : 0);
   }
 
   const n = xs.length;

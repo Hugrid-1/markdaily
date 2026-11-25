@@ -13,6 +13,7 @@ export const DASHBOARD_VIEW_ID = `${PLUGIN_ID}-dashboard`;
 export const GALLERY_VIEW_ID = `${PLUGIN_ID}-gallery`;
 export const STATS_VIEW_ID = `${PLUGIN_ID}-stats`;
 export const GOALS_VIEW_ID = `${PLUGIN_ID}-goals`;
+export const GOAL_DETAIL_VIEW_ID = `${PLUGIN_ID}-goal-detail`;
 
 export const DASHBOARD_PAGE_SIZE = 36;
 
@@ -21,6 +22,13 @@ export const STATS_FILE_NAME = "stats.md";
 
 export const GOAL_ID_PATTERN =
   /^[\p{L}\p{N}][\p{L}\p{N}_-]{1,63}$/u;
+
+/** Soft warning threshold for active goals (no blocking). */
+export const GOALS_SOFT_LIMIT = 25;
+/** Hard cap for active goals. */
+export const GOALS_HARD_LIMIT = 100;
+/** Max milestones per long-term goal. */
+export const GOAL_MILESTONES_MAX = 10;
 
 export const DEFAULT_SETTINGS: JournalSettings = {
   journalFolder: "Journal",
@@ -35,6 +43,7 @@ export const DEFAULT_SETTINGS: JournalSettings = {
     goals: false,
     wellbeing: false,
   },
+  hideCompletedGoals: false,
 };
 
 export const RU_WEEKDAYS = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"] as const;

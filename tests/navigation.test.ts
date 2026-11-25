@@ -171,4 +171,21 @@ describe("NavigationController: подписка", () => {
     expect(nav.getSnapshot()).toBe(second);
     expect(nav.current().scrollTop).toBe(100);
   });
+
+  it("goal-detail: разные цели — разные записи, та же цель дедуплицируется", () => {
+    const nav = new NavigationController();
+    nav.navigate({ screen: "goal-detail", goalId: "pages" });
+    expect(nav.current().goalId).toBe("pages");
+
+    // Та же цель повторно — дедупликация, запись одна сверх dashboard.
+    const dir = nav.navigate({ screen: "goal-detail", goalId: "pages" });
+    expect(dir).toBeNull();
+    expect(nav.getSnapshot().entries).toHaveLength(2);
+
+    // Другая цель — новая запись.
+    const dir2 = nav.navigate({ screen: "goal-detail", goalId: "water" });
+    expect(dir2).toBe("forward");
+    expect(nav.getSnapshot().entries).toHaveLength(3);
+    expect(nav.current().goalId).toBe("water");
+  });
 });

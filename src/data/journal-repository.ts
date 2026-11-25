@@ -238,6 +238,17 @@ export class JournalRepository {
     );
   }
 
+  /** «Не сегодня» skips list for one day (additive djp_meta.skips). */
+  async setSkips(date: string, skips: string[]): Promise<DayData> {
+    return this.updateDay(
+      date,
+      (draft) => {
+        draft.skips = [...skips];
+      },
+      true,
+    );
+  }
+
   async setPhotos(date: string, photos: string[]): Promise<DayData> {
     return this.updateDay(
       date,

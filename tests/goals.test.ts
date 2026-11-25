@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { Goal } from "../src/types";
 import {
+  normalizeGoal,
   normalizeGoals,
   updateGoalFromDraft,
 } from "../src/goals/normalize";
+import { resolveGoalOn } from "../src/goals/revisions";
+import { todayIso } from "../src/utils/date";
 
 describe("goal configuration normalization", () => {
   it("repairs invalid values and preserves stable ids", () => {
@@ -62,6 +65,9 @@ describe("goal configuration normalization", () => {
       enumValues: [],
       currency: "",
       deadline: null,
+      start: null,
+      revisions: [],
+      milestones: [],
       system: false,
       order: 0,
       createdAt: "2026-01-01T00:00:00.000Z",
@@ -85,11 +91,101 @@ describe("goal configuration normalization", () => {
       enumValues: [],
       currency: "",
       deadline: "",
+      start: "",
+      milestones: [],
     });
 
     expect(updated.id).toBe("wakeup");
     expect(updated.name).toBe("Новое название");
     expect(updated.target).toBe(4);
     expect(updated.step).toBe(2);
+  });
+
+  it("creates a dated revision when the target changes", () => {
+    const original: Goal = {
+      id: "pages",
+      name: "Чтение",
+      type: "counter",
+      input: "toggle",
+      target: 25,
+      step: 1,
+      unit: "стр",
+      icon: "📚",
+      color: "#8b7cf6",
+      note: "",
+      status: "active",
+      schedule: { kind: "daily" },
+      format: "number",
+      enumValues: [],
+      currency: "",
+      deadline: null,
+      start: "2026-01-01",
+      revisions: [
+        { from: null, target: 25, schedule: { kind: "daily" } },
+      ],
+      milestones: [],
+      system: false,
+      order: 0,
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    };
+
+    const updated = updateGoalFromDraft(original, {
+      name: "Чтение",
+      type: "counter",
+      input: "toggle",
+      target: "30",
+      step: "1",
+      unit: "стр",
+      icon: "📚",
+      color: "#8b7cf6",
+      note: "",
+      scheduleKind: "daily",
+      scheduleDays: [1, 2, 3, 4, 5],
+      scheduleTimes: "3",
+      format: "number",
+      enumValues: [],
+      currency: "",
+      deadline: "",
+      start: "2026-01-01",
+      milestones: [],
+    });
+
+    // Top-level norms point at the new revision…
+    expect(updated.target).toBe(30);
+    // …and the history keeps the dated base + today's revision.
+    expect(updated.revisions).toHaveLength(2);
+    expect(updated.revisions[0]?.from).toBeNull();
+    expect(updated.revisions[0]?.target).toBe(25);
+    expect(updated.revisions[1]?.from).toBe(todayIso());
+    expect(updated.revisions[1]?.target).toBe(30);
+
+    // Yesterday is judged by the old norm, today by the new one.
+    const yesterday = resolveGoalOn(updated, "2026-06-01");
+    expect(yesterday.target).toBe(25);
+    const todayResolved = resolveGoalOn(updated, todayIso());
+    expect(todayResolved.target).toBe(30);
+  });
+
+  it("normalizes milestones and drops invalid ones", () => {
+    const goal = normalizeGoal({
+      id: "book",
+      name: "Книга",
+      type: "goal",
+      target: "300",
+      deadline: "2027-01-01",
+      milestones: [
+        { target: 100, label: "Первая книга" },
+        { target: -5, label: "мусор" },
+        { target: 200, label: "Половина" },
+      ],
+      createdAt: "2026-01-01T00:00:00.000Z",
+    });
+
+    expect(goal).not.toBeNull();
+    expect(goal?.milestones).toEqual([
+      { target: 100, label: "Первая книга" },
+      { target: 200, label: "Половина" },
+    ]);
   });
 });

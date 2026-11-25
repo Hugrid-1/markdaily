@@ -13,8 +13,11 @@ import {
   goalIsCompleted,
   normalizeGoal,
   updateGoalFromDraft,
+  withoutGoal,
   type GoalDraft,
 } from "../goals/normalize";
+import { dayCompletion } from "../goals/day-completion";
+import { startOfIsoWeek } from "../goals/schedule";
 import { createId } from "../utils/id";
 import {
   nextCounterValue,
@@ -64,11 +67,17 @@ import type {
 } from "../types";
 import type { PluginNavigator } from "../navigation/navigator";
 import { cloneSettings, validateSettings } from "../settings/settings-utils";
-import { cloneAudioEntry } from "./day-schema";
+import { cloneAudioEntry, normalizeSkips } from "./day-schema";
 import {
   normalizeHighlight,
   normalizePhotos,
 } from "./day-schema";
+import {
+  makeBuckets,
+  goalOn,
+  type DailyPoint,
+  type ChartBucket,
+} from "../stats/calculate";
 import { JournalRepository } from "./journal-repository";
 import { GoalsRepository } from "./goals-repository";
 import { StatsRepository } from "./stats-repository";
@@ -177,6 +186,7 @@ export class AppStore {
   private statsRepository: StatsRepository;
   private media: MediaService;
   private statsEntries = new Map<string, GoalValues>();
+  private statsSkips = new Map<string, string[]>();
   private statsIndexPromise: Promise<void> | null = null;
   private calculationVersion = 0;
   private chartCache = new Map<string, ChartCalculationResult>();
@@ -187,6 +197,12 @@ export class AppStore {
   private yearSummaryCache = new Map<
     string,
     { statsVersion: number; data: YearDaySummary[] }
+  >();
+  /** Derived per-goal data (totals, streaks, history), keyed by
+   * statsVersion so any day mutation invalidates everything. */
+  private goalDataCache = new Map<
+    string,
+    { statsVersion: number; data: unknown }
   >();
   private dashboardLoadToken = 0;
   private dashboardSearchToken = 0;
@@ -276,8 +292,10 @@ export class AppStore {
     this.galleryCache.clear();
     this.dashboardCache.clear();
     this.yearSummaryCache.clear();
+    this.goalDataCache.clear();
     this.dayFiles.clear();
     this.statsEntries.clear();
+    this.statsSkips.clear();
   }
 
   async flushAll(): Promise<void> {
@@ -368,6 +386,7 @@ export class AppStore {
       }
 
       this.statsEntries.set(date, { ...data.goals });
+      this.statsSkips.set(date, [...data.skips]);
       this.upsertGalleryCard(this.createCard(date, data));
       this.setState({ day: { date, data: cloneDay(data), status: "ready", error: null } });
       return data;
@@ -790,6 +809,30 @@ export class AppStore {
     );
   }
 
+  /** Push a long-term goal's deadline later (overdue recovery action).
+   * Creating a norm revision is not needed: the deadline is not part of
+   * day completion rules. */
+  async extendGoalDeadline(goalId: string, deadline: string): Promise<void> {
+    const goal = this.getGoalById(goalId);
+    if (!goal || goal.type !== "goal") {
+      throw new Error(`Долгосрочная цель не найдена: ${goalId}`);
+    }
+    if (!isValidIsoDate(deadline)) {
+      throw new Error(`Некорректная дата дедлайна: ${deadline}`);
+    }
+    if (goal.deadline !== null && deadline <= goal.deadline) {
+      throw new Error("Новая дата должна быть позже текущего дедлайна");
+    }
+
+    await this.replaceGoals(
+      this.snapshot.goals.map((item) =>
+        item.id === goalId
+          ? { ...item, deadline, updatedAt: new Date().toISOString() }
+          : item,
+      ),
+    );
+  }
+
   async reorderGoals(goalIds: string[]): Promise<void> {
     const byId = new Map(this.snapshot.goals.map((goal) => [goal.id, goal] as const));
     const ordered: Goal[] = [];
@@ -983,6 +1026,7 @@ export class AppStore {
       this.statsEntries,
       this.snapshot.today,
       first,
+      this.statsSkips,
     );
 
     if (this.chartCache.size > 60) {
@@ -992,49 +1036,77 @@ export class AppStore {
     return result;
   }
 
+  /** Derived per-goal data with statsVersion invalidation. */
+  private cachedGoalData<T>(key: string, build: () => T): T {
+    const version = this.snapshot.statsVersion;
+    const cached = this.goalDataCache.get(key);
+    if (cached && cached.statsVersion === version) {
+      return cached.data as T;
+    }
+    const data = build();
+    this.goalDataCache.set(key, { statsVersion: version, data });
+    return data;
+  }
+
+  /** Active non-system, non-longterm goals — the daily-completion pool. */
+  private dailyCompletionGoals(): Goal[] {
+    return this.snapshot.goals.filter(
+      (goal) => goal.status === "active" && !goal.system,
+    );
+  }
+
   async overallSummary(): Promise<{
-    currentStreak: number;
+    perfectStreak: number;
+    journalStreak: number;
     completionPercent: number;
-    averageNumeric: number;
+    averageCompleted: number;
     bestDay: string;
   }> {
     await this.ensureStatsIndex();
-    const active = this.snapshot.goals.filter(
-      (goal) => goal.status === "active" && !goal.system,
-    );
+    const active = this.dailyCompletionGoals();
     const thirtyDates = daysFromEntriesToToday(
       this.firstEntryDate(),
       this.snapshot.today,
       30,
     );
 
+    const dayAt = (date: string) =>
+      dayCompletion(active, {
+        date,
+        goals: this.statsEntries.get(date) ?? {},
+        skips: this.statsSkips.get(date),
+      });
+
     const percent = overallCompletionPercent(
       active,
       this.statsEntries,
       thirtyDates,
+      this.statsSkips,
     );
 
-    const completedGoalsOn = (date: string): number => {
-      const values = this.statsEntries.get(date);
-      return active.reduce(
-        (count, goal) =>
-          count +
-          (goalIsCompleted(goal, values?.[goal.id] ?? null) ? 1 : 0),
-        0,
-      );
+    // «Идеальный день»: хотя бы одна запланированная цель и все
+    // запланированные выполнены. Незаполненный сегодня не рвёт серию.
+    const perfect = (date: string): boolean => {
+      const day = dayAt(date);
+      return day.planned > 0 && day.completed === day.planned;
     };
-
-    const hasActiveCompletion = (date: string): boolean =>
-      active.length > 0 && completedGoalsOn(date) > 0;
-
-    let cursor = hasActiveCompletion(this.snapshot.today)
+    let perfectCursor = perfect(this.snapshot.today)
       ? this.snapshot.today
       : addIsoDays(this.snapshot.today, -1);
+    let perfectStreak = 0;
+    while (perfect(perfectCursor) && perfectStreak <= 10_000) {
+      perfectStreak += 1;
+      perfectCursor = addIsoDays(perfectCursor, -1);
+    }
 
-    let currentStreak = 0;
-    while (hasActiveCompletion(cursor) && currentStreak <= 10_000) {
-      currentStreak += 1;
-      cursor = addIsoDays(cursor, -1);
+    // Стрик записей: подряд идущие дни, для которых существует заметка.
+    let journalCursor = this.statsEntries.has(this.snapshot.today)
+      ? this.snapshot.today
+      : addIsoDays(this.snapshot.today, -1);
+    let journalStreak = 0;
+    while (this.statsEntries.has(journalCursor) && journalStreak <= 10_000) {
+      journalStreak += 1;
+      journalCursor = addIsoDays(journalCursor, -1);
     }
 
     let bestDay = this.snapshot.today;
@@ -1042,7 +1114,7 @@ export class AppStore {
     let completedTotal = 0;
 
     for (const date of thirtyDates) {
-      const completed = completedGoalsOn(date);
+      const completed = dayAt(date).completed;
       completedTotal += completed;
 
       if (completed > bestCompleted) {
@@ -1052,9 +1124,10 @@ export class AppStore {
     }
 
     return {
-      currentStreak,
+      perfectStreak,
+      journalStreak,
       completionPercent: percent,
-      averageNumeric:
+      averageCompleted:
         thirtyDates.length > 0 ? completedTotal / thirtyDates.length : 0,
       bestDay,
     };
@@ -1067,6 +1140,8 @@ export class AppStore {
     requiredPerDay: number | null;
     recentPace: number | null;
     onTrack: boolean | null;
+    overdueDays: number | null;
+    projectedFinish: string | null;
   }> {
     const goal = this.getGoalById(goalId);
     if (!goal) {
@@ -1106,6 +1181,12 @@ export class AppStore {
     }
 
     const recentPace = recent / 14;
+    const overdue =
+      goal.deadline !== null &&
+      daysLeft !== null &&
+      daysLeft < 0 &&
+      remaining !== null &&
+      remaining > 0;
 
     return {
       total,
@@ -1118,6 +1199,14 @@ export class AppStore {
           ? null
           : (remaining !== null && remaining <= 0) ||
             recentPace >= requiredPerDay,
+      overdueDays: overdue && daysLeft !== null ? -daysLeft : null,
+      projectedFinish:
+        remaining !== null &&
+        remaining > 0 &&
+        recentPace > 0 &&
+        !overdue
+          ? addIsoDays(today, Math.ceil(remaining / recentPace))
+          : null,
     };
   }
 
@@ -1134,9 +1223,281 @@ export class AppStore {
     const dates = lastDays(this.snapshot.today, 30);
 
     return {
-      percent30: overallCompletionPercent([goal], this.statsEntries, dates),
-      streak: currentStreak(goal, this.statsEntries, this.snapshot.today),
+      percent30: overallCompletionPercent(
+        [goal],
+        this.statsEntries,
+        dates,
+        this.statsSkips,
+      ),
+      streak: currentStreak(
+        goal,
+        this.statsEntries,
+        this.snapshot.today,
+        this.statsSkips,
+      ),
     };
+  }
+
+  /** Toggle the «Не сегодня» skip for one goal on the open day. */
+  async toggleGoalSkip(date: string, goalId: string): Promise<void> {
+    const goal = this.getGoalById(goalId);
+    if (!goal) {
+      throw new Error(`Цель не найдена: ${goalId}`);
+    }
+
+    await this.applyDayMutation(
+      date,
+      (day) => {
+        day.skips = day.skips.includes(goalId)
+          ? day.skips.filter((id) => id !== goalId)
+          : [...day.skips, goalId];
+      },
+      (day) => this.journal.setSkips(day.date, day.skips),
+      "Не удалось сохранить пропуск",
+    );
+  }
+
+  /** Cumulative volume + today's delta for long-term goals, cached per
+   * statsVersion. */
+  async longTermTotals(): Promise<
+    Record<string, { total: number; today: number }>
+  > {
+    await this.ensureStatsIndex();
+    return this.cachedGoalData("longTermTotals", () => {
+      const goals = this.snapshot.goals.filter(
+        (goal) => goal.type === "goal" && goal.status !== "archived",
+      );
+      const today = this.snapshot.today;
+      const data: Record<string, { total: number; today: number }> = {};
+
+      for (const goal of goals) {
+        let total = 0;
+        let todayValue = 0;
+        for (const [date, values] of this.statsEntries) {
+          const value = values[goal.id];
+          if (!isFiniteNumber(value)) {
+            continue;
+          }
+          total += value;
+          if (date === today) {
+            todayValue = value;
+          }
+        }
+        data[goal.id] = { total, today: todayValue };
+      }
+
+      return data;
+    });
+  }
+
+  /** First date the long-term goal's cumulative volume reached its
+   * target; the achievement badge fires only on that exact day. */
+  async longTermCompletionDate(goalId: string): Promise<string | null> {
+    const goal = this.getGoalById(goalId);
+    if (!goal || goal.target === null) {
+      return null;
+    }
+
+    await this.ensureStatsIndex();
+    const target = goal.target;
+    const key = `ltDone:${goalId}:${target}:${goal.updatedAt}`;
+    return this.cachedGoalData(key, () => {
+      const dates = Array.from(this.statsEntries.keys()).sort();
+      let cumulative = 0;
+      for (const date of dates) {
+        const value = this.statsEntries.get(date)?.[goalId];
+        if (isFiniteNumber(value)) {
+          cumulative += value;
+        }
+        if (target !== null && cumulative >= target) {
+          return date;
+        }
+      }
+      return null;
+    });
+  }
+
+  /** done/required for timesPerWeek goals in the current ISO week. */
+  async timesPerWeekProgress(): Promise<
+    Record<string, { done: number; required: number }>
+  > {
+    await this.ensureStatsIndex();
+    return this.cachedGoalData("timesPerWeek", () => {
+      const today = this.snapshot.today;
+      const weekStart = startOfIsoWeek(today);
+      const data: Record<string, { done: number; required: number }> = {};
+
+      for (const goal of this.snapshot.goals) {
+        if (
+          goal.status !== "active" ||
+          goal.system ||
+          goal.schedule.kind !== "timesPerWeek"
+        ) {
+          continue;
+        }
+
+        let done = 0;
+        for (let day = 0; day < 7; day += 1) {
+          const iso = addIsoDays(weekStart, day);
+          if (iso > today) {
+            break;
+          }
+          const resolved = goalOn(goal, iso);
+          if (
+            resolved !== null &&
+            goalIsCompleted(resolved, this.statsEntries.get(iso)?.[goal.id] ?? null)
+          ) {
+            done += 1;
+          }
+        }
+
+        data[goal.id] = { done, required: goal.schedule.times };
+      }
+
+      return data;
+    });
+  }
+
+  /** Current streak per active daily goal, cached per statsVersion. */
+  async goalStreaks(): Promise<Record<string, number>> {
+    await this.ensureStatsIndex();
+    return this.cachedGoalData("goalStreaks", () => {
+      const data: Record<string, number> = {};
+      for (const goal of this.snapshot.goals) {
+        if (goal.status !== "active" || goal.system || goal.type === "goal") {
+          continue;
+        }
+        data[goal.id] = currentStreak(
+          goal,
+          this.statsEntries,
+          this.snapshot.today,
+          this.statsSkips,
+        );
+      }
+      return data;
+    });
+  }
+
+  /** How many notes use each enum value of a tracker. */
+  async enumValueUsage(goalId: string): Promise<Record<string, number>> {
+    await this.ensureStatsIndex();
+    return this.cachedGoalData(`enumUsage:${goalId}`, () => {
+      const usage: Record<string, number> = {};
+      for (const values of this.statsEntries.values()) {
+        const value = values[goalId];
+        if (typeof value === "string" && value.length > 0) {
+          usage[value] = (usage[value] ?? 0) + 1;
+        }
+      }
+      return usage;
+    });
+  }
+
+  /** True when at least one note has a value for the goal. */
+  async goalHasValues(goalId: string): Promise<boolean> {
+    await this.ensureStatsIndex();
+    for (const values of this.statsEntries.values()) {
+      if (values[goalId] !== undefined) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** History for the goal detail page: daily points, monthly totals,
+   * streak summary and the last non-empty values. */
+  async goalHistory(goalId: string): Promise<{
+    points: DailyPoint[];
+    monthly: ChartBucket[];
+    currentStreak: number;
+    longestStreak: number;
+    percent30: number;
+    total: number;
+    days: number;
+    values: Array<{ date: string; display: string }>;
+  } | null> {
+    const goal = this.getGoalById(goalId);
+    if (!goal) {
+      return null;
+    }
+
+    const result = await this.calculateChart({
+      id: "goal-detail",
+      goalId,
+      title: "",
+      type: "heatmap",
+      period: "all",
+      periodDays: null,
+      aggregation: "sum",
+      color: null,
+      createdAt: goal.createdAt,
+      updatedAt: goal.updatedAt,
+    });
+
+    if (!result) {
+      return null;
+    }
+
+    const stats = await this.goalStats(goalId);
+    const progress = await this.goalProgress(goalId);
+
+    return {
+      points: result.daily,
+      monthly: makeBuckets(goal, result.daily, "sum", "month"),
+      currentStreak: stats.streak,
+      longestStreak: Math.max(result.summary.longestStreak, stats.streak),
+      percent30: stats.percent30,
+      total: progress.total,
+      days: progress.days,
+      values: result.daily
+        .filter((point) => point.raw !== null)
+        .slice(-90)
+        .reverse()
+        .map((point) => ({ date: point.date, display: point.display })),
+    };
+  }
+
+  /** Permanently remove a goal from the config. Day-note values stay
+   * untouched (orphaned), charts bound to the goal are removed too. */
+  async deleteGoal(goalId: string): Promise<void> {
+    const charts = this.snapshot.charts.filter(
+      (chart) => chart.goalId !== goalId,
+    );
+    const layouts = this.snapshot.layouts.filter((layout) =>
+      charts.some((chart) => chart.id === layout.chartId),
+    );
+    await this.replaceStats(charts, layouts);
+    await this.replaceGoals(withoutGoal(this.snapshot.goals, goalId));
+  }
+
+  /** First date each long-term goal reached its target volume. */
+  async longTermCompletionDates(): Promise<Record<string, string | null>> {
+    await this.ensureStatsIndex();
+    return this.cachedGoalData("ltDoneAll", () => {
+      const dates = Array.from(this.statsEntries.keys()).sort();
+      const data: Record<string, string | null> = {};
+
+      for (const goal of this.snapshot.goals) {
+        if (goal.type !== "goal" || goal.target === null) {
+          continue;
+        }
+        let cumulative = 0;
+        let found: string | null = null;
+        for (const date of dates) {
+          const value = this.statsEntries.get(date)?.[goal.id];
+          if (isFiniteNumber(value)) {
+            cumulative += value;
+          }
+          if (found === null && cumulative >= goal.target) {
+            found = date;
+            break;
+          }
+        }
+        data[goal.id] = found;
+      }
+
+      return data;
+    });
   }
 
   async wellbeingSummary(): Promise<WellbeingCorrelation> {
@@ -1150,7 +1511,12 @@ export class AppStore {
       90,
     );
 
-    return wellbeingCorrelation(this.statsEntries, active, dates);
+    return wellbeingCorrelation(
+      this.statsEntries,
+      active,
+      dates,
+      this.statsSkips,
+    );
   }
 
   async reloadGoals(): Promise<void> {
@@ -1326,10 +1692,16 @@ export class AppStore {
 
       const summary = await this.readYearSummary(date, file);
       const values = await this.readYearGoalValues(date, file);
-      summary.goalsCompleted = activeGoals.filter((goal) =>
-        goalIsCompleted(goal, values[goal.id] ?? null),
-      ).length;
-      summary.goalsTotal = activeGoals.length;
+      const skips = await this.readYearSkips(date, file);
+      // The same day engine as every other screen — one formula for the
+      // whole app.
+      const completion = dayCompletion(activeGoals, {
+        date,
+        goals: values,
+        skips,
+      });
+      summary.goalsCompleted = completion.completed;
+      summary.goalsTotal = completion.planned;
       data.push(summary);
 
       // Yield periodically so a cold year does not block the UI.
@@ -1403,6 +1775,20 @@ export class AppStore {
       return data.goals;
     } catch {
       return {};
+    }
+  }
+
+  private async readYearSkips(date: string, file: TFile): Promise<string[]> {
+    const cache = this.app.metadataCache.getFileCache(file);
+    const rawMeta = isRecordValue(cache?.frontmatter?.djp_meta);
+    if (rawMeta && rawMeta.skips !== undefined) {
+      return normalizeSkips(rawMeta.skips);
+    }
+    try {
+      const data = await this.journal.getDay(date, false);
+      return data.skips;
+    } catch {
+      return [];
     }
   }
 
@@ -1766,6 +2152,7 @@ export class AppStore {
   private async scanStatsIndex(): Promise<void> {
     const files = this.journal.getDayFiles();
     this.statsEntries.clear();
+    this.statsSkips.clear();
 
     for (let index = 0; index < files.length; index += 1) {
       const file = files[index];
@@ -1788,6 +2175,13 @@ export class AppStore {
 
       this.statsEntries.set(info.date, values);
 
+      const rawMeta = isRecordValue(cache?.frontmatter?.djp_meta);
+      const skips =
+        rawMeta && rawMeta.skips !== undefined
+          ? normalizeSkips(rawMeta.skips)
+          : await this.readSkipsFromFile(file);
+      this.statsSkips.set(info.date, skips);
+
       if (index % 24 === 0 && index > 0) {
         await this.yieldUi();
       }
@@ -1806,6 +2200,20 @@ export class AppStore {
         : normalizeGoalValues(parsed.frontmatter.djp_goals);
     } catch {
       return {};
+    }
+  }
+
+  private async readSkipsFromFile(file: TFile): Promise<string[]> {
+    try {
+      const content = await this.app.vault.cachedRead(file);
+      const parsed = parseMarkdownDocument(content);
+      if (parsed.parseError) {
+        return [];
+      }
+      const meta = isRecordValue(parsed.frontmatter.djp_meta);
+      return meta ? normalizeSkips(meta.skips) : [];
+    } catch {
+      return [];
     }
   }
 
@@ -1899,6 +2307,7 @@ export class AppStore {
     }
 
     this.statsEntries.set(data.date, { ...data.goals });
+    this.statsSkips.set(data.date, [...data.skips]);
     this.upsertGalleryCard(this.createCard(data.date, data));
     this.bumpCalculations();
     this.setState({
@@ -1930,6 +2339,7 @@ export class AppStore {
       day: { date, data: cloneDay(draft), status: "saving", error: null },
     });
     this.statsEntries.set(date, { ...draft.goals });
+    this.statsSkips.set(date, [...draft.skips]);
     this.upsertGalleryCard(this.createCard(date, draft));
 
     try {
@@ -1938,6 +2348,7 @@ export class AppStore {
       this.applySavedDay(saved, "ready");
     } catch (error) {
       this.statsEntries.set(date, { ...previous.goals });
+      this.statsSkips.set(date, [...previous.skips]);
       this.upsertGalleryCard(this.createCard(date, previous));
       this.setState({
         day: {

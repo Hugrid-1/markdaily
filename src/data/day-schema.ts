@@ -151,6 +151,28 @@ export function normalizeHighlight(value: unknown): string | null {
   return trimmed.length > 0 ? trimmed : null;
 }
 
+/** Normalize the «Не сегодня» skip list: valid goal ids, deduped. */
+export function normalizeSkips(value: unknown): string[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  const result: string[] = [];
+  for (const item of value) {
+    if (typeof item !== "string") {
+      continue;
+    }
+    const id = item.trim().slice(0, 64);
+    if (id && isValidGoalId(id) && !result.includes(id)) {
+      result.push(id);
+    }
+    if (result.length >= 100) {
+      break;
+    }
+  }
+  return result;
+}
+
 export function dayFromFrontmatter(
   date: string,
   frontmatter: YamlRecord,
@@ -176,6 +198,8 @@ export function dayFromFrontmatter(
     energy: scaleValue(goals.djp_energy),
     // Days written before this field get null — additive, no migration.
     highlight: normalizeHighlight(meta.highlight),
+    // Days written before skips get an empty list — additive.
+    skips: normalizeSkips(meta.skips),
     createdAt: asText(meta.createdAt ?? meta.created, new Date().toISOString()),
     updatedAt: asText(meta.updatedAt ?? meta.updated, new Date().toISOString()),
   };
@@ -202,6 +226,7 @@ export function emptyDay(date: string): DayData {
     mood: null,
     energy: null,
     highlight: null,
+    skips: [],
     createdAt: timestamp,
     updatedAt: timestamp,
   };
@@ -222,6 +247,7 @@ export function cloneDay(day: DayData): DayData {
     mood: day.mood,
     energy: day.energy,
     highlight: day.highlight,
+    skips: [...day.skips],
     createdAt: day.createdAt,
     updatedAt: day.updatedAt,
   };
@@ -271,6 +297,14 @@ export function applyDayToDocument(
     existingMeta.highlight = highlight;
   } else {
     delete existingMeta.highlight;
+  }
+
+  // Same additive policy for the «Не сегодня» skip list.
+  const skips = normalizeSkips(day.skips);
+  if (skips.length > 0) {
+    existingMeta.skips = skips;
+  } else {
+    delete existingMeta.skips;
   }
 
   frontmatter.djp_meta = existingMeta;
