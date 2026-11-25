@@ -1581,6 +1581,243 @@ body.theme-light {
   gap: 10px;
 }
 
+/* ── iteration 4: goals & trackers ──────────────────────────────────── */
+
+/* 🔥 streak pill inside the day goal card name */
+.djp-goal-streak {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: var(--djp-radius-full);
+  background: color-mix(in srgb, var(--color-orange, #ff9800) 16%, transparent);
+  color: var(--color-orange, #ff9800);
+  font-size: var(--djp-fs-xs);
+  font-weight: 700;
+}
+
+/* timesPerWeek weekly dots */
+.djp-goal-week {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.djp-goal-week__dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1.5px solid var(--goal-color, var(--djp-accent));
+  opacity: 0.4;
+}
+
+.djp-goal-week__dot.is-done {
+  background: var(--goal-color, var(--djp-accent));
+  opacity: 1;
+}
+
+.djp-goal-week__label {
+  margin-left: 4px;
+  color: var(--djp-text-muted);
+  font-size: var(--djp-fs-xs);
+  font-weight: 600;
+}
+
+/* «Не сегодня» toggle on the goal card */
+.djp-goal-skip {
+  margin-top: 6px;
+  align-self: flex-start;
+  border: 0;
+  border-radius: var(--djp-radius-full);
+  padding: 3px 10px;
+  background: color-mix(in srgb, var(--djp-text) 8%, transparent);
+  color: var(--djp-text-muted);
+  font-size: var(--djp-fs-xs);
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform var(--djp-duration-fast) var(--djp-spring),
+    opacity var(--djp-duration-fast);
+}
+
+.djp-goal-skip:active {
+  transform: scale(0.96);
+}
+
+.djp-goal-skip.is-active {
+  background: var(--djp-accent);
+  color: var(--djp-on-accent);
+}
+
+/* Skipped goal on the day: visibly muted, excluded from the ring */
+.djp-goal-card.is-skipped {
+  opacity: 0.55;
+}
+
+.djp-goal-all-done {
+  padding: 18px;
+  border-radius: var(--djp-radius);
+  background: var(--djp-surface);
+  box-shadow: var(--djp-shadow-sm);
+  color: var(--djp-text-muted);
+  font-size: var(--djp-fs-sm);
+  text-align: center;
+}
+
+/* Soft-limit hint in the goal editor sheet */
+.djp-editor-sheet__limit {
+  margin-top: 6px;
+  padding: 6px 10px;
+  border-radius: var(--djp-radius-sm);
+  background: color-mix(in srgb, var(--color-orange, #ff9800) 12%, transparent);
+  color: var(--color-orange, #ff9800);
+  font-size: var(--djp-fs-xs);
+  line-height: 1.4;
+}
+
+/* Extra line in the closing ritual for skipped goals */
+.djp-close-ritual__skipped {
+  margin-top: 8px;
+  color: var(--djp-text-faint);
+  font-size: var(--djp-fs-xs);
+}
+
+/* Overdue recovery actions on the goals page */
+.djp-goal-overdue-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.djp-goal-overdue-actions .djp-button {
+  flex: 1;
+}
+
+/* ── goal detail page ───────────────────────────────────────────────── */
+
+.djp-goal-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 12px 16px 44px;
+  max-width: 760px;
+  margin: 0 auto;
+  width: 100%;
+}
+
+.djp-goal-detail__header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 6px;
+}
+
+.djp-goal-detail__icon {
+  width: 52px;
+  height: 52px;
+  flex: 0 0 52px;
+  border-radius: 15px;
+  display: grid;
+  place-items: center;
+  font-size: 24px;
+}
+
+.djp-goal-detail__headmain {
+  flex: 1;
+  min-width: 0;
+}
+
+.djp-goal-detail__name {
+  font-size: var(--djp-fs-xl);
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.djp-goal-detail__meta {
+  margin-top: 2px;
+  color: var(--djp-text-muted);
+  font-size: var(--djp-fs-sm);
+}
+
+.djp-goal-detail__actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.djp-goal-detail__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.djp-goal-detail__monthly {
+  border-radius: var(--djp-radius);
+  background: var(--djp-surface);
+  box-shadow: var(--djp-shadow-sm);
+  padding: 10px 8px;
+}
+
+.djp-goal-detail__milestones {
+  display: grid;
+  gap: 8px;
+}
+
+.djp-goal-detail__milestone {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--djp-radius-sm);
+  background: var(--djp-surface);
+  border: 1px solid var(--djp-border);
+  font-size: var(--djp-fs-sm);
+}
+
+.djp-goal-detail__milestone.is-reached {
+  border-color: color-mix(in srgb, var(--djp-success) 45%, transparent);
+}
+
+.djp-goal-detail__milestone-mark {
+  color: var(--djp-success);
+  font-weight: 700;
+}
+
+.djp-goal-detail__milestone-label {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.djp-goal-detail__milestone-value {
+  color: var(--djp-text-muted);
+  font-size: var(--djp-fs-xs);
+  white-space: nowrap;
+}
+
+.djp-goal-detail__revisions,
+.djp-goal-detail__values {
+  margin: 0;
+  padding: 0 0 0 18px;
+  display: grid;
+  gap: 6px;
+  color: var(--djp-text-muted);
+  font-size: var(--djp-fs-sm);
+}
+
+.djp-goal-detail__values li {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+}
+
+.djp-goal-detail__value-date {
+  color: var(--djp-text-faint);
+  font-variant-numeric: tabular-nums;
+  min-width: 56px;
+}
+
 .djp-enum-editor {
   display: flex;
   flex-wrap: wrap;

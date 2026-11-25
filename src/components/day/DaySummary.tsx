@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import type { DayData, Goal } from "../../types";
-import { goalIsCompleted } from "../../goals/normalize";
+import { dayCompletion } from "../../goals/day-completion";
 import { Button } from "../ui/Primitives";
 import { ProgressRing } from "../ui/ProgressRing";
 import { energyFace, moodFace } from "./day-faces";
@@ -13,6 +13,9 @@ export interface DaySummaryBodyProps {
   goals: Goal[];
   /** Ignition right after a successful close: ring cascade + flame. */
   ignite?: boolean;
+  /** goalId → first date the long-term target was reached; the 🏆 badge
+   * fires only when that date equals the summary date. */
+  achievements?: Record<string, string | null>;
 }
 
 /**
@@ -25,18 +28,21 @@ export function DaySummaryBody({
   data,
   goals,
   ignite = false,
+  achievements,
 }: DaySummaryBodyProps): ReactNode {
-  const completed = goals.filter((goal) =>
-    goalIsCompleted(goal, data.goals[goal.id] ?? null),
-  ).length;
-  const ratio = goals.length > 0 ? completed / goals.length : 0;
-  const tier = flameTier(goals.length, ratio);
+  // One formula for the whole app: schedule- and skip-aware.
+  const completion = dayCompletion(goals, data);
+  const completed = completion.completed;
+  const planned = completion.planned;
+  const ratio = completion.ratio;
+  const tier = flameTier(planned, ratio);
 
-  // Long-term goals («цель» с накоплением), выполненные в этот день.
+  // Long-term goals whose cumulative target was reached exactly on this
+  // date — not on any day with ordinary progress.
   const longTermDone = goals.filter(
     (goal) =>
       goal.type === "goal" &&
-      goalIsCompleted(goal, data.goals[goal.id] ?? null),
+      achievements?.[goal.id] === data.date,
   );
 
   // Ring cascade: dots fill from 0 with their built-in staggered delays.
@@ -76,7 +82,9 @@ export function DaySummaryBody({
           />
         </div>
         <div className="djp-day-summary__ring-caption">
-          выполнено {completed} из {goals.length}
+          {planned > 0
+            ? `выполнено ${completed} из ${planned}`
+            : "нет запланированных целей"}
         </div>
       </div>
 
@@ -129,26 +137,21 @@ export function DaySummaryBody({
   );
 }
 
-interface DaySummaryProps {
-  data: DayData;
-  goals: Goal[];
-  onReopen: () => void;
-  /** True right after the closing ritual: ignition scene + live region. */
-  ignite?: boolean;
-  /** Focus target after the celebrate scene. */
-  innerRef?: (element: HTMLElement | null) => void;
-}
-
 export function DaySummary({
   data,
   goals,
   onReopen,
   ignite = false,
   innerRef,
-}: DaySummaryProps): ReactNode {
-  const completed = goals.filter((goal) =>
-    goalIsCompleted(goal, data.goals[goal.id] ?? null),
-  ).length;
+  achievements,
+}: Omit<DaySummaryBodyProps, "ignite"> & {
+  onReopen: () => void;
+  ignite?: boolean;
+  innerRef?: (element: HTMLElement | null) => void;
+}): ReactNode {
+  const completion = dayCompletion(goals, data);
+  const completed = completion.completed;
+  const planned = completion.planned;
 
   const closedAt = data.closedAt ? new Date(data.closedAt) : null;
   const closedLabel =
@@ -170,7 +173,7 @@ export function DaySummary({
       {/* Итог для скринридеров; декоративные частицы aria-hidden. */}
       <span className="sr-only" aria-live="polite">
         {ignite
-          ? `День завершён. Выполнено ${completed} из ${goals.length}.`
+          ? `День завершён. Выполнено ${completed} из ${planned} запланированных.`
           : ""}
       </span>
 
@@ -186,7 +189,12 @@ export function DaySummary({
         </Button>
       </header>
 
-      <DaySummaryBody data={data} goals={goals} ignite={ignite} />
+      <DaySummaryBody
+        data={data}
+        goals={goals}
+        ignite={ignite}
+        achievements={achievements}
+      />
     </section>
   );
 }

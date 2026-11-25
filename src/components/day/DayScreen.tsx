@@ -10,7 +10,7 @@ import { Button, Skeleton } from "../ui/Primitives";
 import { openCalendarModal } from "../ui/CalendarModal";
 import { openDjpModal } from "../ui/Modal";
 import { openGoalEditor } from "../goals/GoalsEditorModal";
-import { goalIsCompleted } from "../../goals/normalize";
+import { dayCompletion } from "../../goals/day-completion";
 import type { DaySectionId, EditorMode, EditorSize } from "../../types";
 import { TextEditor } from "./TextEditor";
 import { PhotoSection } from "../media/PhotoSection";
@@ -85,12 +85,34 @@ export function DayScreen(): ReactNode {
   const activeGoals = snapshot.goals.filter(
     (goal) => goal.status === "active" && !goal.system,
   );
-  const completedGoals =
+  // The single day engine: cover ring, section summary, close modal and
+  // flame all read the same numbers (schedule + skips aware).
+  const completion =
     data !== null
-      ? activeGoals.filter((goal) =>
-          goalIsCompleted(goal, data.goals[goal.id] ?? null),
-        ).length
-      : 0;
+      ? dayCompletion(activeGoals, data)
+      : null;
+  const goalsCompleted = completion?.completed ?? 0;
+  const goalsPlanned = completion?.planned ?? 0;
+
+  // Long-term achievements land in the summary only on the exact date
+  // the cumulative target was reached.
+  const [achievements, setAchievements] = useState<
+    Record<string, string | null>
+  >({});
+  useEffect(() => {
+    let active = true;
+    void store
+      .longTermCompletionDates()
+      .then((dates) => {
+        if (active) {
+          setAchievements(dates);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [store, snapshot.statsVersion, date]);
 
   // Collapsed sections: user preferences in the editable day; in the
   // closed day sections auto-collapse unless manually expanded — local
@@ -227,7 +249,7 @@ export function DayScreen(): ReactNode {
   const mediaSummary = data
     ? `${data.photos.length} ${plural(data.photos.length, ["фото", "фото", "фото"])} · ${data.audio.length} ${plural(data.audio.length, ["аудио", "аудио", "аудио"])}`
     : "";
-  const goalsSummary = `${completedGoals} из ${activeGoals.length} выполнено`;
+  const goalsSummary = `${goalsCompleted} из ${goalsPlanned} выполнено`;
   const wellbeingParts: string[] = [];
   if (data?.mood != null) {
     wellbeingParts.push(`${moodFace(data.mood)} ${moodLabel(data.mood)}`);
@@ -252,8 +274,8 @@ export function DayScreen(): ReactNode {
         mood={data?.mood ?? null}
         energy={data?.energy ?? null}
         photosCount={data?.photos.length ?? 0}
-        goalsTotal={activeGoals.length}
-        goalsCompleted={completedGoals}
+        goalsTotal={goalsPlanned}
+        goalsCompleted={goalsCompleted}
         closed={closed}
         closedAt={data?.closedAt ?? null}
         onBackward={handleBackward}
@@ -289,6 +311,7 @@ export function DayScreen(): ReactNode {
             <DaySummary
               data={data}
               goals={activeGoals}
+              achievements={achievements}
               onReopen={requestReopen}
               ignite={ignite}
               innerRef={(element) => {

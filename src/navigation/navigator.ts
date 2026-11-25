@@ -4,6 +4,7 @@ import {
   DAY_VIEW_ID,
   DASHBOARD_VIEW_ID,
   GALLERY_VIEW_ID,
+  GOAL_DETAIL_VIEW_ID,
   GOALS_VIEW_ID,
   STATS_VIEW_ID,
 } from "../constants";
@@ -17,6 +18,7 @@ const SCREEN_VIEW_IDS: Record<ScreenId, string> = {
   gallery: GALLERY_VIEW_ID,
   stats: STATS_VIEW_ID,
   goals: GOALS_VIEW_ID,
+  "goal-detail": GOAL_DETAIL_VIEW_ID,
 };
 
 const PLUGIN_VIEW_TYPES: string[] = [
@@ -25,6 +27,7 @@ const PLUGIN_VIEW_TYPES: string[] = [
   GALLERY_VIEW_ID,
   STATS_VIEW_ID,
   GOALS_VIEW_ID,
+  GOAL_DETAIL_VIEW_ID,
 ];
 
 export interface PendingTransition {
@@ -100,6 +103,11 @@ export class PluginNavigator {
     this.setPending(direction);
     await this.applyDataContext(target);
     await this.showScreen(target.screen);
+  }
+
+  /** Push a new history entry (the common "open" path). */
+  push(target: ScreenEntry): Promise<void> {
+    return this.open(target);
   }
 
   async back(): Promise<void> {

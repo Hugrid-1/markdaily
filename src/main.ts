@@ -4,6 +4,7 @@ import {
   DASHBOARD_VIEW_ID,
   DJP_ICON,
   GALLERY_VIEW_ID,
+  GOAL_DETAIL_VIEW_ID,
   GOALS_VIEW_ID,
   STATS_VIEW_ID,
 } from "./constants";
@@ -15,6 +16,7 @@ import { JournalSettingTab } from "./settings/setting-tab";
 import { DashboardView } from "./views/dashboard-view";
 import { DayView } from "./views/day-view";
 import { GalleryView } from "./views/gallery-view";
+import { GoalDetailView } from "./views/goal-detail-view";
 import { GoalsView } from "./views/goals-view";
 import { StatsView } from "./views/stats-view";
 import { openGoalEditor } from "./components/goals/GoalsEditorModal";
@@ -119,6 +121,9 @@ export default class DailyJournalPro extends Plugin {
     this.registerView(DAY_VIEW_ID, (leaf) => new DayView(leaf, this.store));
     this.registerView(GALLERY_VIEW_ID, (leaf) => new GalleryView(leaf, this.store));
     this.registerView(GOALS_VIEW_ID, (leaf) => new GoalsView(leaf, this.store));
+    this.registerView(GOAL_DETAIL_VIEW_ID, (leaf) =>
+      new GoalDetailView(leaf, this.store),
+    );
     this.registerView(STATS_VIEW_ID, (leaf) => new StatsView(leaf, this.store));
   }
 }

@@ -91,9 +91,15 @@ export function StatsScreen(): ReactNode {
   const [cache, setCache] = useState<Record<string, ChartCacheEntry>>({});
   const [overall, setOverall] = useState<{
     loading: boolean;
-    currentStreak: number;
+    perfectStreak: number;
+    journalStreak: number;
     completionPercent: number;
-  }>({ loading: true, currentStreak: 0, completionPercent: 0 });
+  }>({
+    loading: true,
+    perfectStreak: 0,
+    journalStreak: 0,
+    completionPercent: 0,
+  });
   const [wellbeing, setWellbeing] = useState<{
     points: number;
     correlation: number | null;
@@ -242,7 +248,8 @@ export function StatsScreen(): ReactNode {
         if (active) {
           setOverall({
             loading: false,
-            currentStreak: result.currentStreak,
+            perfectStreak: result.perfectStreak,
+            journalStreak: result.journalStreak,
             completionPercent: result.completionPercent,
           });
         }
@@ -251,7 +258,8 @@ export function StatsScreen(): ReactNode {
         if (active) {
           setOverall({
             loading: false,
-            currentStreak: 0,
+            perfectStreak: 0,
+            journalStreak: 0,
             completionPercent: 0,
           });
           console.error(error);
@@ -538,8 +546,13 @@ export function StatsScreen(): ReactNode {
       <section className="djp-overall-summary" aria-label="Сводка периода">
         <div className="djp-summary-card">
           <span>🔥</span>
-          <strong>{overall.loading ? "…" : overall.currentStreak}</strong>
-          <small>общий стрик</small>
+          <strong>{overall.loading ? "…" : overall.perfectStreak}</strong>
+          <small>идеальные дни подряд</small>
+        </div>
+        <div className="djp-summary-card">
+          <span>📝</span>
+          <strong>{overall.loading ? "…" : overall.journalStreak}</strong>
+          <small>дней записей подряд</small>
         </div>
         <div className="djp-summary-card">
           <span>✓</span>
@@ -552,11 +565,6 @@ export function StatsScreen(): ReactNode {
           <span>★</span>
           <strong>{activeGoals.length}</strong>
           <small>активных целей</small>
-        </div>
-        <div className="djp-summary-card">
-          <span>⌗</span>
-          <strong>{snapshot.charts.length}</strong>
-          <small>графиков на дашборде</small>
         </div>
       </section>
 

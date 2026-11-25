@@ -1,7 +1,12 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import type { AppStore } from "../../data/store";
-import type { Goal, GoalType, TrackerFormat } from "../../types";
+import type { Goal, GoalMilestone, GoalType, TrackerFormat } from "../../types";
+import {
+  GOAL_MILESTONES_MAX,
+  GOALS_HARD_LIMIT,
+  GOALS_SOFT_LIMIT,
+} from "../../constants";
 import { goalTypeIcon, goalTypeLabel } from "../../goals/presentation";
 import { useAppSnapshot, useDjpContext } from "../ui/DjpProvider";
 import { openDjpModal } from "../ui/Modal";
@@ -29,6 +34,9 @@ interface GoalForm {
   enumValues: string[];
   currency: string;
   deadline: string;
+  /** ISO date the goal starts counting; empty = keep/derive. */
+  start: string;
+  milestones: GoalMilestone[];
 }
 
 const EMOJIS = [
@@ -87,6 +95,8 @@ function goalToForm(goal: Goal): GoalForm {
     enumValues: [...goal.enumValues],
     currency: goal.currency,
     deadline: goal.deadline ?? "",
+    start: goal.start ?? "",
+    milestones: goal.milestones.map((milestone) => ({ ...milestone })),
   };
 }
 
@@ -107,6 +117,8 @@ const emptyForm: GoalForm = {
   enumValues: [],
   currency: "",
   deadline: "",
+  start: "",
+  milestones: [],
 };
 
 function isValidIsoDateString(value: string): boolean {
@@ -152,8 +164,24 @@ function validateForm(
 
     const unchanged =
       original !== null && original.deadline === form.deadline.trim();
-    if (!unchanged && form.deadline.trim() < todayIso()) {
+    const extendsOverdueDeadline =
+      original?.deadline != null &&
+      form.deadline.trim() > original.deadline;
+    if (
+      !unchanged &&
+      !extendsOverdueDeadline &&
+      form.deadline.trim() < todayIso()
+    ) {
       return "Дедлайн не может быть в прошлом";
+    }
+  }
+
+  if (form.start) {
+    if (!isValidIsoDateString(form.start)) {
+      return "Некорректная дата старта";
+    }
+    if (form.start > todayIso()) {
+      return "Дата старта не может быть в будущем";
     }
   }
 
@@ -180,16 +208,32 @@ function validateForm(
 function GoalEditorForm({
   form,
   original,
+  frozen,
+  enumUsed,
   onFormChange,
 }: {
   form: GoalForm;
   original: Goal | null;
+  /** Goal has stored values: type/unit/format/input are frozen. */
+  frozen: boolean;
+  /** enum value → note count; used values cannot be removed. */
+  enumUsed: Record<string, number>;
   onFormChange: (next: GoalForm) => void;
 }): ReactNode {
   const update = (patch: Partial<GoalForm>): void =>
     onFormChange({ ...form, ...patch });
 
   const [enumInput, setEnumInput] = useState("");
+
+  const usedCount = (value: string): number => enumUsed[value] ?? 0;
+  const removeEnumValue = (value: string): void => {
+    if (usedCount(value) > 0) {
+      return;
+    }
+    update({
+      enumValues: form.enumValues.filter((item) => item !== value),
+    });
+  };
 
   const addEnumValue = (): void => {
     const value = enumInput.trim().slice(0, 24);
@@ -210,6 +254,21 @@ function GoalEditorForm({
           maxLength={120}
           onChange={(event) => update({ name: event.currentTarget.value })}
         />
+      </label>
+
+      <label className="djp-field">
+        <span>Дата старта</span>
+        <input
+          className="djp-input"
+          type="date"
+          value={form.start}
+          max={todayIso()}
+          onChange={(event) => update({ start: event.currentTarget.value })}
+        />
+        <div className="djp-field-hint">
+          Проценты и стрики считаются только с этой даты. Пусто — с даты
+          создания.
+        </div>
       </label>
 
       <div className="djp-field">
@@ -267,13 +326,27 @@ function GoalEditorForm({
         <div className="djp-field">
           <span>Ввод</span>
           <div className="djp-toggle-row">
-            <Chip active={form.input === "toggle"} onClick={() => update({ input: "toggle" })}>
+            <Chip
+              active={form.input === "toggle"}
+              disabled={frozen}
+              onClick={() => update({ input: "toggle" })}
+            >
               Отметка
             </Chip>
-            <Chip active={form.input === "time"} onClick={() => update({ input: "time" })}>
+            <Chip
+              active={form.input === "time"}
+              disabled={frozen}
+              onClick={() => update({ input: "time" })}
+            >
               Время
             </Chip>
           </div>
+          {frozen ? (
+            <div className="djp-field-hint">
+              У цели есть записи — ввод зафиксирован. Архивируйте и создайте
+              новую цель, чтобы изменить правила.
+            </div>
+          ) : null}
         </div>
       ) : null}
 
@@ -301,15 +374,84 @@ function GoalEditorForm({
       ) : null}
 
       {form.type === "goal" ? (
-        <label className="djp-field">
-          <span>Дедлайн</span>
-          <input
-            className="djp-input"
-            type="date"
-            value={form.deadline}
-            onChange={(event) => update({ deadline: event.currentTarget.value })}
-          />
-        </label>
+        <>
+          <label className="djp-field">
+            <span>Дедлайн</span>
+            <input
+              className="djp-input"
+              type="date"
+              value={form.deadline}
+              onChange={(event) => update({ deadline: event.currentTarget.value })}
+            />
+          </label>
+
+          <div className="djp-field">
+            <span>Вехи (необязательно)</span>
+            {form.milestones.map((milestone, index) => (
+              <div className="djp-enum-input-row" key={index}>
+                <input
+                  className="djp-input"
+                  inputMode="decimal"
+                  value={String(milestone.target)}
+                  aria-label={`Веха ${index + 1}: объём`}
+                  onChange={(event) => {
+                    const target = Number(event.currentTarget.value.replace(",", "."));
+                    const milestones = [...form.milestones];
+                    milestones[index] = {
+                      target: Number.isFinite(target) && target > 0 ? target : 0,
+                      label: milestone.label,
+                    };
+                    update({ milestones });
+                  }}
+                />
+                <input
+                  className="djp-input"
+                  value={milestone.label}
+                  maxLength={80}
+                  placeholder="Подпись"
+                  aria-label={`Веха ${index + 1}: подпись`}
+                  onChange={(event) => {
+                    const milestones = [...form.milestones];
+                    milestones[index] = {
+                      ...milestone,
+                      label: event.currentTarget.value,
+                    };
+                    update({ milestones });
+                  }}
+                />
+                <Button
+                  onClick={() =>
+                    update({
+                      milestones: form.milestones.filter(
+                        (_, itemIndex) => itemIndex !== index,
+                      ),
+                    })
+                  }
+                >
+                  ✕
+                </Button>
+              </div>
+            ))}
+            {form.milestones.length < GOAL_MILESTONES_MAX ? (
+              <Button
+                onClick={() =>
+                  update({
+                    milestones: [
+                      ...form.milestones,
+                      { target: 0, label: "" },
+                    ],
+                  })
+                }
+              >
+                ＋ Веха
+              </Button>
+            ) : null}
+            <div className="djp-field-hint">
+              Кумулятивный объём и подпись, например «100 — первая книга».
+              Целевые нули отбрасываются при сохранении.
+            </div>
+          </div>
+        </>
       ) : null}
 
       {form.type === "tracker" ? (
@@ -321,12 +463,19 @@ function GoalEditorForm({
                 <Chip
                   key={format}
                   active={form.format === format}
+                  disabled={frozen}
                   onClick={() => update({ format })}
                 >
                   {label}
                 </Chip>
               ))}
             </div>
+            {frozen ? (
+              <div className="djp-field-hint">
+                Формат зафиксирован: у цели есть записи. Архивируйте и
+                создайте новую цель для других правил.
+              </div>
+            ) : null}
           </div>
 
           {form.format === "money" ? (
@@ -346,18 +495,23 @@ function GoalEditorForm({
             <div className="djp-field">
               <span>Значения списка</span>
               <div className="djp-enum-editor">
-                {form.enumValues.map((value) => (
-                  <Chip
-                    key={value}
-                    onClick={() =>
-                      update({
-                        enumValues: form.enumValues.filter((item) => item !== value),
-                      })
-                    }
-                  >
-                    {value} ✕
-                  </Chip>
-                ))}
+                {form.enumValues.map((value) => {
+                  const used = usedCount(value);
+                  return (
+                    <Chip
+                      key={value}
+                      disabled={frozen && used > 0}
+                      title={
+                        used > 0
+                          ? `Используется в ${used} записях — удалить нельзя`
+                          : undefined
+                      }
+                      onClick={() => removeEnumValue(value)}
+                    >
+                      {value} ✕
+                    </Chip>
+                  );
+                })}
               </div>
               <div className="djp-enum-input-row">
                 <input
@@ -376,7 +530,8 @@ function GoalEditorForm({
                 <Button onClick={addEnumValue}>＋</Button>
               </div>
               <div className="djp-field-hint">
-                Тап по значению удаляет его. Минимум два значения.
+                Тап по значению удаляет его. Минимум два значения. Значения,
+                которые уже встречаются в записях, удалить нельзя.
               </div>
             </div>
           ) : null}
@@ -402,8 +557,14 @@ function GoalEditorForm({
           value={form.unit}
           maxLength={32}
           placeholder="раз, минут, стаканов"
+          readOnly={frozen}
           onChange={(event) => update({ unit: event.currentTarget.value })}
         />
+        {frozen ? (
+          <div className="djp-field-hint">
+            Единица зафиксирована вместе с накопленными записями.
+          </div>
+        ) : null}
       </label>
 
       <div className="djp-field">
@@ -557,6 +718,11 @@ export function GoalsEditorScreen({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  // Freeze type/unit/format/input when the goal already has stored
+  // values; enum usage drives per-value removal guards.
+  const [frozen, setFrozen] = useState(false);
+  const [enumUsed, setEnumUsed] = useState<Record<string, number>>({});
+
   const selectedGoal = useMemo(
     () =>
       selectedId
@@ -564,6 +730,50 @@ export function GoalsEditorScreen({
         : null,
     [selectedId, snapshot.goals],
   );
+
+  const activeCount = useMemo(
+    () =>
+      snapshot.goals.filter(
+        (goal) => goal.status === "active" && !goal.system,
+      ).length,
+    [snapshot.goals],
+  );
+
+  useEffect(() => {
+    const goal = selectedGoal;
+    if (mode !== "edit" || !goal) {
+      setFrozen(false);
+      setEnumUsed({});
+      return;
+    }
+
+    let active = true;
+    void store
+      .goalHasValues(goal.id)
+      .then((hasValues) => {
+        if (active) {
+          setFrozen(hasValues);
+        }
+      })
+      .catch(() => {});
+
+    if (goal.type === "tracker" && goal.format === "enum") {
+      void store
+        .enumValueUsage(goal.id)
+        .then((usage) => {
+          if (active) {
+            setEnumUsed(usage);
+          }
+        })
+        .catch(() => {});
+    } else {
+      setEnumUsed({});
+    }
+
+    return () => {
+      active = false;
+    };
+  }, [selectedGoal, mode, store, snapshot.statsVersion]);
 
   const visibleGoals = useMemo(
     () => [...snapshot.goals].sort((left, right) => left.order - right.order),
@@ -613,6 +823,14 @@ export function GoalsEditorScreen({
       return;
     }
 
+    // Hard cap for active goals; soft limit just advises.
+    if (mode === "new" && activeCount >= GOALS_HARD_LIMIT) {
+      setError(
+        `Достигнут лимит: ${GOALS_HARD_LIMIT} активных целей. Архивируйте неактуальные, чтобы создать новую.`,
+      );
+      return;
+    }
+
     setBusy(true);
     setError(null);
 
@@ -649,6 +867,12 @@ export function GoalsEditorScreen({
               <div className="djp-editor-sheet__id">{selectedGoal.id}</div>
             ) : null}
           </div>
+          {mode === "new" && activeCount >= GOALS_SOFT_LIMIT ? (
+            <div className="djp-editor-sheet__limit">
+              Активных целей: {activeCount}. Длинный список тяжело
+              поддерживать — подумайте об архиве неактуальных.
+            </div>
+          ) : null}
           <Button tone="primary" disabled={busy} onClick={() => void save()}>
             {busy ? "Сохранение…" : "Сохранить"}
           </Button>
@@ -659,6 +883,8 @@ export function GoalsEditorScreen({
         <GoalEditorForm
           form={form}
           original={selectedGoal}
+          frozen={frozen}
+          enumUsed={enumUsed}
           onFormChange={(next) => {
             setForm(next);
             setError(null);

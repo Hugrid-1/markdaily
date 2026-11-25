@@ -72,6 +72,7 @@ export function validateSettings(raw: unknown): JournalSettings {
     editorSize: editorSizeFor(source.editorSize),
     editorMode: editorModeFor(source.editorMode),
     daySections: daySectionsFor(source.daySections),
+    hideCompletedGoals: source.hideCompletedGoals === true,
   };
 }
 

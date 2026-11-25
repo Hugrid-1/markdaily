@@ -1,14 +1,21 @@
 import { useEffect, useMemo, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
+import { Notice } from "obsidian";
 import { GOALS_VIEW_ID } from "../../constants";
 import type { AppStore } from "../../data/store";
 import type { Goal } from "../../types";
 import { goalMetaLine } from "../../goals/presentation";
 import { formatAmount, formatDuration } from "../../goals/normalize";
-import { useAppSnapshot, useDjpContext } from "../ui/DjpProvider";
+import { useAppSnapshot, useDjpContext, useNav } from "../ui/DjpProvider";
 import { ScreenHeader } from "../ui/ScreenHeader";
 import { openDjpModal } from "../ui/Modal";
 import { Button, Chip, IconButton, SectionTitle } from "../ui/Primitives";
+import { errorMessage } from "../../utils/errors";
+import {
+  formatShortDate,
+  isValidIsoDate,
+  todayIso,
+} from "../../utils/date";
 import { openGoalEditor, GoalsEditorScreen } from "./GoalsEditorModal";
 import { useSortable } from "../../hooks/useSortable";
 
@@ -19,6 +26,8 @@ interface ProgressInfo {
   requiredPerDay: number | null;
   recentPace: number | null;
   onTrack: boolean | null;
+  overdueDays: number | null;
+  projectedFinish: string | null;
 }
 
 interface StatsInfo {
@@ -76,15 +85,29 @@ function GoalProgressCard({
       </div>
 
       <div className="djp-goal-progress__meta">
-        <span>
-          {paceLabel(goal, info.total)} из {paceLabel(goal, target)}
-          {info.daysLeft !== null ? ` · осталось ${info.daysLeft} дн.` : ""}
-        </span>
-        <span>
-          {info.requiredPerDay !== null
-            ? `нужен темп ${paceLabel(goal, info.requiredPerDay)}/день · сейчас ${paceLabel(goal, info.recentPace ?? 0)}/день`
-            : "дедлайн не задан"}
-        </span>
+        {info.overdueDays !== null ? (
+          <span>
+            просрочено на {info.overdueDays} дн. ·{" "}
+            {paceLabel(goal, info.total)} из {paceLabel(goal, target)}
+          </span>
+        ) : (
+          <span>
+            {paceLabel(goal, info.total)} из {paceLabel(goal, target)}
+            {info.daysLeft !== null ? ` · осталось ${info.daysLeft} дн.` : ""}
+          </span>
+        )}
+        {info.projectedFinish !== null ? (
+          <span>
+            прогноз завершения: {formatShortDate(info.projectedFinish)}
+          </span>
+        ) : info.requiredPerDay !== null ? (
+          <span>
+            нужен темп {paceLabel(goal, info.requiredPerDay)}/день · сейчас{" "}
+            {paceLabel(goal, info.recentPace ?? 0)}/день
+          </span>
+        ) : (
+          <span>дедлайн не задан</span>
+        )}
       </div>
 
       {info.onTrack === true ? (
@@ -96,14 +119,111 @@ function GoalProgressCard({
   );
 }
 
+/** Overdue recovery: push the deadline later or close the goal as done. */
+function OverdueActions({ goal }: { goal: Goal }): ReactNode {
+  const { store } = useDjpContext();
+
+  const openExtendModal = (): void => {
+    const fallback = goal.deadline ?? todayIso();
+    openDjpModal(store, `Продлить дедлайн · ${goal.name}`, (close) => (
+      <DeadlineExtendModal
+        goal={goal}
+        fallback={fallback}
+        close={close}
+      />
+    ));
+  };
+
+  return (
+    <div className="djp-goal-overdue-actions">
+      <Button size="large" onClick={openExtendModal}>
+        Продлить дедлайн
+      </Button>
+      <Button
+        size="large"
+        onClick={() => {
+          void store
+            .setGoalStatus(goal.id, "done")
+            .catch((error) => new Notice(errorMessage(error), 8_000));
+        }}
+      >
+        Закрыть цель
+      </Button>
+    </div>
+  );
+}
+
+function DeadlineExtendModal({
+  goal,
+  fallback,
+  close,
+}: {
+  goal: Goal;
+  fallback: string;
+  close: () => void;
+}): ReactNode {
+  const { store } = useDjpContext();
+  const [deadline, setDeadline] = useState(fallback);
+  const [busy, setBusy] = useState(false);
+
+  return (
+    <div className="djp-action-panel">
+      <div className="djp-action-panel__hint">
+        Текущий дедлайн: {goal.deadline ?? "—"}. Прогресс и история цели
+        сохраняются.
+      </div>
+      <label className="djp-field">
+        <span>Новый дедлайн</span>
+        <input
+          className="djp-input"
+          type="date"
+          value={deadline}
+          min={goal.deadline ?? undefined}
+          onChange={(event) => setDeadline(event.currentTarget.value)}
+        />
+      </label>
+      <Button
+        tone="primary"
+        size="large"
+        disabled={busy || !isValidIsoDate(deadline)}
+        onClick={() => {
+          setBusy(true);
+          void store
+            .extendGoalDeadline(goal.id, deadline)
+            .then(() => {
+              new Notice("Дедлайн продлён", 3_000);
+              close();
+            })
+            .catch((error) => {
+              new Notice(errorMessage(error), 8_000);
+            })
+            .finally(() => setBusy(false));
+        }}
+      >
+        {busy ? "Сохраняем…" : "Продлить"}
+      </Button>
+      <Button tone="ghost" onClick={close} disabled={busy}>
+        Отмена
+      </Button>
+    </div>
+  );
+}
+
 interface GoalPageRowProps {
   goal: Goal;
   stats: StatsInfo | undefined;
+  onOpen: () => void;
   onEdit: () => void;
   onStatus: (status: Goal["status"]) => void;
 }
 
-function GoalPageRow({ goal, stats, onEdit, onStatus }: GoalPageRowProps): ReactNode {
+function GoalPageRow({
+  goal,
+  stats,
+  onOpen,
+  onEdit,
+  onStatus,
+}: GoalPageRowProps): ReactNode {
   const isActive = goal.status === "active";
 
   return (
@@ -119,7 +239,8 @@ function GoalPageRow({ goal, stats, onEdit, onStatus }: GoalPageRowProps): React
         <button
           type="button"
           className="djp-goal-page-row__name"
-          onClick={onEdit}
+          onClick={onOpen}
+          aria-label={`Открыть цель ${goal.name}`}
         >
           <strong>{goal.name}</strong>
           <small>{goalMetaLine(goal)}</small>
@@ -196,11 +317,17 @@ function GoalPageProgress({ goal }: { goal: Goal }): ReactNode {
     };
   }, [goal.id, goal.updatedAt, store, snapshot.statsVersion]);
 
-  return <GoalProgressCard goal={goal} info={info ?? undefined} />;
+  return (
+    <>
+      <GoalProgressCard goal={goal} info={info ?? undefined} />
+      {info?.overdueDays != null ? <OverdueActions goal={goal} /> : null}
+    </>
+  );
 }
 
 export function GoalsPage(): ReactNode {
   const { store } = useDjpContext();
+  const nav = useNav();
   const snapshot = useAppSnapshot();
 
   const userGoals = useMemo(
@@ -267,12 +394,16 @@ export function GoalsPage(): ReactNode {
 
   const setStatus = (goal: Goal, status: Goal["status"]): void => {
     void store.setGoalStatus(goal.id, status).catch((error) => {
-      console.error(error);
+      new Notice(errorMessage(error), 8_000);
     });
   };
 
   const startEdit = (goal: Goal): void => {
     openGoalEditor(store, goal.id);
+  };
+
+  const openDetail = (goal: Goal): void => {
+    void nav.push({ screen: "goal-detail", goalId: goal.id });
   };
 
   const startCreate = (): void => {
@@ -306,6 +437,7 @@ export function GoalsPage(): ReactNode {
               <GoalPageRow
                 goal={goal}
                 stats={stats[goal.id]}
+                onOpen={() => openDetail(goal)}
                 onEdit={() => startEdit(goal)}
                 onStatus={(status) => setStatus(goal, status)}
               />

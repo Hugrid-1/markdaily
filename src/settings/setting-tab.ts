@@ -114,6 +114,17 @@ export class JournalSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
+      .setName("Скрывать выполненные цели")
+      .setDesc("В редактируемом дне выполненные цели не показываются. Закрытый день всегда показывает весь список.")
+      .addToggle((toggle) =>
+        toggle
+          .setValue(this.store.getSnapshot().settings.hideCompletedGoals)
+          .onChange(async (value) => {
+            await this.store.saveSettings({ hideCompletedGoals: value });
+          }),
+      );
+
+    new Setting(containerEl)
       .setName("Обновить конфигурацию")
       .setDesc("Перечитать goals.md и stats.md после ручной правки.")
       .addButton((button) =>

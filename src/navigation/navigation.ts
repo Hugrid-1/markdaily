@@ -6,7 +6,8 @@ export type ScreenId =
   | "day"
   | "gallery"
   | "stats"
-  | "goals";
+  | "goals"
+  | "goal-detail";
 
 export type GalleryTab = "days" | "photos" | "year";
 
@@ -20,6 +21,8 @@ export interface ScreenEntry {
   galleryYear?: number | null;
   galleryQuery?: string;
   galleryPhotosOnly?: boolean;
+  /** Long-term goal id for the goal-detail screen. */
+  goalId?: string;
   scrollTop?: number;
 }
 
@@ -31,8 +34,15 @@ export interface NavigationSnapshot {
   transactionId: number;
 }
 
-const DAY_SCREEN_KEY = (entry: ScreenEntry): string =>
-  `${entry.screen}|${entry.screen === "day" ? entry.selectedDate ?? "" : ""}`;
+const DAY_SCREEN_KEY = (entry: ScreenEntry): string => {
+  if (entry.screen === "day") {
+    return `${entry.screen}|${entry.selectedDate ?? ""}`;
+  }
+  if (entry.screen === "goal-detail") {
+    return `${entry.screen}|${entry.goalId ?? ""}`;
+  }
+  return entry.screen;
+};
 
 function sameEntry(left: ScreenEntry, right: ScreenEntry): boolean {
   return DAY_SCREEN_KEY(left) === DAY_SCREEN_KEY(right);

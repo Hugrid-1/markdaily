@@ -7,7 +7,7 @@ import { createRoot } from "react-dom/client";
 import type { AppStore } from "../../data/store";
 import type { DayData, Goal } from "../../types";
 import { HIGHLIGHT_MAX_LENGTH } from "../../data/day-schema";
-import { goalIsCompleted } from "../../goals/normalize";
+import { dayCompletion } from "../../goals/day-completion";
 import { errorMessage } from "../../utils/errors";
 import { DjpProvider } from "../ui/DjpProvider";
 import { ProgressRing } from "../ui/ProgressRing";
@@ -53,13 +53,15 @@ function DayCloseForm({
     [],
   );
 
-  const completed = goals.filter((goal) =>
-    goalIsCompleted(goal, data.goals[goal.id] ?? null),
-  ).length;
-  const uncompleted = goals.filter(
-    (goal) => !goalIsCompleted(goal, data.goals[goal.id] ?? null),
+  // Same engine as the cover ring and the summary — schedule and skips
+  // aware. Skipped goals are shown as their own neutral line.
+  const completion = dayCompletion(goals, data);
+  const completed = completion.completed;
+  const planned = completion.planned;
+  const ratio = completion.ratio;
+  const uncompleted = completion.plannedGoals.filter(
+    (goal) => !completion.completedGoals.some((done) => done.id === goal.id),
   );
-  const ratio = goals.length > 0 ? completed / goals.length : 0;
   const busy = ritualBusy(ritual);
 
   const confirm = async (): Promise<void> => {
@@ -131,11 +133,17 @@ function DayCloseForm({
         />
         <div className="djp-close-ritual__progress-text">
           <strong>
-            {completed} из {goals.length}
+            {completed} из {planned}
           </strong>{" "}
           целей выполнено
         </div>
       </div>
+
+      {completion.skippedIds.length > 0 ? (
+        <div className="djp-close-ritual__skipped">
+          Пропущено «Не сегодня»: {completion.skippedIds.length}
+        </div>
+      ) : null}
 
       <div className="djp-close-ritual__facts">
         <span>
