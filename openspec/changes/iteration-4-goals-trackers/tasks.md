@@ -39,4 +39,4 @@
 ## 6. Финал
 
 - [x] 6.1 `tsc --noEmit`, `npm run build`, `vitest run`, `openspec validate --strict` — всё зелёное; существующие 90+ тестов не регрессируют
-- [ ] 6.2 Коммиты по пакетам, деплой в тестовый vault, Android-архив `daily-journal-pro-iteration4.zip`, финальный отчёт
+- [x] 6.2 Коммиты по пакетам, деплой в тестовый vault, Android-архив `daily-journal-pro-iteration4.zip`, финальный отчёт
