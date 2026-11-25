@@ -24,6 +24,12 @@ export function useHold({
   const intervalRef = useRef<number | null>(null);
   const firedRef = useRef(false);
   const pointerRef = useRef<number | null>(null);
+  /** Window-level safety net, active while a hold repeats. When the card
+   * reorders (e.g. a completed goal sinks to the bottom), the DOM node is
+   * momentarily disconnected — pointer capture is lost and the button's
+   * own pointerup never fires, which used to leave the repeat interval
+   * running forever. */
+  const windowStopRef = useRef<(() => void) | null>(null);
 
   const clear = (): void => {
     if (timeoutRef.current !== null) {
@@ -37,7 +43,16 @@ export function useHold({
     }
   };
 
-  useEffect(() => clear, []);
+  const stopAll = (): void => {
+    clear();
+    pointerRef.current = null;
+    if (windowStopRef.current !== null) {
+      windowStopRef.current();
+      windowStopRef.current = null;
+    }
+  };
+
+  useEffect(() => stopAll, []);
 
   const vibrate = (): void => {
     if (hapticsEnabled && typeof globalThis.navigator?.vibrate === "function") {
@@ -50,12 +65,48 @@ export function useHold({
       return;
     }
 
-    clear();
+    stopAll();
     firedRef.current = false;
     pointerRef.current = event.pointerId;
     event.currentTarget.setPointerCapture(event.pointerId);
     onRepeat();
     vibrate();
+
+    const onWindowPointerEnd = (nativeEvent: PointerEvent): void => {
+      if (
+        pointerRef.current === null ||
+        nativeEvent.pointerId === pointerRef.current
+      ) {
+        stopAll();
+      }
+    };
+    const onWindowBlur = (): void => stopAll();
+    const onVisibilityChange = (): void => {
+      if (globalThis.document.visibilityState === "hidden") {
+        stopAll();
+      }
+    };
+
+    globalThis.window.addEventListener("pointerup", onWindowPointerEnd);
+    globalThis.window.addEventListener("pointercancel", onWindowPointerEnd);
+    globalThis.window.addEventListener("blur", onWindowBlur);
+    globalThis.document.addEventListener(
+      "visibilitychange",
+      onVisibilityChange,
+    );
+
+    windowStopRef.current = () => {
+      globalThis.window.removeEventListener("pointerup", onWindowPointerEnd);
+      globalThis.window.removeEventListener(
+        "pointercancel",
+        onWindowPointerEnd,
+      );
+      globalThis.window.removeEventListener("blur", onWindowBlur);
+      globalThis.document.removeEventListener(
+        "visibilitychange",
+        onVisibilityChange,
+      );
+    };
 
     timeoutRef.current = window.setTimeout(() => {
       firedRef.current = true;
@@ -67,8 +118,7 @@ export function useHold({
   };
 
   const onPointerUp = (): void => {
-    clear();
-    pointerRef.current = null;
+    stopAll();
   };
 
   const onClick = (event: ReactPointerEvent<HTMLButtonElement>): void => {
