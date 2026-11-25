@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 import { Notice } from "obsidian";
 import { scheduleLabel } from "../../goals/schedule";
@@ -71,7 +71,19 @@ export function GoalDetailPage(): ReactNode {
   const nav = useNav();
   const { store } = useDjpContext();
   const snapshot = useAppSnapshot();
-  const goalId = nav.currentEntry().goalId ?? null;
+
+  // Reactive history read: the goal-detail leaf can be REUSED by a later
+  // navigation without a remount (Obsidian setViewState of the same type),
+  // and can also be restored by the workspace after a reload with an
+  // empty history. Reading currentEntry() once per render went stale and
+  // left the page stuck on «Цель не найдена».
+  const navSnapshot = useSyncExternalStore(
+    nav.subscribe,
+    nav.getSnapshot,
+    nav.getSnapshot,
+  );
+  const goalId =
+    navSnapshot.entries[navSnapshot.entries.length - 1]?.goalId ?? null;
   const goal =
     goalId !== null
       ? snapshot.goals.find((item) => item.id === goalId && !item.system) ??
@@ -165,7 +177,9 @@ export function GoalDetailPage(): ReactNode {
           icon="★"
           title="Цель не найдена"
           description="Возможно, она была удалена или переименована."
-          action={<Button onClick={() => void nav.back()}>Назад</Button>}
+          action={
+            <Button onClick={() => void nav.home()}>На главную</Button>
+          }
         />
       </div>
     );
