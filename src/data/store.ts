@@ -1436,7 +1436,9 @@ export class AppStore {
     }
 
     const result = await this.calculateChart({
-      id: "goal-detail",
+      // Unique per period: the chart cache keys on chart.id, so a shared
+      // id would return the first computed period for every filter.
+      id: `goal-detail:${periodDays ?? "all"}`,
       goalId,
       title: "",
       type: "heatmap",

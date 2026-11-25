@@ -1376,7 +1376,10 @@ body.theme-light {
   background: var(--goal-tint);
 }
 
-.djp-goal-page-row__name {
+/* Hardened against theme button styling (some themes give every <button>
+   a background + centered text): head-scoped selector wins at 0-2-0. */
+.djp-goal-page-row__head .djp-goal-page-row__name {
+  appearance: none;
   flex: 1 1 140px;
   min-width: 0;
   border: 0;
@@ -1385,9 +1388,10 @@ body.theme-light {
   font-family: inherit;
   text-align: left;
   cursor: pointer;
-  padding: 2px 0;
+  padding: 4px 0;
   display: grid;
-  gap: 3px;
+  justify-items: start;
+  gap: 8px;
 }
 
 .djp-goal-page-row__name strong {
