@@ -1405,13 +1405,18 @@ export class AppStore {
   }
 
   /** History for the goal detail page: daily points, monthly totals,
-   * streak summary and the last non-empty values. */
-  async goalHistory(goalId: string): Promise<{
+   * streak summary and the last non-empty values, limited to `periodDays`
+   * (null = всё время). */
+  async goalHistory(
+    goalId: string,
+    periodDays: number | null = null,
+  ): Promise<{
     points: DailyPoint[];
     monthly: ChartBucket[];
     currentStreak: number;
     longestStreak: number;
     percent30: number;
+    percentPeriod: number;
     total: number;
     days: number;
     values: Array<{ date: string; display: string }>;
@@ -1421,13 +1426,22 @@ export class AppStore {
       return null;
     }
 
+    const version = this.snapshot.statsVersion;
+    const cacheKey = `goalHistory:${goalId}:${goal.updatedAt}:${periodDays ?? "all"}`;
+    const cached = this.goalDataCache.get(cacheKey);
+    if (cached && cached.statsVersion === version) {
+      return cached.data as NonNullable<
+        Awaited<ReturnType<typeof this.goalHistory>>
+      >;
+    }
+
     const result = await this.calculateChart({
       id: "goal-detail",
       goalId,
       title: "",
       type: "heatmap",
-      period: "all",
-      periodDays: null,
+      period: periodDays === null ? "all" : "custom",
+      periodDays,
       aggregation: "sum",
       color: null,
       createdAt: goal.createdAt,
@@ -1441,12 +1455,13 @@ export class AppStore {
     const stats = await this.goalStats(goalId);
     const progress = await this.goalProgress(goalId);
 
-    return {
+    const data = {
       points: result.daily,
       monthly: makeBuckets(goal, result.daily, "sum", "month"),
       currentStreak: stats.streak,
       longestStreak: Math.max(result.summary.longestStreak, stats.streak),
       percent30: stats.percent30,
+      percentPeriod: result.summary.completionPercent,
       total: progress.total,
       days: progress.days,
       values: result.daily
@@ -1455,6 +1470,9 @@ export class AppStore {
         .reverse()
         .map((point) => ({ date: point.date, display: point.display })),
     };
+
+    this.goalDataCache.set(cacheKey, { statsVersion: version, data });
+    return data;
   }
 
   /** Permanently remove a goal from the config. Day-note values stay

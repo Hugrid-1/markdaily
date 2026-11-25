@@ -7,7 +7,7 @@ import { formatShortDate } from "../../utils/date";
 import { useAppSnapshot, useDjpContext, useNav } from "../ui/DjpProvider";
 import { ScreenHeader } from "../ui/ScreenHeader";
 import { openDjpModal } from "../ui/Modal";
-import { Button, EmptyState, IconButton, SectionTitle, Skeleton, StatusPill } from "../ui/Primitives";
+import { Button, Chip, EmptyState, IconButton, SectionTitle, Skeleton, StatusPill } from "../ui/Primitives";
 import { Heatmap, BarChart } from "../stats/ChartVisualizations";
 import type { ChartBucket, DailyPoint } from "../../stats/calculate";
 import { openGoalEditor } from "./GoalsEditorModal";
@@ -19,10 +19,20 @@ interface GoalHistory {
   currentStreak: number;
   longestStreak: number;
   percent30: number;
+  percentPeriod: number;
   total: number;
   days: number;
   values: Array<{ date: string; display: string }>;
 }
+
+/** Quick periods for the detail history, mirroring the stats toolbar. */
+const DETAIL_PERIODS: Array<{ days: number | null; label: string }> = [
+  { days: 7, label: "7 дней" },
+  { days: 14, label: "14 дней" },
+  { days: 30, label: "30 дней" },
+  { days: 60, label: "60 дней" },
+  { days: null, label: "Всё время" },
+];
 
 function MilestonesProgress({
   goal,
@@ -97,6 +107,7 @@ export function GoalDetailPage(): ReactNode {
     onTrack: boolean | null;
   } | null>(null);
   const [loading, setLoading] = useState(true);
+  const [periodDays, setPeriodDays] = useState<number | null>(30);
 
   useEffect(() => {
     if (!goal || goalId === null) {
@@ -108,7 +119,7 @@ export function GoalDetailPage(): ReactNode {
     setLoading(true);
 
     void Promise.all([
-      store.goalHistory(goal.id),
+      store.goalHistory(goal.id, periodDays),
       store.goalProgress(goal.id),
     ])
       .then(([historyResult, progressResult]) => {
@@ -133,7 +144,7 @@ export function GoalDetailPage(): ReactNode {
     return () => {
       active = false;
     };
-  }, [goal?.id, goal?.updatedAt, store, snapshot.statsVersion]);
+  }, [goal?.id, goal?.updatedAt, store, snapshot.statsVersion, periodDays]);
 
   const confirmDelete = (currentGoal: Goal): void => {
     openDjpModal(store, "Удалить цель?", (close) => (
@@ -259,32 +270,46 @@ export function GoalDetailPage(): ReactNode {
         <Skeleton lines={5} />
       ) : (
         <>
-          <div className="djp-goal-detail__chips">
-            <StatusPill>
-              {history ? `${Math.round(history.percent30)}% за 30 дней` : "—"}
-            </StatusPill>
-            <StatusPill>
-              {history ? `стрик ${history.currentStreak}` : "—"}
-            </StatusPill>
-            <StatusPill>
-              {history ? `лучшая серия ${history.longestStreak}` : "—"}
-            </StatusPill>
-            <StatusPill>
-              {history
-                ? `всего ${Math.round(history.total * 100) / 100} · дней ${history.days}`
-                : "—"}
-            </StatusPill>
-            {progress?.overdueDays != null ? (
-              <StatusPill tone="danger">
-                просрочено на {progress.overdueDays} дн.
-              </StatusPill>
-            ) : null}
-            {progress?.projectedFinish != null ? (
-              <StatusPill tone="success">
-                прогноз: {formatShortDate(progress.projectedFinish)}
-              </StatusPill>
-            ) : null}
-          </div>
+      <div className="djp-stats-period-toolbar" aria-label="Период истории цели">
+        {DETAIL_PERIODS.map((period) => (
+          <Chip
+            key={period.days ?? "all"}
+            active={periodDays === period.days}
+            onClick={() => setPeriodDays(period.days)}
+          >
+            {period.label}
+          </Chip>
+        ))}
+      </div>
+
+      <div className="djp-goal-detail__chips">
+        <StatusPill>
+          {history
+            ? `${Math.round(history.percentPeriod)}% за период`
+            : "—"}
+        </StatusPill>
+        <StatusPill>
+          {history ? `стрик ${history.currentStreak}` : "—"}
+        </StatusPill>
+        <StatusPill>
+          {history ? `лучшая серия ${history.longestStreak}` : "—"}
+        </StatusPill>
+        <StatusPill>
+          {history
+            ? `всего ${Math.round(history.total * 100) / 100} · дней ${history.days}`
+            : "—"}
+        </StatusPill>
+        {progress?.overdueDays != null ? (
+          <StatusPill tone="danger">
+            просрочено на {progress.overdueDays} дн.
+          </StatusPill>
+        ) : null}
+        {progress?.projectedFinish != null ? (
+          <StatusPill tone="success">
+            прогноз: {formatShortDate(progress.projectedFinish)}
+          </StatusPill>
+        ) : null}
+      </div>
 
           {history && history.points.length > 0 ? (
             <>
