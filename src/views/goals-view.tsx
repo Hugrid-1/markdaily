@@ -15,7 +15,7 @@ export class GoalsView extends ObsidianReactView {
   }
 
   override getDisplayText(): string {
-    return "Daily Journal Pro — цели";
+    return "Markdaily — цели";
   }
 
   override getIcon(): string {

@@ -15,7 +15,7 @@ export class GalleryView extends ObsidianReactView {
   }
 
   override getDisplayText(): string {
-    return "Daily Journal Pro — галерея";
+    return "Markdaily — галерея";
   }
 
   override getIcon(): string {

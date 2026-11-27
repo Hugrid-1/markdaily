@@ -32,7 +32,7 @@ describe("djp_meta.skips («Не сегодня»)", () => {
       day,
     );
     const serialized = serializeMarkdownDocument(document);
-    expect(serialized).toContain('"skips"');
+    expect(serialized).toContain("skips:");
     const parsed = dayFromFrontmatter(
       DATE,
       document.frontmatter,

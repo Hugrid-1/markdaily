@@ -359,7 +359,10 @@ export function VoiceSection({
 
     setStatus("finalizing");
     try {
-      await store.addAudioBlob(file, file.size / 8_000);
+      // Size-based duration estimate (~8 kB/s); the player replaces it with
+      // the real duration once the metadata loads. Kept integer like the
+      // recordings' stopwatch durations.
+      await store.addAudioBlob(file, Math.max(1, Math.round(file.size / 8_000)));
       new Notice("Аудиофайл добавлен в день", 3_000);
     } catch (error) {
       new Notice(`Не удалось добавить аудио: ${errorMessage(error)}`, 8_000);

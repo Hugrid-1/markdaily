@@ -20,7 +20,7 @@ const DjpContext = createContext<DjpContextValue | null>(null);
 export function useDjpContext(): DjpContextValue {
   const value = useContext(DjpContext);
   if (!value) {
-    throw new Error("Daily Journal Pro context is unavailable");
+    throw new Error("Markdaily context is unavailable");
   }
   return value;
 }
@@ -28,7 +28,7 @@ export function useDjpContext(): DjpContextValue {
 export function useNav(): PluginNavigator {
   const { nav } = useDjpContext();
   if (!nav) {
-    throw new Error("Daily Journal Pro navigation is unavailable");
+    throw new Error("Markdaily navigation is unavailable");
   }
   return nav;
 }

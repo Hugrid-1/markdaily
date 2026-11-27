@@ -54,9 +54,7 @@ export function DayCard({
       return (
         <div
           className="djp-gallery-thumb"
-          style={
-            { background: placeholderGradient(card.date) } as CSSProperties
-          }
+          style={{ background: placeholderGradient(card.date) }}
         >
           <span className="djp-gallery-date">
             {Number(card.date.slice(-2))}

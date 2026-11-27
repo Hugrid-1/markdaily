@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
 
 interface ProgressRingProps {
   ratio: number;
@@ -24,7 +24,7 @@ export function ProgressRing({
   return (
     <div
       className={`djp-ring${normalized >= 1 ? " is-complete" : ""}${className ? ` ${className}` : ""}`}
-      style={{ width: size, height: size } as CSSProperties}
+      style={{ width: size, height: size }}
       role="progressbar"
       aria-valuemin={0}
       aria-valuemax={100}
@@ -38,17 +38,15 @@ export function ProgressRing({
           <span
             key={index}
             className={`djp-ring__dot${filled ? " is-filled" : ""}`}
-            style={
-              {
-                width: dotSize,
-                height: dotSize,
-                marginLeft: -dotSize / 2,
-                marginTop: -dotSize / 2,
-                backgroundColor: color,
-                transform: `rotate(${angle}deg) translateY(-${radius}px)`,
-                transitionDelay: `${index * 7}ms`,
-              } as CSSProperties
-            }
+            style={{
+              width: dotSize,
+              height: dotSize,
+              marginLeft: -dotSize / 2,
+              marginTop: -dotSize / 2,
+              backgroundColor: color,
+              transform: `rotate(${angle}deg) translateY(-${radius}px)`,
+              transitionDelay: `${index * 7}ms`,
+            }}
           />
         );
       })}

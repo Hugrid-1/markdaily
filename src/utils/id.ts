@@ -2,7 +2,13 @@ import { GOAL_ID_PATTERN } from "../constants";
 
 function randomHex(length: number): string {
   const bytes = new Uint8Array(Math.ceil(length / 2));
-  const cryptoObject = globalThis.crypto;
+  // The app exposes window.crypto; unit tests run under Node's webcrypto.
+  const cryptoObject =
+    typeof window !== "undefined"
+      ? window.crypto
+      : typeof crypto !== "undefined"
+        ? crypto
+        : undefined;
 
   if (cryptoObject?.getRandomValues) {
     cryptoObject.getRandomValues(bytes);

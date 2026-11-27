@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useAppSnapshot, useDjpContext } from "../ui/DjpProvider";
 import { useDebouncedValue } from "../../hooks/useDebouncedValue";
 import { Button, Chip, IconButton, Skeleton, StatusPill } from "../ui/Primitives";
@@ -99,7 +99,7 @@ export function DashboardScreen({
   return (
     <div className="djp-dashboard-home">
       <header className="djp-dashboard-heading">
-        <div className="djp-screen-title">Daily Journal Pro</div>
+        <div className="djp-screen-title">Markdaily</div>
         <div className="djp-screen-subtitle">
           {dashboard.scanning
             ? "Идёт поиск по дневниковым записям…"
@@ -111,12 +111,10 @@ export function DashboardScreen({
         <button
           type="button"
           className="djp-hero-primary"
-          style={
-            {
-              backgroundColor: "#35c885",
-              color: "#07281a",
-            } as CSSProperties
-          }
+          style={{
+            backgroundColor: "#35c885",
+            color: "#07281a",
+          }}
           onClick={() => onOpenDay(snapshot.today)}
         >
           <span className="djp-hero-primary__icon" aria-hidden="true">
@@ -206,76 +204,68 @@ export function DashboardScreen({
                 "djp-note-home-card",
                 `djp-note-home-card--${index % 6}`,
               )}
-              style={
-                {
-                  display: "flex",
-                  flexDirection: "column",
-                  alignItems: "flex-start",
-                  gap: 5,
-                  width: "100%",
-                  minWidth: 0,
-                  padding: "16px 17px",
-                  overflow: "hidden",
-                  background: "var(--djp-surface)",
-                  color: "var(--text-normal)",
-                  textAlign: "left",
-                } as CSSProperties
-              }
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "flex-start",
+                gap: 5,
+                width: "100%",
+                minWidth: 0,
+                padding: "16px 17px",
+                overflow: "hidden",
+                background: "var(--djp-surface)",
+                color: "var(--text-normal)",
+                textAlign: "left",
+              }}
               onClick={() => onOpenDay(card.date)}
             >
               <div
                 className="djp-note-home-card__date"
-                style={
-                  {
-                    display: "block",
-                    width: "100%",
-                    fontSize: 18,
-                    fontWeight: 800,
-                    lineHeight: 1.25,
-                    overflowWrap: "anywhere",
-                  } as CSSProperties
-                }
+                style={{
+                  display: "block",
+                  width: "100%",
+                  fontSize: 18,
+                  fontWeight: 800,
+                  lineHeight: 1.25,
+                  overflowWrap: "anywhere",
+                }}
               >
                 {heading.date}
               </div>
 
               <div
                 className="djp-note-home-card__weekday"
-                style={
-                  {
-                    display: "block",
-                    width: "100%",
-                    fontSize: 14,
-                    fontWeight: 700,
-                    fontStyle: "italic",
-                    color: "var(--text-muted)",
-                    lineHeight: 1.2,
-                  } as CSSProperties
-                }
+                style={{
+                  display: "block",
+                  width: "100%",
+                  fontSize: 14,
+                  fontWeight: 700,
+                  fontStyle: "italic",
+                  color: "var(--text-muted)",
+                  lineHeight: 1.2,
+                }}
               >
                 {heading.weekday}
               </div>
 
               <div
                 className="djp-note-home-card__preview"
-                style={
-                  {
-                    display: "block",
-                    width: "100%",
-                    marginTop: 8,
-                    minHeight: 0,
-                    maxHeight: "5.2em",
-                    fontSize: 12,
-                    fontWeight: 400,
-                    lineHeight: 1.45,
-                    color: "var(--text-faint)",
-                    whiteSpace: "normal",
-                    overflow: "hidden",
-                    overflowWrap: "anywhere",
-                    wordBreak: "break-word",
-                    textAlign: "left",
-                  } as CSSProperties
-                }
+                style={{
+                  display: "block",
+                  width: "100%",
+                  marginTop: 8,
+                  minHeight: 0,
+                  maxHeight: "5.2em",
+                  fontSize: 12,
+                  fontWeight: 400,
+                  lineHeight: 1.45,
+                  color: "var(--text-faint)",
+                  whiteSpace: "normal",
+                  overflow: "hidden",
+                  overflowWrap: "anywhere",
+                  wordBreak: "break-word",
+                  textAlign: "left",
+                }}
               >
                 {card.preview || "Пустая заметка…"}
               </div>

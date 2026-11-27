@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useDjpContext } from "../ui/DjpProvider";
 import { vaultResourceUrl } from "../../data/resource";
 import { formatLongDate } from "../../utils/date";
@@ -88,7 +88,7 @@ export function LightboxView({
         }
         const first = focusables[0];
         const last = focusables[focusables.length - 1];
-        const active = document.activeElement;
+        const active = activeDocument.activeElement;
         if (event.shiftKey && (active === first || active === modal)) {
           event.preventDefault();
           last?.focus();
@@ -99,8 +99,8 @@ export function LightboxView({
       }
     };
 
-    document.addEventListener("keydown", handler, true);
-    return () => document.removeEventListener("keydown", handler, true);
+    activeDocument.addEventListener("keydown", handler, true);
+    return () => activeDocument.removeEventListener("keydown", handler, true);
   }, [step]);
 
   // Live zoom mirror for pointer handlers (listeners attach once).
@@ -218,10 +218,11 @@ export function LightboxView({
       }
       if (pointers.size === 0) {
         panStart = null;
+        const targetNode = event.target as Node | null;
         if (
           swipeStart &&
           zoomNow.scale === 1 &&
-          !(event.target instanceof Element && event.target.closest("button"))
+          !(targetNode?.instanceOf(Element) && targetNode.closest("button"))
         ) {
           const deltaX = event.clientX - swipeStart.x;
           const deltaY = event.clientY - swipeStart.y;
@@ -285,13 +286,11 @@ export function LightboxView({
             className="djp-lightbox__image"
             draggable={false}
             onError={() => setBroken(true)}
-            style={
-              {
-                transform: `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.scale})`,
-                transition: "transform 120ms ease-out",
-                touchAction: "none",
-              } as CSSProperties
-            }
+            style={{
+              transform: `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.scale})`,
+              transition: "transform 120ms ease-out",
+              touchAction: "none",
+            }}
           />
         ) : (
           <div className="djp-lightbox__missing">

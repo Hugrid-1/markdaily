@@ -55,8 +55,8 @@ export function useHold({
   useEffect(() => stopAll, []);
 
   const vibrate = (): void => {
-    if (hapticsEnabled && typeof globalThis.navigator?.vibrate === "function") {
-      globalThis.navigator.vibrate(8);
+    if (hapticsEnabled && typeof navigator.vibrate === "function") {
+      navigator.vibrate(8);
     }
   };
 
@@ -82,27 +82,21 @@ export function useHold({
     };
     const onWindowBlur = (): void => stopAll();
     const onVisibilityChange = (): void => {
-      if (globalThis.document.visibilityState === "hidden") {
+      if (activeDocument.visibilityState === "hidden") {
         stopAll();
       }
     };
 
-    globalThis.window.addEventListener("pointerup", onWindowPointerEnd);
-    globalThis.window.addEventListener("pointercancel", onWindowPointerEnd);
-    globalThis.window.addEventListener("blur", onWindowBlur);
-    globalThis.document.addEventListener(
-      "visibilitychange",
-      onVisibilityChange,
-    );
+    window.addEventListener("pointerup", onWindowPointerEnd);
+    window.addEventListener("pointercancel", onWindowPointerEnd);
+    window.addEventListener("blur", onWindowBlur);
+    activeDocument.addEventListener("visibilitychange", onVisibilityChange);
 
     windowStopRef.current = () => {
-      globalThis.window.removeEventListener("pointerup", onWindowPointerEnd);
-      globalThis.window.removeEventListener(
-        "pointercancel",
-        onWindowPointerEnd,
-      );
-      globalThis.window.removeEventListener("blur", onWindowBlur);
-      globalThis.document.removeEventListener(
+      window.removeEventListener("pointerup", onWindowPointerEnd);
+      window.removeEventListener("pointercancel", onWindowPointerEnd);
+      window.removeEventListener("blur", onWindowBlur);
+      activeDocument.removeEventListener(
         "visibilitychange",
         onVisibilityChange,
       );

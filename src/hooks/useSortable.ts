@@ -125,7 +125,7 @@ export function useSortable<T>(
       }
     };
 
-    const documentObject = containerRef.current?.ownerDocument ?? globalThis.document;
+    const documentObject = containerRef.current?.ownerDocument ?? activeDocument;
     documentObject.addEventListener("pointermove", handleMove, {
       passive: false,
     });

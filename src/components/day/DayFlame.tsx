@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { cn } from "../../utils/classnames";
 import { flameParticleCount, flameTier } from "./flame";
-import type { FlameTier } from "./flame";
 
 interface DayFlameProps {
   /** Same completed/total/ratio the ring shows. */
@@ -35,7 +34,7 @@ export function DayFlame({ total, ratio, ignite = false }: DayFlameProps): React
     }
 
     let inView = true;
-    let pageVisible = !globalThis.document.hidden;
+    let pageVisible = !activeDocument.hidden;
 
     const apply = (): void => {
       element.toggleAttribute("data-flame-paused", !(inView && pageVisible));
@@ -48,26 +47,23 @@ export function DayFlame({ total, ratio, ignite = false }: DayFlameProps): React
     observer.observe(element);
 
     const onVisibility = (): void => {
-      pageVisible = !globalThis.document.hidden;
+      pageVisible = !activeDocument.hidden;
       apply();
     };
-    globalThis.document.addEventListener("visibilitychange", onVisibility);
+    activeDocument.addEventListener("visibilitychange", onVisibility);
 
     apply();
 
     return () => {
       observer.disconnect();
-      globalThis.document.removeEventListener(
-        "visibilitychange",
-        onVisibility,
-      );
+      activeDocument.removeEventListener("visibilitychange", onVisibility);
     };
   }, []);
 
   return (
     <div
       ref={containerRef}
-      className={cn("djp-flame", `djp-flame--${tier as FlameTier}`)}
+      className={cn("djp-flame", `djp-flame--${tier}`)}
       data-tier={tier}
       aria-hidden="true"
     >

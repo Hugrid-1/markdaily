@@ -27,7 +27,10 @@ export function wikiLinkTarget(link: string): string | null {
 }
 
 export function mediaExtension(name: string, mimeType: string): string {
-  const mime = mimeType.toLowerCase();
+  // Codecs parameters ("audio/webm;codecs=opus") must not break the match:
+  // MediaRecorder reports them, and without this split every recording
+  // ended up with a meaningless ".bin" extension.
+  const mime = mimeType.toLowerCase().split(";")[0]?.trim() ?? "";
   const extensionFromName = /\.([a-z0-9]{2,5})$/i.exec(name)?.[1]?.toLowerCase();
 
   if (mime === "image/jpeg") return "jpg";

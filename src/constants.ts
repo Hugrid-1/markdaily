@@ -1,6 +1,6 @@
 import type { JournalSettings } from "./types";
 
-export const PLUGIN_ID = "daily-journal-pro";
+export const PLUGIN_ID = "markdaily";
 export const SCHEMA_VERSION = 2;
 export const AUTOSAVE_MS = 1_000;
 export const GALLERY_PAGE_SIZE = 24;

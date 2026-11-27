@@ -22,12 +22,12 @@ import { StatsView } from "./views/stats-view";
 import { openGoalEditor } from "./components/goals/GoalsEditorModal";
 import { todayIso } from "./utils/date";
 
-export default class DailyJournalPro extends Plugin {
+export default class Markdaily extends Plugin {
   store!: AppStore;
   navigator!: PluginNavigator;
 
   override async onload(): Promise<void> {
-    const rawSettings = await this.loadData();
+    const rawSettings: unknown = await this.loadData();
     const settings = validateSettings(rawSettings);
 
     await this.saveData(settings);
@@ -45,7 +45,7 @@ export default class DailyJournalPro extends Plugin {
 
     this.registerViews();
 
-    this.addRibbonIcon(DJP_ICON, "Daily Journal Pro: главная", () => {
+    this.addRibbonIcon(DJP_ICON, "Markdaily: главная", () => {
       void this.navigator.open({ screen: "dashboard" });
     });
 
@@ -103,7 +103,7 @@ export default class DailyJournalPro extends Plugin {
       await this.store.initialize();
     } catch (error) {
       new Notice(
-        `Daily Journal Pro не полностью инициализирован: ${errorMessage(error)}`,
+        `Markdaily не полностью инициализирован: ${errorMessage(error)}`,
         10_000,
       );
     }

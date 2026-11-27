@@ -137,7 +137,7 @@ export function TextEditor({
     const unregister = store.registerFlusher(flush);
 
     const onVisibilityChange = (): void => {
-      if (globalThis.document.visibilityState === "hidden") {
+      if (activeDocument.visibilityState === "hidden") {
         void flush().catch((error) => {
           console.error("Journal autosave failed", error);
         });
@@ -150,19 +150,16 @@ export function TextEditor({
       });
     };
 
-    globalThis.document.addEventListener(
-      "visibilitychange",
-      onVisibilityChange,
-    );
-    globalThis.window.addEventListener("beforeunload", onBeforeUnload);
+    activeDocument.addEventListener("visibilitychange", onVisibilityChange);
+    window.addEventListener("beforeunload", onBeforeUnload);
 
     return () => {
       unregister();
-      globalThis.document.removeEventListener(
+      activeDocument.removeEventListener(
         "visibilitychange",
         onVisibilityChange,
       );
-      globalThis.window.removeEventListener("beforeunload", onBeforeUnload);
+      window.removeEventListener("beforeunload", onBeforeUnload);
     };
   }, [flush, store]);
 

@@ -15,7 +15,7 @@ export class StatsView extends ObsidianReactView {
   }
 
   override getDisplayText(): string {
-    return "Daily Journal Pro — статистика";
+    return "Markdaily — статистика";
   }
 
   override getIcon(): string {

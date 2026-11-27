@@ -78,9 +78,7 @@ function GoalProgressCard({
     <div className="djp-goal-progress">
       <div className="djp-goal-progress__bar" aria-hidden="true">
         <span
-          style={
-            { width: `${Math.max(2, percent)}%`, background: goal.color } as CSSProperties
-          }
+          style={{ width: `${Math.max(2, percent)}%`, background: goal.color }}
         />
       </div>
 

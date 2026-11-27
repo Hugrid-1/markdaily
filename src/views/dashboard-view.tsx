@@ -15,7 +15,7 @@ export class DashboardView extends ObsidianReactView {
   }
 
   override getDisplayText(): string {
-    return "Daily Journal Pro";
+    return "Markdaily";
   }
 
   override getIcon(): string {

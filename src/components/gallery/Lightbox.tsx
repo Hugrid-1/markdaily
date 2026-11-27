@@ -30,11 +30,8 @@ class LightboxModal extends Modal {
   ) {
     super(store.app);
     // Capture before the modal steals focus.
-    this.opener =
-      opener ??
-      (document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null);
+    const active = activeDocument.activeElement;
+    this.opener = opener ?? (active?.instanceOf(HTMLElement) ? active : null);
   }
 
   override onOpen(): void {

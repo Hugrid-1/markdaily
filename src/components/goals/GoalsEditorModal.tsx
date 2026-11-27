@@ -948,34 +948,30 @@ export function GoalsEditorScreen({
                     type="button"
                     className="djp-goal-row__name-button"
                     onClick={() => startEdit(goal)}
-                    style={
-                      {
-                        display: "block",
-                        width: "100%",
-                        padding: "2px 0",
-                        border: 0,
-                        background: "transparent",
-                        color: "var(--text-normal)",
-                        fontFamily: "inherit",
-                        fontSize: 15,
-                        fontWeight: 700,
-                        lineHeight: 1.3,
-                        textAlign: "left",
-                        cursor: "pointer",
-                        minWidth: 0,
-                      } as CSSProperties
-                    }
+                    style={{
+                      display: "block",
+                      width: "100%",
+                      padding: "2px 0",
+                      border: 0,
+                      background: "transparent",
+                      color: "var(--text-normal)",
+                      fontFamily: "inherit",
+                      fontSize: 15,
+                      fontWeight: 700,
+                      lineHeight: 1.3,
+                      textAlign: "left",
+                      cursor: "pointer",
+                      minWidth: 0,
+                    }}
                   >
                     <span
-                      style={
-                        {
-                          display: "block",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          whiteSpace: "nowrap",
-                          maxWidth: "100%",
-                        } as CSSProperties
-                      }
+                      style={{
+                        display: "block",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                        maxWidth: "100%",
+                      }}
                     >
                       {goal.name}
                     </span>
@@ -983,36 +979,32 @@ export function GoalsEditorScreen({
 
                   <div
                     className="djp-goal-row__meta"
-                    style={
-                      {
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 6,
-                        width: "100%",
-                        marginTop: 3,
-                        minWidth: 0,
-                        color: "var(--text-muted)",
-                        fontFamily: "inherit",
-                        fontSize: 12,
-                        lineHeight: 1.3,
-                        textAlign: "left",
-                        overflow: "hidden",
-                      } as CSSProperties
-                    }
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 6,
+                      width: "100%",
+                      marginTop: 3,
+                      minWidth: 0,
+                      color: "var(--text-muted)",
+                      fontFamily: "inherit",
+                      fontSize: 12,
+                      lineHeight: 1.3,
+                      textAlign: "left",
+                      overflow: "hidden",
+                    }}
                   >
                     <span className="djp-goal-row__type-icon" aria-hidden="true">
                       {goalTypeIcon(goal)}
                     </span>
                     <span
-                      style={
-                        {
-                          display: "block",
-                          minWidth: 0,
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          whiteSpace: "nowrap",
-                        } as CSSProperties
-                      }
+                      style={{
+                        display: "block",
+                        minWidth: 0,
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                      }}
                     >
                       {goalTypeLabel(goal)}
                       {statusLabel}

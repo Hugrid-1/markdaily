@@ -1,4 +1,4 @@
-/* ── Daily Journal Pro — design tokens ─────────────────────────────────
+/* ── Markdaily — design tokens ─────────────────────────────────
    Tokens live on `body` (not .djp-root) so Obsidian modals, which mount
    outside the React root, resolve them too. `--djp-accent` is overridden
    inline from settings (AppShell); the value here is only a fallback.
@@ -786,7 +786,7 @@ body.theme-light {
 
 .djp-voice-item.is-active .djp-play-button {
   background: var(--djp-accent);
-  color: #fff;
+  color: var(--djp-on-accent);
 }
 
 .djp-voice-main {
@@ -1894,7 +1894,7 @@ body.theme-light {
 
 .djp-calendar__day.is-selected {
   background: var(--djp-accent);
-  color: #fff;
+  color: var(--djp-on-accent);
 }
 
 .djp-calendar__day:active {
@@ -2086,7 +2086,7 @@ body.theme-light {
   border: 0;
   border-radius: 18px;
   background: var(--djp-accent);
-  color: #fff;
+  color: var(--djp-on-accent);
   font-size: 24px;
   box-shadow: var(--djp-shadow);
   cursor: pointer;
@@ -2229,7 +2229,7 @@ body.theme-light {
 }
 
 .djp-bar,
-.linepath {
+.djp-linepath {
   transform-origin: bottom;
   animation: djp-grow 420ms var(--djp-ease) both;
 }
@@ -2829,21 +2829,42 @@ body.theme-light {
   max-width: 760px;
 }
 
-/* reduced motion */
+/* reduced motion — plugin surfaces only: the React root plus plugin
+   modals, which mount outside .djp-root. Never a bare `.djp-reduced-motion *`:
+   when the class sits on body it would freeze the whole app, including
+   other plugins' animations. */
 
 @media (prefers-reduced-motion: reduce) {
   .djp-root *,
   .djp-root *::before,
-  .djp-root *::after {
+  .djp-root *::after,
+  body .djp-modal *,
+  body .djp-modal *::before,
+  body .djp-modal *::after,
+  body .djp-lightbox *,
+  body .djp-lightbox *::before,
+  body .djp-lightbox *::after,
+  body .djp-close-ritual-modal *,
+  body .djp-close-ritual-modal *::before,
+  body .djp-close-ritual-modal *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
 }
 
-.djp-reduced-motion *,
-.djp-reduced-motion *::before,
-.djp-reduced-motion *::after {
+.djp-root.djp-reduced-motion *,
+.djp-root.djp-reduced-motion *::before,
+.djp-root.djp-reduced-motion *::after,
+body.djp-reduced-motion .djp-modal *,
+body.djp-reduced-motion .djp-modal *::before,
+body.djp-reduced-motion .djp-modal *::after,
+body.djp-reduced-motion .djp-lightbox *,
+body.djp-reduced-motion .djp-lightbox *::before,
+body.djp-reduced-motion .djp-lightbox *::after,
+body.djp-reduced-motion .djp-close-ritual-modal *,
+body.djp-reduced-motion .djp-close-ritual-modal *::before,
+body.djp-reduced-motion .djp-close-ritual-modal *::after {
   animation-duration: 0.01ms !important;
   animation-iteration-count: 1 !important;
   transition-duration: 0.01ms !important;
@@ -3838,7 +3859,7 @@ body.djp-reduced-motion .view-content.djp-nav-enter-back > .djp-root {
 
 .djp-gallery-tab.is-active {
   background: var(--djp-accent);
-  color: #fff;
+  color: var(--djp-on-accent);
 }
 
 .djp-gallery-tab:focus-visible {
@@ -4250,7 +4271,7 @@ body.djp-reduced-motion .view-content.djp-nav-enter-back > .djp-root {
   border: none;
   border-radius: var(--djp-radius-xs);
   background: var(--djp-accent);
-  color: #fff;
+  color: var(--djp-on-accent);
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
@@ -4284,7 +4305,7 @@ body.djp-reduced-motion .view-content.djp-nav-enter-back > .djp-root {
    Iteration 3 — day close ritual, «Огонь дня» (3C)
    ══════════════════════════════════════════════════════════════════════ */
 
-.sr-only {
+.djp-sr-only {
   position: absolute;
   width: 1px;
   height: 1px;

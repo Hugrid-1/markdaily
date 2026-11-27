@@ -1,6 +1,6 @@
 {
-  "name": "daily-journal-pro",
-  "version": "1.3.0",
+  "name": "markdaily",
+  "version": "1.0.0",
   "description": "Daily journal, goals, trackers, media and analytics for Obsidian.",
   "type": "module",
   "main": "main.js",
@@ -11,7 +11,8 @@
     "bundle": "node esbuild.config.mjs production",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "lint": "eslint ."
   },
   "keywords": [
     "obsidian",
@@ -30,8 +31,12 @@
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "esbuild": "^0.24.0",
+    "eslint": "^9.39.5",
+    "eslint-plugin-obsidianmd": "^0.6.0",
     "obsidian": "^1.7.2",
     "typescript": "^5.7.2",
-    "vitest": "^2.1.8"
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^2.1.8",
+    "yaml": "^2.9.1"
   }
 }

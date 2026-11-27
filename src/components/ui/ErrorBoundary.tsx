@@ -1,5 +1,6 @@
 import { Component } from "react";
 import type { ErrorInfo, ReactNode } from "react";
+import { errorMessage } from "../../utils/errors";
 import { Button } from "./Primitives";
 
 interface ErrorBoundaryProps {
@@ -24,7 +25,7 @@ export class ErrorBoundary extends Component<
   override componentDidCatch(error: unknown, info: ErrorInfo): void {
     const message =
       error instanceof Error ? `${error.message}\n${error.stack ?? ""}` : String(error);
-    console.error("Daily Journal Pro view error", message, info);
+    console.error("Markdaily view error", message, info);
     this.setState({ error });
   }
 
@@ -39,7 +40,7 @@ export class ErrorBoundary extends Component<
           {this.props.title ?? "В интерфейсе произошла ошибка"}
         </div>
         <div className="djp-error-boundary__description">
-          {String(this.state.error ?? "")}
+          {errorMessage(this.state.error)}
         </div>
         <Button tone="primary" onClick={() => this.setState({ error: null })}>
           Повторить

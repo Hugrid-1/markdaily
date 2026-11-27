@@ -104,8 +104,8 @@ export abstract class ObsidianReactView extends ItemView {
     const entry = navigator.currentEntry();
     if (typeof entry.scrollTop === "number" && entry.screen === screen) {
       const target = entry.scrollTop;
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => {
           container.scrollTop = target;
         });
       });

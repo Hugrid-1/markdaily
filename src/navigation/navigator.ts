@@ -189,7 +189,7 @@ export class PluginNavigator {
    * i.e. the user is literally looking at it right now. */
   private isScreenVisible(screen: ScreenId): boolean {
     const viewType = SCREEN_VIEW_IDS[screen];
-    const active = this.app.workspace.activeLeaf;
+    const active = this.app.workspace.getMostRecentLeaf();
 
     return !!(
       active &&
@@ -200,13 +200,14 @@ export class PluginNavigator {
 
   /** Reuse an existing leaf of the target type; otherwise replace the
    * current plugin leaf instead of spawning a new tab per transition. */
-  private async showScreen(screen: ScreenId): Promise<void> {    const { workspace } = this.app;
+  private async showScreen(screen: ScreenId): Promise<void> {
+    const { workspace } = this.app;
     const viewType = SCREEN_VIEW_IDS[screen];
 
     const existing = workspace.getLeavesOfType(viewType)[0];
     if (existing) {
       await existing.setViewState({ type: viewType, active: true });
-      workspace.revealLeaf(existing);
+      await workspace.revealLeaf(existing);
       return;
     }
 
@@ -224,7 +225,7 @@ export class PluginNavigator {
     }
 
     await leaf.setViewState({ type: viewType, active: true });
-    workspace.revealLeaf(leaf);
+    await workspace.revealLeaf(leaf);
   }
 }
 

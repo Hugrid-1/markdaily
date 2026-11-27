@@ -67,7 +67,11 @@ import type {
 } from "../types";
 import type { PluginNavigator } from "../navigation/navigator";
 import { cloneSettings, validateSettings } from "../settings/settings-utils";
-import { cloneAudioEntry, normalizeSkips } from "./day-schema";
+import {
+  cloneAudioEntry,
+  dayFromFrontmatter,
+  normalizeSkips,
+} from "./day-schema";
 import {
   normalizeHighlight,
   normalizePhotos,
@@ -212,6 +216,8 @@ export class AppStore {
   private dayMutationQueue: Promise<unknown> = Promise.resolve();
   private flushers = new Set<Flusher>();
   private selfWrites = new Map<string, number>();
+  /** Pending per-date refreshes for externally modified day files. */
+  private externalDayTimers = new Map<string, number>();
   private midnightTimer: number | null = null;
 
   constructor(private readonly options: StoreInitializationOptions) {
@@ -237,7 +243,7 @@ export class AppStore {
       issues: [],
     };
 
-    if (typeof globalThis.window === "undefined") {
+    if (typeof window === "undefined") {
       this.midnightTimer = null;
     } else {
       this.midnightTimer = window.setInterval(
@@ -276,7 +282,7 @@ export class AppStore {
       await this.refreshGalleryIndex();
       this.registerVaultEvents();
     } catch (error) {
-      this.report("Не удалось инициализировать Daily Journal Pro", error);
+      this.report("Не удалось инициализировать Markdaily", error);
     }
   }
 
@@ -285,6 +291,11 @@ export class AppStore {
       window.clearInterval(this.midnightTimer);
       this.midnightTimer = null;
     }
+
+    for (const timer of this.externalDayTimers.values()) {
+      window.clearTimeout(timer);
+    }
+    this.externalDayTimers.clear();
 
     this.flushers.clear();
     this.listeners.clear();
@@ -325,7 +336,9 @@ export class AppStore {
     }
 
     if (firstError !== null) {
-      throw firstError;
+      throw firstError instanceof Error
+        ? firstError
+        : new Error(errorMessage(firstError));
     }
   }
 
@@ -1786,7 +1799,7 @@ export class AppStore {
     file: TFile,
   ): Promise<GoalValues> {
     const cache = this.app.metadataCache.getFileCache(file);
-    const rawValues = cache?.frontmatter?.djp_goals;
+    const rawValues: unknown = cache?.frontmatter?.djp_goals;
     if (rawValues !== undefined) {
       return normalizeGoalValues(rawValues);
     }
@@ -2187,7 +2200,7 @@ export class AppStore {
 
       this.dayFiles.set(info.date, file);
       const cache = this.app.metadataCache.getFileCache(file);
-      const rawValues = cache?.frontmatter?.djp_goals;
+      const rawValues: unknown = cache?.frontmatter?.djp_goals;
       const values =
         rawValues !== undefined
           ? normalizeGoalValues(rawValues)
@@ -2502,10 +2515,11 @@ export class AppStore {
 
   private async yieldUi(): Promise<void> {
     await new Promise<void>((resolve) => {
-      if (typeof globalThis.requestAnimationFrame === "function") {
-        globalThis.requestAnimationFrame(() => resolve());
+      if (typeof window !== "undefined") {
+        window.requestAnimationFrame(() => resolve());
       } else {
-        setTimeout(resolve, 0);
+        // Non-browser environment (unit tests): a microtask yield is enough.
+        queueMicrotask(resolve);
       }
     });
   }
@@ -2541,9 +2555,16 @@ export class AppStore {
 
       const dayInfo = parseDayPath(path, this.settings);
       if (dayInfo) {
-        void this.reloadExternalDay(dayInfo.date).catch((error) => {
-          this.report("Не удалось обновить внешнее изменение", error);
-        });
+        if (dayInfo.date === this.snapshot.selectedDate) {
+          void this.reloadExternalDay(dayInfo.date).catch((error) => {
+            this.report("Не удалось обновить внешнее изменение", error);
+          });
+        } else {
+          // Edits from another device (Obsidian Sync) or an external editor
+          // must reach the stats/gallery/dashboard indexes too, not just
+          // the note that happens to be on screen.
+          this.scheduleIndexedDayRefresh(dayInfo.date, file);
+        }
       }
 
       if (path === normalizePath(goalsConfigPath(this.settings, GOALS_FILE_NAME))) {
@@ -2595,6 +2616,63 @@ export class AppStore {
     this.options.registerEvent(vault.on("create", refresh));
     this.options.registerEvent(vault.on("delete", refresh));
     this.options.registerEvent(vault.on("rename", refresh));
+  }
+
+  /** Debounced per-date refresh for a day file changed outside the plugin.
+   * Rapid successive edits collapse into one read; self-writes never get
+   * here (suppressed by the selfWrites window in the modify handler). */
+  private scheduleIndexedDayRefresh(date: string, file: TFile): void {
+    const pending = this.externalDayTimers.get(date);
+    if (pending !== undefined) {
+      window.clearTimeout(pending);
+    }
+
+    const timer = window.setTimeout(() => {
+      this.externalDayTimers.delete(date);
+      void this.refreshIndexedDay(date, file).catch(() => {
+        // Unreadable file: keep the previously indexed values — a broken
+        // note must not poison the statistics.
+      });
+    }, 400);
+    this.externalDayTimers.set(date, timer);
+  }
+
+  /** Re-index one externally modified day: stats values, skips and the
+   * gallery/dashboard card. The whole-file rescan cannot catch these
+   * (it binds to create/delete/rename and reads through the possibly
+   * stale metadata cache), while this path runs right after Obsidian
+   * has updated the cache for the file it just reported as modified. */
+  private async refreshIndexedDay(date: string, file: TFile): Promise<void> {
+    const content = await this.app.vault.cachedRead(file);
+    const parsed = parseMarkdownDocument(content);
+    if (parsed.parseError) {
+      return;
+    }
+
+    const values = normalizeGoalValues(parsed.frontmatter.djp_goals);
+    const rawMeta = isRecordValue(parsed.frontmatter.djp_meta);
+    const skips =
+      rawMeta && rawMeta.skips !== undefined
+        ? normalizeSkips(rawMeta.skips)
+        : [];
+    const data = dayFromFrontmatter(date, parsed.frontmatter, parsed.body);
+
+    const prevValues = this.statsEntries.get(date);
+    const prevSkips = this.statsSkips.get(date);
+    const changed =
+      prevValues === undefined ||
+      prevSkips === undefined ||
+      JSON.stringify(prevValues) !== JSON.stringify(values) ||
+      JSON.stringify(prevSkips) !== JSON.stringify(skips);
+
+    this.statsEntries.set(date, values);
+    this.statsSkips.set(date, skips);
+    this.dayFiles.set(date, file);
+    this.upsertGalleryCard(this.createCard(date, data));
+
+    if (changed) {
+      this.bumpCalculations();
+    }
   }
 
   private async reloadExternalDay(date: string): Promise<void> {

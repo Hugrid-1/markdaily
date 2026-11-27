@@ -706,7 +706,13 @@ export function wellbeingCorrelation(
   const correlation = covariance / Math.sqrt(varianceX * varianceY);
   const abs = Math.abs(correlation);
   const strength =
-    abs >= 0.7 ? "Сильная" : abs >= 0.4 ? "Заметная" : abs >= 0.2 ? "Слабая" : "Почти нет";
+    abs >= 0.7
+      ? "Сильная"
+      : abs >= 0.4
+        ? "Заметная"
+        : abs >= 0.2
+          ? "Слабая"
+          : "Едва заметная";
   const direction = correlation > 0 ? "прямая" : "обратная";
 
   return {

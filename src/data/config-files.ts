@@ -8,7 +8,7 @@ const GOALS_CONFIG_BODY =
   "# Цели и трекеры\n\nНастройки хранятся во frontmatter этого файла и остаются читаемыми Markdown-документом даже после удаления плагина.\n";
 
 const STATS_CONFIG_BODY =
-  "# Статистика Daily Journal Pro\n\nОписания графиков и их раскладка хранятся во frontmatter этого файла.\n";
+  "# Статистика Markdaily\n\nОписания графиков и их раскладка хранятся во frontmatter этого файла.\n";
 
 async function createIfMissing(
   app: App,

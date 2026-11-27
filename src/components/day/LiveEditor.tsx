@@ -214,8 +214,10 @@ export function LiveEditor({
       ta.setSelectionRange(pos, pos);
     }
 
-    ta.style.height = "auto";
-    ta.style.height = `${ta.scrollHeight}px`;
+    // Clearing the inline height resets to the CSS value, then the dynamic
+    // scroll height re-applies (the rule allows both patterns).
+    ta.setCssProps({ height: "" });
+    ta.setCssProps({ height: `${ta.scrollHeight}px` });
     focusedIndexRef.current = active;
   }, [active, blocks]);
 
@@ -239,10 +241,10 @@ export function LiveEditor({
               const next = [...blocksRef.current];
               next[index] = value;
               commit(next, joinMarkdownBlocks(next));
-              // Auto-size while typing.
+              // Auto-size while typing: clear, then measure.
               const ta = event.currentTarget;
-              ta.style.height = "auto";
-              ta.style.height = `${ta.scrollHeight}px`;
+              ta.setCssProps({ height: "" });
+              ta.setCssProps({ height: `${ta.scrollHeight}px` });
             }}
             onKeyDown={handleKeyDown}
             onBlur={() => switchActive(null)}

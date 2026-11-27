@@ -1,9 +1,10 @@
 {
-  "id": "daily-journal-pro",
-  "name": "Daily Journal Pro",
-  "version": "1.3.0",
-  "minAppVersion": "1.5.0",
+  "id": "markdaily",
+  "name": "Markdaily",
+  "version": "1.0.0",
+  "minAppVersion": "1.7.2",
   "description": "Daily journal with photos, voice notes, goals, trackers, analytics and a searchable gallery. All meaningful data is stored in portable Markdown frontmatter.",
-  "author": "Daily Journal Pro",
+  "author": "Vladimir",
+  "authorUrl": "https://github.com/Hugrid-1",
   "isDesktopOnly": false
 }

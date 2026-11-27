@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
 import type { DayData, Goal } from "../../types";
 import { dayCompletion } from "../../goals/day-completion";
 import { Button } from "../ui/Primitives";
@@ -53,10 +53,10 @@ export function DaySummaryBody({
       setDisplayedRatio(ratio);
       return;
     }
-    const frame = requestAnimationFrame(() => {
-      requestAnimationFrame(() => setDisplayedRatio(ratio));
+    const frame = window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => setDisplayedRatio(ratio));
     });
-    return () => cancelAnimationFrame(frame);
+    return () => window.cancelAnimationFrame(frame);
   }, [ignite, ratio]);
 
   return (
@@ -96,12 +96,10 @@ export function DaySummaryBody({
             <span
               key={goal.id}
               className="djp-day-summary__longterm-badge"
-              style={
-                {
-                  color: goal.color,
-                  borderColor: goal.color,
-                } as CSSProperties
-              }
+              style={{
+                color: goal.color,
+                borderColor: goal.color,
+              }}
             >
               🏆 {goal.name}
             </span>
@@ -171,7 +169,7 @@ export function DaySummary({
       data-day-summary=""
     >
       {/* Итог для скринридеров; декоративные частицы aria-hidden. */}
-      <span className="sr-only" aria-live="polite">
+      <span className="djp-sr-only" aria-live="polite">
         {ignite
           ? `День завершён. Выполнено ${completed} из ${planned} запланированных.`
           : ""}

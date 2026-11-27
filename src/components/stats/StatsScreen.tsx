@@ -376,19 +376,16 @@ export function StatsScreen(): ReactNode {
       });
     };
 
-    globalThis.document.addEventListener("pointermove", handleMove, {
+    activeDocument.addEventListener("pointermove", handleMove, {
       passive: false,
     });
-    globalThis.document.addEventListener("pointerup", handlePointerUp);
-    globalThis.document.addEventListener("pointercancel", handlePointerUp);
+    activeDocument.addEventListener("pointerup", handlePointerUp);
+    activeDocument.addEventListener("pointercancel", handlePointerUp);
 
     return () => {
-      globalThis.document.removeEventListener("pointermove", handleMove);
-      globalThis.document.removeEventListener("pointerup", handlePointerUp);
-      globalThis.document.removeEventListener(
-        "pointercancel",
-        handlePointerUp,
-      );
+      activeDocument.removeEventListener("pointermove", handleMove);
+      activeDocument.removeEventListener("pointerup", handlePointerUp);
+      activeDocument.removeEventListener("pointercancel", handlePointerUp);
     };
   }, [layouts, store]);
 

@@ -15,7 +15,7 @@ export class DayView extends ObsidianReactView {
   }
 
   override getDisplayText(): string {
-    return "Daily Journal Pro — день";
+    return "Markdaily — день";
   }
 
   override getIcon(): string {

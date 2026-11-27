@@ -243,7 +243,7 @@ export function LineChart({
         d={`${path} L ${points.at(-1)?.x ?? PLOT_LEFT} ${PLOT_BOTTOM} L ${points[0]?.x ?? PLOT_LEFT} ${PLOT_BOTTOM} Z`}
         fill={color}
         opacity="0.13"
-        className="linepath"
+        className="djp-linepath"
       />
 
       <path
@@ -253,7 +253,7 @@ export function LineChart({
         fill="none"
         strokeLinejoin="round"
         strokeLinecap="round"
-        className="linepath"
+        className="djp-linepath"
       />
 
       {points.map((point) => {
@@ -269,11 +269,9 @@ export function LineChart({
             stroke="var(--djp-surface)"
             strokeWidth="2"
             className="djp-chart-point"
-            style={
-              {
-                animationDelay: `${point.index * 12}ms`,
-              } as CSSProperties
-            }
+            style={{
+              animationDelay: `${point.index * 12}ms`,
+            }}
             onClick={() =>
               setSelected((current) => (current === point.index ? null : point.index))
             }
@@ -378,11 +376,9 @@ export function BarChart({
               fill={color}
               className="djp-bar djp-chart-point"
               opacity={isActive ? 1 : bucket.total === 0 ? 0.2 : 0.85}
-              style={
-                {
-                  animationDelay: `${index * 12}ms`,
-                } as CSSProperties
-              }
+              style={{
+                animationDelay: `${index * 12}ms`,
+              }}
               onClick={() =>
                 setSelected((current) => (current === index ? null : index))
               }

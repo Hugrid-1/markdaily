@@ -49,11 +49,11 @@ export function MarkdownPreview({
           return;
         }
         console.error("Markdown preview failed", error);
-        const fallback = document.createElement("div");
-        fallback.className = "djp-markdown-preview__fallback";
-        fallback.textContent = "Не удалось отобразить запись";
         el.textContent = "";
-        el.appendChild(fallback);
+        el.createDiv({
+          cls: "djp-markdown-preview__fallback",
+          text: "Не удалось отобразить запись",
+        });
       });
 
     return () => {

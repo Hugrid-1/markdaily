@@ -18,7 +18,7 @@ export interface StatsFileContents {
 }
 
 const STATS_CONFIG_BODY =
-  "# Статистика Daily Journal Pro\n\nОписания графиков и их раскладка хранятся во frontmatter этого файла.\n";
+  "# Статистика Markdaily\n\nОписания графиков и их раскладка хранятся во frontmatter этого файла.\n";
 
 export class StatsRepository {
   constructor(
