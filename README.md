@@ -1,79 +1,62 @@
-# Daily Journal Pro
+# Markdaily
 
-Ежедневный дневник для Obsidian с фото, голосовыми заметками, целями, трекерами,
-статистикой и галереей. Интерфейс построен на React 18, данные — на portable
-Markdown и frontmatter.
+A daily journal for Obsidian with photos, voice notes, goals, trackers,
+analytics and a searchable gallery. Built on React 18; all meaningful data is
+stored in portable Markdown frontmatter.
 
-## Установка из исходников
+[English](README.md) · [Русский](README.ru.md)
 
-```bash
-npm install
-npm run build
-```
+> The plugin interface is currently in Russian. English UI is planned.
 
-Скопируйте файлы в папку плагина тестового vault:
+## Screenshots
 
-```text
-<vault>/.obsidian/plugins/daily-journal-pro/
-├── main.js
-├── manifest.json
-└── styles.css
-```
+| Dashboard | Day |
+| --- | --- |
+| ![Dashboard with quick actions and note cards](images/dashboard.png) | ![Day screen with journal, goals and wellbeing](images/day.png) |
+| **Goals** | **Statistics** |
+| ![Goal cards: counters, check-offs, skips](images/day-goals.png) | ![Charts with periods and correlation](images/stats.png) |
 
-Включите **Daily Journal Pro** в Settings → Community plugins.
+## Features
 
-## Команды сборки
+- **Day screen** — free-text journal with a live Markdown editor, photo
+  attachments, voice recording, mood and energy, and a «close the day» ritual
+  with a summary (goal ring, flame, highlight of the day).
+- **Goals and trackers** — binary check-offs, time/currency/enum trackers,
+  counters with targets, and long-term goals with deadlines, pace projection
+  and milestones. Schedules: daily, specific weekdays or N times per week.
+  «Not today» skips and goal revisions (a target change applies from a date)
+  keep history and streaks honest.
+- **Statistics** — line, bar, heatmap and ring charts over 7/14/30/90/365 days
+  or all time, with per-day, weekly and monthly aggregation. Correlation
+  between mood and goal completion (Pearson, last 90 days).
+- **Gallery** — day cards with photo mosaics, a masonry photo feed grouped by
+  date, a year mosaic, and a fullscreen lightbox with swipe and zoom.
+- **Navigation** — in-plugin screen history with a sticky Back/Home header,
+  scroll restore and directional transitions.
 
-```bash
-npm run dev        # watch-сборка main.js
-npm run build      # typecheck + tests + production bundle
-npm run typecheck  # tsc --noEmit
-npm test           # unit-тесты Vitest
-npm run bundle     # только production esbuild
-```
+## Installation
 
-## Основные команды Obsidian
+From the Obsidian community plugins directory (once listed): search for
+**Markdaily** in Settings → Community plugins.
 
-- Daily Journal Pro: Открыть главную страницу;
-- Daily Journal Pro: Открыть сегодняшний день;
-- Daily Journal Pro: Открыть галерею;
-- Daily Journal Pro: Открыть статистику;
-- Daily Journal Pro: Открыть страницу целей;
-- Daily Journal Pro: Настроить цели и трекеры.
+Manually:
 
-Боковая лента Obsidian открывает главную страницу плагина.
+1. Download `main.js`, `manifest.json` and `styles.css` from the
+   [latest GitHub release](../../releases/latest).
+2. Put them into `<vault>/.obsidian/plugins/markdaily/`.
+3. Enable **Markdaily** in Settings → Community plugins.
 
-## Главная страница
+## Data format
 
-Ribbon-кнопка открывает главный экран Daily Journal Pro:
-
-- большая зелёная кнопка «Сегодняшняя заметка»;
-- рядом равные по высоте кнопки «Статистика», «Цели» и «Галерея» — «Цели»
-  ведёт на подробную страницу целей;
-- строка поиска;
-- фильтр периода «от» и «до»;
-- карточки ежедневных заметок с датой, днём недели и первыми 10 словами.
-
-Клик по карточке открывает выбранный день.
-
-## Структура данных
-
-### День
-
-```text
-Journal/YYYY/MM/YYYY-MM-DD.md
-```
-
-Пример:
+Days live in `Journal/YYYY/MM/YYYY-MM-DD.md` (folder is configurable):
 
 ```yaml
 ---
-djp_version: 1
+djp_version: 2
 djp_date: 2026-11-23
 djp_goals:
   wakeup: "07:30"
   workout: 3
-  water: 6
   no_smoking: true
 djp_media:
   photos:
@@ -87,157 +70,44 @@ djp_meta:
   updatedAt: "2026-11-23T08:05:00.000Z"
 ---
 
-Свободный текст дневника.
+Free-form journal text.
 ```
 
-Все служебные значения находятся в frontmatter. После отключения плагина заметка
-остаётся обычным Markdown-файлом: текст, значения целей и ссылки на медиа
-остаются в документе.
+All plugin state lives in frontmatter and wiki-links. If you disable or
+remove the plugin, every note remains an ordinary Markdown file: text, goal
+values and media links stay in place. Goal keys in `djp_goals` are stable
+identifiers, not display names, so renaming a goal never breaks history.
+Mood and energy are stored as system goal values `djp_mood` and `djp_energy`
+(numbers 1–5).
 
-Ключи `djp_goals` — стабильные идентификаторы целей, а не их названия. Поэтому
-переименование цели не портит историю. Настроение и энергия хранятся там же —
-как значения системных целей `djp_mood` и `djp_energy` (числа 1–5).
+Goal configuration is stored in `Journal/_config/goals.md`, chart
+configuration and dashboard layout in `Journal/_config/stats.md` — both as
+readable frontmatter you can edit by hand.
 
-## Самочувствие и завершение дня
+Photos and audio are copied into `attachments/YYYY/MM/`. Deleting media
+offers «unlink from day» (the file stays) and «delete file» (the plugin
+checks for other Markdown references and moves the file to the Obsidian
+trash).
 
-На экране дня есть секция «Самочувствие»: два ряда по 5 кнопок — настроение
-(😞…🤩) и энергия. Значение ставится одним тапом, повторный тап снимает его.
+## Mobile
 
-Внизу экрана — кнопка «Завершить день». Она фиксирует заметку:
+`isDesktopOnly` is `false`. Photo capture uses a file input (with camera
+capture where the platform supports it) and audio recording uses
+MediaRecorder; when the WebView denies microphone access, the plugin falls
+back to importing an `audio/*` file. The UI is designed for 360 px logical
+width with 44 px touch targets; swipe and long-press are Pointer Events.
 
-- в `djp_meta.closedAt` записывается время закрытия;
-- текст, цели и самочувствие переходят в режим только для чтения;
-- сверху появляется сводка дня: кольцо выполнения целей, настроение/энергия,
-  количество фото и аудио;
-- кнопка «Изменить» в сводке снова открывает день (с подтверждением).
+## Development
 
-Данные при этом не блокируются физически: файл остаётся обычным Markdown.
-Закрытые дни помечаются галочкой в галерее и на главной странице.
-
-На странице статистики корреляция «настроение vs выполнение» показывает
-коэффициент Пирсона между отметками настроения и долей выполненных целей
-за последние 90 дней.
-
-### Цели и трекеры
-
-```text
-Journal/_config/goals.md
+```bash
+npm install
+npm run dev        # watch build of main.js
+npm run build      # typecheck + tests + production bundle
+npm test           # unit tests (Vitest)
+npm run lint       # official Obsidian plugin guidelines (eslint-plugin-obsidianmd)
 ```
 
-Frontmatter содержит `djp_goals`. Поддерживаемые типы:
+## License
 
-- `binary` — да/нет. Может быть `input: toggle` или `input: time`;
-- `counter` — число с целевым значением и шагом;
-- `tracker` — числовой учёт без цели. Формат данных: `format: number`,
-  `time` (минуты, ввод через модалку длительности), `money` (число + валюта)
-  или `enum` (настраиваемый список значений, выбор одним тапом);
-- `goal` — долгосрочная цель «объём к дате»: суммарный `target`, дедлайн
-  (`deadline`), прогресс-бар с оставшимися днями и сравнением нужного и
-  фактического темпа.
-
-У каждой цели есть `status`: `active`, `done` (закрыта как выполненная) или
-`archived`. Закрытую или заархивированную цель можно возобновить с теми же
-настройками — история значений сохраняется и снова попадает в статистику.
-Статусы и подробная страница целей: кнопка «★ Цели» на главной странице или
-кнопка «Полная страница целей →» в модалке настройки.
-
-Тип цели после создания не меняется, чтобы история не начала
-интерпретироваться некорректно.
-
-#### Расписание
-
-Поле `schedule` задаёт, в какие дни цель вообще ожидается:
-
-- `{ kind: daily }` — каждый день;
-- `{ kind: weekdays, days: [1, 3, 5] }` — конкретные дни недели (1 = Пн … 7 = Вс);
-- `{ kind: timesPerWeek, times: 3 }` — N раз в неделю в любые дни.
-
-Незапланированный день не портит статистику: он исключается из знаменателя
-процента выполнения и не обрывает стрик. На экране дня такая карточка помечена
-«не по расписанию», но ввод остаётся доступным. Для `timesPerWeek` стрик
-считается по неделям: подряд идут недели, в которых цель выполнена нужное
-число раз; текущая неполная неделя засчитывается только если уже набрано
-достаточно.
-
-### Графики и раскладка
-
-```text
-Journal/_config/stats.md
-```
-
-Frontmatter содержит `djp_charts` и `djp_layout`. Удаление графика не удаляет
-данные целей.
-
-### Медиа
-
-Фото и аудио копируются в:
-
-```text
-attachments/YYYY/MM/
-```
-
-Имя корневой папки настраивается. Смена папки влияет только на новые файлы;
-старые wiki-ссылки не переписываются автоматически.
-
-Удаление имеет два режима:
-
-- **Отвязать от дня** — убирает ссылку из заметки, файл остаётся;
-- **Удалить файл** — ищет другие Markdown-ссылки, затем удаляет файл в корзину
-  Obsidian. Если файл используется elsewhere, плагин не удаляет его физически.
-
-## Статистика
-
-Периоды задаются числом дней: 7, 14, 30, 90, 365 или «всё время».
-На странице статистики есть быстрая кнопка применения одного периода сразу
-ко всем графикам.
-
-Правила нормализации:
-
-- binary toggle: `true` = 1, иначе 0;
-- binary time: выполненный день имеет валидное время `HH:mm`, график использует
-  минуты от полуночи;
-- counter: выполнен, если значение не меньше target;
-- tracker `number`/`money`: выполнен, если значение больше нуля; `time` —
-  минуты, `enum` — выполнен, если выбрано любое значение списка;
-- отсутствующий день считается невыполненным;
-- будущие даты не попадают в знаменатель процента;
-- дни вне расписания цели исключаются из процента и стрика (см. «Расписание»).
-
-Heatmap всегда показывает ежедневные значения. Line и bar агрегируют дни, недели
-или месяцы выбранной агрегацией. Ring показывает долю выполненных дней. Для
-трекера без цели ring показывает долю активных дней.
-
-Агрегация `sum` для целей `binary/input: time` автоматически заменяется на
-среднее время, потому что суммирование часов не имеет содержательного смысла.
-
-## Android
-
-`manifest.json` имеет `isDesktopOnly: false`, но реальные мобильные API нужно
-проверять на устройстве:
-
-- фото: `<input type="file" accept="image/*">` и отдельный выбор камеры через
-  `capture="environment"`, если система поддерживает;
-- аудио: MediaRecorder + getUserMedia;
-- при недоступности встроенного микрофона: импорт `audio/*` или запись во
-  внешнем Android-приложении и последующий выбор файла;
-- интерфейс протестирован на логической ширине 360 px, touch targets не меньше
-  44 px, swipe и long-press реализованы через Pointer Events;
-- вибрация вызывается только если `navigator.vibrate` доступен и настройка
-  включена.
-
-## Ограничения v1.0
-
-- После удаления плагина wiki-ссылки на медиа остаются во frontmatter, но
-  интерактивная галерея, плеер, drag-сортировка и графики требуют плагина.
-- MediaRecorder может быть недоступен из-за политики безопасности WebView или
-  отказа в разрешении Android. В этом случае используется файловый fallback.
-- Изменение папок `Journal` или `attachments` не выполняет автоматическую
-  миграцию старых файлов. Это сделано сознательно, чтобы плагин не перемещал
-  чужие vault-данные без отдельной миграционной операции.
-- Исторические цели пересчитываются по текущим target/step. Для принципиально
-  разных исторических нормативов лучше создать новую цель и заархивировать
-  старую.
-- Цели из старых версий с полем `archived: true` автоматически мигрируют в
-  `status: archived` при первой загрузке конфигурации.
-- Прогресс долгосрочной цели считается как сумма дневных значений по всем
-  заметкам; закрыть её как выполненную можно вручную на странице целей.
+[MIT](LICENSE). Bundled dependencies: React and ReactDOM
+([MIT](https://github.com/facebook/react/blob/main/LICENSE)).
