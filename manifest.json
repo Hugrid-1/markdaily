@@ -1,7 +1,7 @@
 {
   "id": "markdaily",
   "name": "Markdaily",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "minAppVersion": "1.7.2",
   "description": "Daily journal with photos, voice notes, goals, trackers, analytics and a searchable gallery. All meaningful data is stored in portable Markdown frontmatter.",
   "author": "Vladimir",

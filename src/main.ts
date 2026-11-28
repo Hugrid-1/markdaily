@@ -1,4 +1,4 @@
-import { getLanguage, Notice, Plugin } from "obsidian";
+import { moment, Notice, Plugin } from "obsidian";
 import {
   DAY_VIEW_ID,
   DASHBOARD_VIEW_ID,
@@ -27,7 +27,9 @@ import { resolveLocale, setLocale, t } from "./i18n";
 /** Obsidian's getLanguage() exists since 1.8.7; the manifest allows
  * older apps, so the export is feature-detected at runtime. */
 function detectedAppLanguage(): string {
-  return typeof getLanguage === "function" ? getLanguage() : "en";
+  // moment's locale mirrors the app interface language and is available
+  // in every app version the manifest allows (getLanguage is 1.8.7+).
+  return moment.locale() || "en";
 }
 
 /** Tab/view types the plugin owns — remounted on a language switch so
@@ -121,7 +123,6 @@ export default class Markdaily extends Plugin {
       }
     }
 
-    this.settingTab?.display();
   }
 
   private registerCommands(): void {

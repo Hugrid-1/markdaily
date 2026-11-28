@@ -112,10 +112,6 @@ export function DashboardScreen({
         <button
           type="button"
           className="djp-hero-primary"
-          style={{
-            backgroundColor: "#35c885",
-            color: "#07281a",
-          }}
           onClick={() => onOpenDay(snapshot.today)}
         >
           <span className="djp-hero-primary__icon" aria-hidden="true">

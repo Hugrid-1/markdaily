@@ -2644,7 +2644,7 @@ em.djp-metric-delta.is-down {
   border: 0;
   border-radius: 20px;
   padding: 18px 22px;
-  background-color: #35c885 !important;
+  background-color: #35c885;
   color: #07281a;
   box-shadow: var(--djp-shadow-sm);
   cursor: pointer;
@@ -4070,23 +4070,6 @@ body.djp-reduced-motion .view-content.djp-nav-enter-back > .djp-root {
   text-transform: capitalize;
 }
 
-.djp-photo-feed {
-  column-count: 2;
-  column-gap: 8px;
-}
-
-@media (min-width: 760px) {
-  .djp-photo-feed {
-    column-count: 3;
-  }
-}
-
-@media (min-width: 1200px) {
-  .djp-photo-feed {
-    column-count: 4;
-  }
-}
-
 .djp-photo-tile {
   position: relative;
   display: block;
@@ -4968,23 +4951,6 @@ body.djp-reduced-motion .djp-day-summary.is-ignite,
   border-radius: var(--djp-radius-full);
   background: var(--djp-surface-2);
   flex: 0 0 auto;
-}
-
-.djp-photo-feed {
-  column-count: 2;
-  column-gap: 14px;
-}
-
-@media (min-width: 760px) {
-  .djp-photo-feed {
-    column-count: 3;
-  }
-}
-
-@media (min-width: 1400px) {
-  .djp-photo-feed {
-    column-count: 4;
-  }
 }
 
 .djp-photo-tile {
