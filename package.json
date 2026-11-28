@@ -1,6 +1,6 @@
 {
   "name": "markdaily",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Daily journal, goals, trackers, media and analytics for Obsidian.",
   "type": "module",
   "main": "main.js",

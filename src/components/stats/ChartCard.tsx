@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { Chart, Goal } from "../../types";
 import type { ChartCalculationResult } from "../../stats/calculate";
-import { plural } from "../../utils/date";
+import { plural, formatShortDate } from "../../utils/date";
 import { useDjpContext } from "../ui/DjpProvider";
 import { Button, EmptyState, IconButton, Skeleton, StatusPill } from "../ui/Primitives";
 import { ProgressRing } from "../ui/ProgressRing";
@@ -85,6 +85,14 @@ export function ChartCard({
   const color = chart.color ?? goal?.color ?? "var(--djp-accent)";
   const title = chart.title || goal?.name || "График без цели";
 
+  // The period window can be wider than the goal's life: days before the
+  // goal's start are not chart points at all. Without this hint a short
+  // plotted range reads like a broken period filter.
+  const goalStartHint =
+    goal?.start && result && goal.start > result.windowStart
+      ? ` · цель с ${formatShortDate(goal.start)}`
+      : "";
+
   return (
     <section className="djp-chart-card" aria-label={title}>
       <header className="djp-chart-card__header">
@@ -96,6 +104,7 @@ export function ChartCard({
             <div className="djp-chart-card__title">{title}</div>
             <div className="djp-chart-card__meta">
               {periodLabel(chart)} · {aggregationLabel(chart.aggregation)}
+              {goalStartHint}
             </div>
           </div>
         </div>

@@ -116,7 +116,12 @@ describe("statistics", () => {
     const result = calculateChart(started, chart, entries, "2026-11-23", "2026-11-18");
 
     expect(result.daily).toHaveLength(1);
-    expect(result.daily[0]?.date).toBe("2026-11-23");
+    const firstPoint = result.daily[0]?.date;
+    expect(firstPoint).toBe("2026-11-23");
+    // The requested window is wider than the goal's life — the UI uses
+    // windowStart to hint «цель с …» instead of looking like a broken filter.
+    expect(result.windowStart).toBe("2026-11-17");
+    expect(firstPoint !== undefined && firstPoint > result.windowStart).toBe(true);
   });
 
   it("skipped days leave the denominator but do not break the streak", () => {

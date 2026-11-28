@@ -278,11 +278,63 @@ export class AppStore {
         await this.journal.ensureFolder(this.settings.attachmentsFolder);
       }
 
-      await Promise.all([this.reloadGoals(), this.reloadStats()]);
+      await this.loadConfigsWithRetry();
       await this.refreshGalleryIndex();
       this.registerVaultEvents();
     } catch (error) {
       this.report("Не удалось инициализировать Markdaily", error);
+    }
+  }
+
+  /** Reload goals.md/stats.md after app startup. On cold boots the vault
+   * index may not know the config files yet (files exist on disk but
+   * getAbstractFileByPath returns null), so each attempt first waits for
+   * the paths to appear in the index before reading them. */
+  private async loadConfigsWithRetry(): Promise<void> {
+    const goalsPath = normalizePath(
+      goalsConfigPath(this.settings, GOALS_FILE_NAME),
+    );
+    const statsPath = normalizePath(
+      goalsConfigPath(this.settings, STATS_FILE_NAME),
+    );
+
+    let lastError: unknown = null;
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      if (attempt > 0) {
+        await Promise.all([
+          this.waitForIndexedPath(goalsPath, 4_000),
+          this.waitForIndexedPath(statsPath, 4_000),
+        ]);
+      }
+      try {
+        await Promise.all([this.reloadGoals(), this.reloadStats()]);
+        return;
+      } catch (error) {
+        lastError = error;
+      }
+    }
+    throw lastError instanceof Error
+      ? lastError
+      : new Error(errorMessage(lastError));
+  }
+
+  /** Poll the vault index for a path (files copied into the vault while
+   * Obsidian is booting can take seconds to register). */
+  private async waitForIndexedPath(
+    path: string,
+    timeoutMs: number,
+  ): Promise<boolean> {
+    const deadline = Date.now() + timeoutMs;
+    for (;;) {
+      if (this.app.vault.getAbstractFileByPath(path) instanceof TFile) {
+        return true;
+      }
+      if (Date.now() >= deadline) {
+        return false;
+      }
+      await new Promise<void>((resolve) => {
+        window.setTimeout(resolve, 250);
+      });
     }
   }
 

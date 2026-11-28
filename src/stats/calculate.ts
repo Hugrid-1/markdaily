@@ -93,6 +93,9 @@ export interface ChartCalculationResult {
   summary: ChartSummary;
   hasData: boolean;
   warnings: string[];
+  /** First date of the requested period window (may predate the goal's
+   * start — the plotted range can be shorter than the window). */
+  windowStart: string;
 }
 
 function numericGoalValue(goal: Goal, value: GoalValue | null): number {
@@ -526,6 +529,7 @@ export function calculateChart(
     },
     hasData,
     warnings,
+    windowStart: dates[0] ?? today,
   };
 }
 
