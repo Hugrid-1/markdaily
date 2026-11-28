@@ -299,6 +299,10 @@ export function DayScreen(): ReactNode {
             Повторить
           </Button>
         </div>
+      ) : day?.status === "error" && data !== null ? (
+        <div className="djp-day-error is-warning" role="alert">
+          {day.error ?? "Не удалось прочитать внешнее изменение"}
+        </div>
       ) : data === null ? (
         <div className="djp-day-skeleton">
           <Skeleton lines={3} />

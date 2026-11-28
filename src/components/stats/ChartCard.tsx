@@ -2,12 +2,15 @@ import type { ReactNode } from "react";
 import type { Chart, Goal } from "../../types";
 import type { ChartCalculationResult } from "../../stats/calculate";
 import { plural, formatShortDate } from "../../utils/date";
-import { useDjpContext } from "../ui/DjpProvider";
+import { formatNumber } from "../../utils/numbers";
+import { formatPercentDelta, formatValueDelta } from "../../stats/delta";
+import { useAppSnapshot, useDjpContext } from "../ui/DjpProvider";
 import { Button, EmptyState, IconButton, Skeleton, StatusPill } from "../ui/Primitives";
 import { ProgressRing } from "../ui/ProgressRing";
 import { BarChart, Heatmap, LineChart } from "./ChartVisualizations";
 import { openChartEditor } from "./ChartEditor";
 import { openDjpModal } from "../ui/Modal";
+import { cn } from "../../utils/classnames";
 
 interface ChartCardProps {
   chart: Chart;
@@ -15,6 +18,23 @@ interface ChartCardProps {
   result: ChartCalculationResult | null;
   loading: boolean;
   error: string | null;
+}
+
+function MetricDelta({ value }: { value: string }): ReactNode {
+  if (!value) {
+    return null;
+  }
+  return (
+    <em
+      className={cn(
+        "djp-metric-delta",
+        value.startsWith("▲") && "is-up",
+        value.startsWith("▼") && "is-down",
+      )}
+    >
+      {value}
+    </em>
+  );
 }
 
 function periodLabel(chart: Chart): string {
@@ -48,6 +68,24 @@ function aggregationLabel(aggregation: Chart["aggregation"]): string {
   return "подряд";
 }
 
+function totalDeltaFormat(goal: Goal): (value: number) => string {
+  return (value) =>
+    goal.type === "binary"
+      ? plural(Math.round(value), ["день", "дня", "дней"])
+      : goal.unit
+        ? `${formatNumber(value)} ${goal.unit}`
+        : formatNumber(value);
+}
+
+function averageDeltaFormat(goal: Goal): (value: number) => string {
+  return (value) =>
+    goal.type === "binary"
+      ? `${Math.round(value * 100)} п.п.`
+      : goal.unit
+        ? `${formatNumber(value)} ${goal.unit}`
+        : formatNumber(value);
+}
+
 export function ChartCard({
   chart,
   goal,
@@ -56,6 +94,7 @@ export function ChartCard({
   error,
 }: ChartCardProps): ReactNode {
   const { store } = useDjpContext();
+  const snapshot = useAppSnapshot();
 
   const confirmDelete = (): void => {
     openDjpModal(store, "Удалить график?", (close) => (
@@ -145,12 +184,19 @@ export function ChartCard({
         <Skeleton lines={5} />
       ) : (
         <>
-          <div className="djp-chart-card__visual">
+          <div
+            className={cn(
+              "djp-chart-card__visual",
+              chart.type === "heatmap" && "djp-chart-card__visual--heatmap",
+            )}
+          >
           {chart.type === "heatmap" ? (
             <Heatmap
-              points={Array.isArray(result.daily) ? result.daily : []}
+              calendar={result.calendar}
               goal={goal}
               color={color}
+              today={snapshot.today}
+              truncated={result.calendarTruncated}
             />
           ) : null}
 
@@ -202,16 +248,36 @@ export function ChartCard({
                 {Math.round(result.summary.completionPercent)}%
               </strong>
               <small>выполнение</small>
+              <MetricDelta
+                value={formatPercentDelta(
+                  result.summary.completionPercent,
+                  result.previous?.completionPercent ?? null,
+                )}
+              />
             </div>
             <div className="djp-summary-metric">
               <span>∑</span>
               <strong>{result.summary.totalDisplay}</strong>
               <small>итог</small>
+              <MetricDelta
+                value={formatValueDelta(
+                  result.summary.totalNumeric,
+                  result.previous?.totalNumeric ?? null,
+                  totalDeltaFormat(goal),
+                )}
+              />
             </div>
             <div className="djp-summary-metric">
               <span>↑</span>
               <strong>{result.summary.averageDisplay}</strong>
               <small>среднее</small>
+              <MetricDelta
+                value={formatValueDelta(
+                  result.summary.averageNumeric,
+                  result.previous?.averageNumeric ?? null,
+                  averageDeltaFormat(goal),
+                )}
+              />
             </div>
             <div className="djp-summary-metric">
               <span>★</span>

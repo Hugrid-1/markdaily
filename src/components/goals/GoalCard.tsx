@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { Notice } from "obsidian";
 import type { Goal, GoalValue } from "../../types";
@@ -53,7 +53,15 @@ function GoalValuePanel({
     String(Math.round(initial * 100) / 100),
   );
   const [busy, setBusy] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
   const step = goal.step && goal.step > 0 ? goal.step : 1;
+
+  // The current value comes pre-selected: typing replaces it instead of
+  // appending («7», then «3» used to turn into 73).
+  useEffect(() => {
+    inputRef.current?.focus();
+    inputRef.current?.select();
+  }, []);
 
   const parsed = (): number | null => {
     const normalized = Number(input.trim().replace(",", "."));
@@ -75,6 +83,11 @@ function GoalValuePanel({
     try {
       await onSave(value);
       close();
+    } catch (error) {
+      new Notice(
+        `Не удалось сохранить значение: ${errorMessage(error)}`,
+        8_000,
+      );
     } finally {
       setBusy(false);
     }
@@ -85,6 +98,7 @@ function GoalValuePanel({
       <label className="djp-field">
         <span>Значение</span>
         <input
+          ref={inputRef}
           className="djp-input"
           inputMode="decimal"
           value={input}

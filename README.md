@@ -20,15 +20,20 @@ stored in portable Markdown frontmatter.
 
 - **Day screen** — free-text journal with a live Markdown editor, photo
   attachments, voice recording, mood and energy, and a «close the day» ritual
-  with a summary (goal ring, flame, highlight of the day).
+  with a summary (goal ring, animated canvas flame, highlight of the day).
 - **Goals and trackers** — binary check-offs, time/currency/enum trackers,
   counters with targets, and long-term goals with deadlines, pace projection
   and milestones. Schedules: daily, specific weekdays or N times per week.
   «Not today» skips and goal revisions (a target change applies from a date)
-  keep history and streaks honest.
+  keep history and streaks honest. Values logged before a goal's start date
+  (backfill) count toward charts, streaks and the day ring.
 - **Statistics** — line, bar, heatmap and ring charts over 7/14/30/90/365 days
-  or all time, with per-day, weekly and monthly aggregation. Correlation
-  between mood and goal completion (Pearson, last 90 days).
+  or all time, with per-day, monthly or yearly buckets. Heatmap cells size
+  themselves from the card so the grid fills it instead of hugging the left
+  edge. Every chart shows a delta against the previous window of the same
+  length, and a period digest card sums up completion, perfect days,
+  journaling streaks, mood and energy. Correlation between mood and goal
+  completion (Pearson, last 90 days).
 - **Gallery** — day cards with photo mosaics, a masonry photo feed grouped by
   date, a year mosaic, and a fullscreen lightbox with swipe and zoom.
 - **Navigation** — in-plugin screen history with a sticky Back/Home header,

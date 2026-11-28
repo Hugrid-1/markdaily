@@ -560,6 +560,16 @@ body.theme-light {
   text-align: center;
 }
 
+/* warning variant: stale view after an unreadable external edit */
+.djp-day-error.is-warning {
+  display: block;
+  padding: 10px 12px;
+  color: var(--color-yellow);
+  background: rgba(230, 162, 60, 0.1);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
 .djp-section {
   margin-top: 8px;
 }
@@ -620,6 +630,21 @@ body.theme-light {
 .djp-media-toolbar .djp-button,
 .djp-recorder-actions .djp-button {
   flex: 1;
+}
+
+/* Narrow phones: let the media buttons wrap instead of clipping
+   «Внешний диктофон». */
+@media (max-width: 480px) {
+  .djp-media-toolbar,
+  .djp-recorder-actions {
+    flex-wrap: wrap;
+  }
+
+  .djp-media-toolbar .djp-button,
+  .djp-recorder-actions .djp-button {
+    flex: 1 1 auto;
+    white-space: normal;
+  }
 }
 
 .djp-photo-empty {
@@ -2243,35 +2268,79 @@ body.theme-light {
   width: 100%;
   height: 100%;
   min-height: 90px;
+  display: flex;
+  flex-direction: column;
   overflow: auto;
   padding: 6px 2px 2px;
 }
 
+/* Cells are sized from the measured card area (see heatmap-layout.ts);
+   margin auto centers the grid and degrades to safe start-alignment
+   when the grid overflows into scrolling. */
 .djp-heatmap {
   display: grid;
-  grid-auto-flow: column;
-  grid-template-rows: repeat(7, minmax(12px, 1fr));
-  gap: 3px;
+  margin: auto;
   width: max-content;
-  min-height: calc(100% - 8px);
-  align-content: center;
 }
 
 .djp-heatmap-cell {
-  width: 12px;
-  min-height: 12px;
-  border-radius: 3px;
+  width: var(--djp-heat-cell, 12px);
+  height: var(--djp-heat-cell, 12px);
+  border-radius: max(2px, calc(var(--djp-heat-cell, 12px) * 0.2));
   background: var(--djp-surface-2);
+  /* Hairline in the card surface colour: neighbours never blend. */
+  box-shadow: 0 0 0 1px var(--djp-surface-3);
   animation: djp-fade 180ms var(--djp-ease) both;
-}
-
-.djp-heatmap-cell.is-blank {
-  background: transparent;
-  animation: none;
 }
 
 .djp-heatmap-cell.is-complete {
   background: color-mix(in srgb, var(--djp-heat-color) calc(var(--heat-intensity) * 100%), var(--djp-surface-2));
+}
+
+.djp-heatmap-cell.is-unplanned {
+  background: var(--djp-surface-3);
+  opacity: 0.45;
+}
+
+.djp-heatmap-cell.is-skipped {
+  background: transparent;
+  border: 1.5px dashed var(--djp-surface-3);
+  box-shadow: none;
+}
+
+.djp-heatmap-cell.is-today {
+  box-shadow:
+    inset 0 0 0 2px var(--djp-heat-color),
+    0 0 0 1px var(--djp-surface-3);
+}
+
+.djp-heatmap-cell.is-selected {
+  outline: 2px solid var(--djp-accent);
+  outline-offset: 1px;
+}
+
+.djp-heatmap-note {
+  flex: 0 0 auto;
+  padding: 4px 4px 0;
+  font-size: 10.5px;
+  color: var(--text-faint);
+}
+
+.djp-heatmap-caption {
+  flex: 0 0 auto;
+  padding: 6px 4px 2px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+/* Heatmaps breathe even inside the compact mobile list and on the goal
+   detail page, where nothing else constrains the visual height. */
+.djp-chart-card__visual--heatmap {
+  min-height: 200px;
+}
+
+.djp-goal-detail .djp-heatmap-wrap {
+  min-height: 220px;
 }
 
 .djp-ring-panel {
@@ -2307,7 +2376,7 @@ body.theme-light {
 .djp-summary-strip {
   flex: 0 0 auto;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(82px, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 6px;
   margin-top: 12px;
 }
@@ -2333,6 +2402,25 @@ body.theme-light {
   font-size: 9.5px;
   line-height: 1.25;
   display: block;
+}
+
+/* Period-over-period delta line under a metric (chart cards, stats
+   summary). Neutral muted, green when up, red when down. */
+em.djp-metric-delta {
+  display: block;
+  font-style: normal;
+  font-size: 9.5px;
+  line-height: 1.25;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+em.djp-metric-delta.is-up {
+  color: var(--djp-success);
+}
+
+em.djp-metric-delta.is-down {
+  color: var(--djp-danger);
 }
 
 .djp-chart-editor {
@@ -2889,6 +2977,15 @@ body.djp-reduced-motion .djp-close-ritual-modal *::after {
     gap: 4px;
   }
 
+  /* 320 px: the long date needs one more step down to fit. */
+  .djp-day-cover__day {
+    font-size: 22px;
+  }
+
+  .djp-day-cover__year {
+    display: none;
+  }
+
   .djp-goal-card {
     flex-wrap: wrap;
   }
@@ -3028,7 +3125,9 @@ body.djp-reduced-motion .djp-close-ritual-modal *::after {
 
 .djp-day-summary__facts {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  /* Auto-fit instead of a fixed pair of columns: in a narrow leaf the
+     four facts stack instead of their labels colliding. */
+  grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
   gap: 8px;
   margin: 0;
   flex: 1;
@@ -3081,6 +3180,95 @@ body.djp-reduced-motion .djp-close-ritual-modal *::after {
 
 .djp-wellbeing-card span[aria-hidden] {
   font-size: 22px;
+}
+
+/* ── периодный итог (digest) ────────────────────────────────────────── */
+
+.djp-digest-card {
+  display: grid;
+  gap: 10px;
+  border-radius: var(--djp-radius);
+  border: 1px solid var(--background-modifier-border);
+  background: var(--djp-surface);
+  box-shadow: var(--djp-shadow-sm);
+  padding: 14px 16px;
+  margin-bottom: 16px;
+}
+
+.djp-digest-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.djp-digest-card__title {
+  font-weight: 800;
+  font-size: 14px;
+}
+
+.djp-digest-card__windows {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.djp-digest-card__main {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+}
+
+.djp-digest-card__main strong {
+  font-size: 30px;
+  font-variant-numeric: tabular-nums;
+}
+
+.djp-digest-card__main div {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.djp-digest-card__facts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.djp-digest-card__row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.djp-digest-card__row-label {
+  font-size: 11px;
+  color: var(--text-faint);
+  min-width: 52px;
+}
+
+.djp-digest-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border: 1px solid;
+  border-radius: var(--djp-radius-full);
+  font-size: 12px;
+  font-weight: 700;
+  background: var(--djp-surface-2);
+}
+
+.djp-digest-card__empty {
+  color: var(--text-faint);
+  font-size: 12px;
 }
 
 .djp-wellbeing-card strong {
@@ -4317,247 +4505,33 @@ body.djp-reduced-motion .view-content.djp-nav-enter-back > .djp-root {
   border: 0;
 }
 
-/* ── DayFlame: inline SVG inside the summary ring ────────────────────── */
-
-.djp-day-summary__ringwrap {
-  position: relative;
-  display: inline-block;
-  line-height: 0;
-}
+/* ── DayFlame: canvas painter inside the summary flameslot ───────────── */
 
 .djp-flame {
   position: absolute;
   left: 50%;
-  bottom: 46%;
-  width: 34%;
-  height: 44%;
+  bottom: 0;
+  width: 100%;
+  height: 100%;
   transform: translateX(-50%);
   pointer-events: none;
   z-index: 2;
 }
 
-.djp-flame__svg {
+.djp-flame__canvas {
   width: 100%;
   height: 100%;
-  overflow: visible;
-  transform-origin: 50% 100%;
+  display: block;
 }
 
-.djp-flame__layer,
-.djp-flame__halo,
-.djp-flame__spark {
-  transform-origin: 50px 104px;
-}
-
-/* default: hidden layers per tier, visible ones controlled below */
-.djp-flame__layer--outer { fill: #ff8a3c; }
-.djp-flame__layer--mid   { fill: #ffb84d; }
-.djp-flame__layer--inner { fill: #ffe066; }
-
-.djp-flame__halo,
-.djp-flame__layer,
-.djp-flame__spark {
-  opacity: 0;
-  transition: opacity 300ms ease;
-}
-
-/* levels: искра → уголёк → маленький → средний → высокое → яркое → золото */
-
-.djp-flame--spark .djp-flame__spark {
-  opacity: 0.7;
-  fill: var(--text-muted);
-}
-
-.djp-flame--ember .djp-flame__halo { opacity: 0.35; }
-.djp-flame--ember .djp-flame__layer--outer { opacity: 0.4; }
-.djp-flame--ember .djp-flame__layer--outer,
-.djp-flame--ember .djp-flame__layer--mid,
-.djp-flame--ember .djp-flame__layer--inner {
-  transform: scaleY(0.42);
-}
-
-.djp-flame--low .djp-flame__halo { opacity: 0.45; }
-.djp-flame--low .djp-flame__layer--outer { opacity: 0.8; }
-.djp-flame--low .djp-flame__layer--mid { opacity: 0.75; }
-.djp-flame--low .djp-flame__layer--outer,
-.djp-flame--low .djp-flame__layer--mid {
-  transform: scaleY(0.72);
-}
-.djp-flame--low .djp-flame__layer--inner {
-  transform: scaleY(0.55);
-}
-
-.djp-flame--medium .djp-flame__halo { opacity: 0.6; }
-.djp-flame--medium .djp-flame__layer--outer { opacity: 0.95; }
-.djp-flame--medium .djp-flame__layer--mid { opacity: 0.9; }
-.djp-flame--medium .djp-flame__layer--inner { opacity: 0.9; }
-.djp-flame--medium .djp-flame__layer--mid { transform: scaleY(0.9); }
-.djp-flame--medium .djp-flame__layer--inner { transform: scaleY(0.78); }
-
-.djp-flame--high .djp-flame__halo { opacity: 0.85; }
-.djp-flame--high .djp-flame__layer--outer { opacity: 1; }
-.djp-flame--high .djp-flame__layer--mid,
-.djp-flame--high .djp-flame__layer--inner { opacity: 1; transform: none; }
-
-.djp-flame--bright .djp-flame__halo { opacity: 0.95; }
-.djp-flame--bright .djp-flame__layer--outer { fill: #ffb14d; opacity: 1; }
-.djp-flame--bright .djp-flame__layer--mid,
-.djp-flame--bright .djp-flame__layer--inner { opacity: 1; transform: none; }
-.djp-flame--bright .djp-flame__svg {
-  animation: djp-flame-pulse 1.6s var(--djp-ease) 1;
-}
-
-.djp-flame--gold .djp-flame__halo { opacity: 1; }
-.djp-flame--gold .djp-flame__layer--outer { fill: #ffc04d; opacity: 1; }
-.djp-flame--gold .djp-flame__layer--mid,
-.djp-flame--gold .djp-flame__layer--inner { opacity: 1; transform: none; }
-
-/* ignition: one grow-in, gold also gets a single pronounced pulse */
-.djp-flame__svg.is-ignited {
-  animation: djp-flame-ignite 420ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
-}
-
-.djp-flame--gold .djp-flame__svg.is-ignited {
-  animation: djp-flame-ignite 420ms cubic-bezier(0.34, 1.56, 0.64, 1) both,
-    djp-flame-pulse 700ms var(--djp-ease) 420ms 1;
-}
-
-@keyframes djp-flame-ignite {
-  from {
-    transform: scale(0.1);
-    opacity: 0;
-  }
-  to {
-    transform: scale(1);
-    opacity: 1;
-  }
-}
-
-@keyframes djp-flame-pulse {
-  0% { filter: brightness(1); }
-  40% { filter: brightness(1.35); }
-  100% { filter: brightness(1); }
-}
-
-/* тихое догорание: едва заметное покачивание 3–5 % высоты */
-.djp-flame:not([data-flame-paused]) .djp-flame__layer--outer,
-.djp-flame:not([data-flame-paused]) .djp-flame__layer--mid {
-  animation: djp-flame-sway 2.4s ease-in-out infinite alternate;
-}
-
-.djp-flame:not([data-flame-paused]) .djp-flame__layer--inner {
-  animation: djp-flame-sway 1.7s ease-in-out infinite alternate-reverse;
-}
-
-.djp-flame:not([data-flame-paused]) .djp-flame__halo {
-  animation: djp-flame-breathe 3.2s ease-in-out infinite alternate;
-}
-
-@keyframes djp-flame-sway {
-  from {
-    transform: skewX(-2deg) scaleY(0.97);
-  }
-  to {
-    transform: skewX(2deg) scaleY(1.03);
-  }
-}
-
-@keyframes djp-flame-breathe {
-  from { opacity: 0.9; transform: scale(0.96); }
-  to { opacity: 1; transform: scale(1.04); }
-}
-
-/* pause when off-screen or document hidden */
-.djp-flame[data-flame-paused] .djp-flame__layer,
-.djp-flame[data-flame-paused] .djp-flame__halo {
-  animation-play-state: paused !important;
-}
-
-/* tier width/height accents */
-.djp-flame--low { width: 24%; height: 30%; }
-.djp-flame--medium { width: 30%; height: 40%; }
-.djp-flame--high { width: 34%; height: 48%; }
+/* tier accents: the flame fills its share of the pedestal slot */
+.djp-flame--low { width: 70%; height: 62%; }
+.djp-flame--medium { width: 80%; height: 74%; }
+.djp-flame--high { width: 92%; height: 84%; }
 .djp-flame--bright,
-.djp-flame--gold { width: 38%; height: 54%; }
+.djp-flame--gold { width: 100%; height: 92%; }
 .djp-flame--spark,
-.djp-flame--ember { width: 18%; height: 20%; }
-
-/* particles: only on ignition, transform/opacity, decorative */
-.djp-flame__particles {
-  position: absolute;
-  left: 50%;
-  bottom: 30%;
-  width: 0;
-  height: 0;
-  pointer-events: none;
-}
-
-.djp-flame__particle {
-  position: absolute;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: #ffd166;
-  opacity: 0;
-  animation: djp-flame-particle var(--dur, 1000ms) ease-out var(--delay, 0ms) 1
-    forwards;
-}
-
-@keyframes djp-flame-particle {
-  0% {
-    opacity: 0.9;
-    transform: translate(0, 0) scale(1);
-  }
-  100% {
-    opacity: 0;
-    transform: translate(var(--dx, 0px), -42px) scale(0.4);
-  }
-}
-
-/* reduced motion: статичное финальное пламя, без частиц */
-@media (prefers-reduced-motion: reduce) {
-  .djp-flame__svg,
-  .djp-flame__svg.is-ignited,
-  .djp-flame__layer,
-  .djp-flame__halo {
-    animation: none !important;
-    transform: none;
-  }
-
-  .djp-flame__particle {
-    display: none;
-  }
-}
-
-.djp-reduced-motion .djp-flame__svg,
-.djp-reduced-motion .djp-flame__svg.is-ignited,
-.djp-reduced-motion .djp-flame__layer,
-.djp-reduced-motion .djp-flame__halo {
-  animation: none !important;
-  transform: none;
-}
-
-.djp-reduced-motion .djp-flame__particle {
-  display: none;
-}
-
-body.djp-reduced-motion .djp-flame__svg,
-body.djp-reduced-motion .djp-flame__svg.is-ignited,
-body.djp-reduced-motion .djp-flame__layer,
-body.djp-reduced-motion .djp-flame__halo {
-  animation: none !important;
-  transform: none;
-}
-
-body.djp-reduced-motion .djp-flame__particle {
-  display: none;
-}
-
-/* ember tier keeps its squash under reduced motion too */
-.djp-reduced-motion .djp-flame--ember .djp-flame__layer--outer,
-body.djp-reduced-motion .djp-flame--ember .djp-flame__layer--outer {
-  transform: scaleY(0.42);
-}
+.djp-flame--ember { width: 52%; height: 34%; }
 
 /* ── summary: highlight quote + ignition stagger ────────────────────── */
 
@@ -4747,6 +4721,8 @@ body.djp-reduced-motion .djp-day-summary__body[data-flame-tier="gold"] .djp-ring
 /* celebrate: модалка превращается в сводку */
 .djp-close-ritual.is-celebrate {
   min-height: 260px;
+  max-height: min(72vh, 620px);
+  overflow-y: auto;
 }
 
 .djp-close-ritual__scene {
@@ -4772,6 +4748,13 @@ body.djp-reduced-motion .djp-day-summary__body[data-flame-tier="gold"] .djp-ring
   font-size: 16px;
   font-weight: 800;
   color: #4cc38a;
+}
+
+.djp-close-ritual__scene-streak {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-top: -8px;
 }
 
 .djp-close-ritual__scene .djp-day-summary__body {
@@ -4894,65 +4877,6 @@ body.djp-reduced-motion .djp-day-summary.is-ignite,
   position: relative;
   display: inline-block;
   line-height: 0;
-}
-
-.djp-flame {
-  position: absolute;
-  left: 50%;
-  bottom: 0;
-  width: 100%;
-  height: 100%;
-  transform: translateX(-50%);
-  pointer-events: none;
-  z-index: 2;
-}
-
-.djp-flame--low { width: 70%; height: 62%; }
-.djp-flame--medium { width: 80%; height: 74%; }
-.djp-flame--high { width: 92%; height: 84%; }
-.djp-flame--bright,
-.djp-flame--gold { width: 100%; height: 92%; }
-.djp-flame--spark,
-.djp-flame--ember { width: 52%; height: 34%; }
-
-.djp-flame__svg {
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-  transform-origin: 50% 100%;
-}
-
-/* slower celebrate scene (~1.5–2× the first cut) */
-
-.djp-flame__svg.is-ignited {
-  animation: djp-flame-ignite 760ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
-}
-
-.djp-flame--gold .djp-flame__svg.is-ignited {
-  animation: djp-flame-ignite 760ms cubic-bezier(0.34, 1.56, 0.64, 1) both,
-    djp-flame-pulse 1200ms var(--djp-ease) 760ms 1;
-}
-
-.djp-flame--bright .djp-flame__svg {
-  animation: djp-flame-pulse 2.4s var(--djp-ease) 1;
-}
-
-.djp-flame:not([data-flame-paused]) .djp-flame__layer--outer,
-.djp-flame:not([data-flame-paused]) .djp-flame__layer--mid {
-  animation: djp-flame-sway 3.6s ease-in-out infinite alternate;
-}
-
-.djp-flame:not([data-flame-paused]) .djp-flame__layer--inner {
-  animation: djp-flame-sway 2.6s ease-in-out infinite alternate-reverse;
-}
-
-.djp-flame:not([data-flame-paused]) .djp-flame__halo {
-  animation: djp-flame-breathe 4.8s ease-in-out infinite alternate;
-}
-
-.djp-flame__particle {
-  animation: djp-flame-particle var(--dur, 1400ms) ease-out var(--delay, 0ms) 1
-    forwards;
 }
 
 /* summary ring cascade slower + facts stagger stretched */
@@ -5169,7 +5093,8 @@ body.djp-reduced-motion .djp-day-summary.is-ignite,
 
 .djp-close-ritual__scene .djp-day-summary__flameslot {
   align-self: center;
-  height: 84px;
+  width: 132px;
+  height: 182px;
   margin-bottom: 0;
 }
 

@@ -139,7 +139,20 @@ export function LightboxView({
 
     const handleDown = (event: PointerEvent): void => {
       pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-      element.setPointerCapture(event.pointerId);
+
+      // Pointer capture retargets the following click to the container,
+      // which ate every button press (Закрыть, стрелки, «Открыть день»).
+      // Controls get no capture, so their clicks land normally.
+      const targetNode = event.target as Node | null;
+      const onControl =
+        targetNode?.instanceOf(Element) &&
+        (targetNode.closest("button") !== null ||
+          targetNode.closest(".djp-lightbox__bar") !== null ||
+          targetNode.closest(".djp-lightbox__actions") !== null);
+      if (!onControl) {
+        element.setPointerCapture(event.pointerId);
+      }
+
       const zoomNow = zoomRef.current;
 
       if (pointers.size === 1) {

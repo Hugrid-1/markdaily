@@ -22,7 +22,9 @@ export function toggleBinaryValue(
     return current === undefined || current === null ? null : null;
   }
 
-  return current === true ? false : true;
+  // Unchecking clears the value entirely: a stale `false` in frontmatter
+  // would read as a logged-but-unfulfilled day.
+  return current === true ? null : true;
 }
 
 export function isGoalComplete(

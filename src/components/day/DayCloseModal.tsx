@@ -40,6 +40,7 @@ function DayCloseForm({
 }: DayCloseFormProps): ReactNode {
   const [ritual, dispatch] = useReducer(ritualNext, ritualInitial);
   const [draft, setDraft] = useState(data.highlight ?? "");
+  const [streakLine, setStreakLine] = useState<string | null>(null);
   const draftRef = useRef(draft);
   draftRef.current = draft;
   const celebrateTimer = useRef<number | null>(null);
@@ -63,6 +64,35 @@ function DayCloseForm({
     (goal) => !completion.completedGoals.some((done) => done.id === goal.id),
   );
   const busy = ritualBusy(ritual);
+
+  // Series line under the celebrate title: prefer the perfect-day streak,
+  // fall back to the journaling streak; shown from two days on.
+  useEffect(() => {
+    if (ritual.phase !== "celebrate") {
+      return;
+    }
+    let active = true;
+    void store
+      .overallSummary()
+      .then((summary) => {
+        if (!active) {
+          return;
+        }
+        if (summary.perfectStreak >= 2) {
+          setStreakLine(`${summary.perfectStreak}-й идеальный день подряд`);
+        } else if (summary.journalStreak >= 2) {
+          setStreakLine(`${summary.journalStreak}-й день с записями подряд`);
+        } else {
+          setStreakLine(null);
+        }
+      })
+      .catch(() => {
+        setStreakLine(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [ritual.phase, store]);
 
   const confirm = async (): Promise<void> => {
     if (ritual.phase !== "form") {
@@ -97,11 +127,20 @@ function DayCloseForm({
   // ── celebrate: the modal turns into the day summary ───────────────────
   if (ritual.phase === "celebrate") {
     const closed = store.getSnapshot().day?.data ?? data;
+    const celebrateTitle =
+      planned > 0 && completed === planned
+        ? "Идеальный день!"
+        : planned === 0
+          ? "День сохранён"
+          : "День завершён";
 
     return (
       <div className="djp-close-ritual is-celebrate">
         <div className="djp-close-ritual__scene" aria-live="polite">
-          <div className="djp-close-ritual__scene-title">День завершён</div>
+          <div className="djp-close-ritual__scene-title">{celebrateTitle}</div>
+          {streakLine ? (
+            <div className="djp-close-ritual__scene-streak">{streakLine}</div>
+          ) : null}
           <DaySummaryBody data={closed} goals={goals} ignite />
         </div>
         <div className="djp-close-ritual__celebrate-actions">

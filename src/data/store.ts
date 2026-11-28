@@ -94,11 +94,17 @@ import {
   calculateChart,
   currentStreak,
   wellbeingCorrelation,
+  type CalendarDay,
   type ChartCalculationResult,
   type WellbeingCorrelation,
   daysFromEntriesToToday,
   overallCompletionPercent,
 } from "../stats/calculate";
+import {
+  buildPeriodDigest,
+  clampDigestDays,
+  type PeriodDigest,
+} from "../stats/digest";
 import { systemWellbeingGoals } from "../goals/system";
 
 export type Flusher = () => Promise<void>;
@@ -1124,13 +1130,15 @@ export class AppStore {
     perfectStreak: number;
     journalStreak: number;
     completionPercent: number;
+    previousCompletionPercent: number | null;
     averageCompleted: number;
     bestDay: string;
   }> {
     await this.ensureStatsIndex();
     const active = this.dailyCompletionGoals();
+    const first = this.firstEntryDate();
     const thirtyDates = daysFromEntriesToToday(
-      this.firstEntryDate(),
+      first,
       this.snapshot.today,
       30,
     );
@@ -1148,6 +1156,19 @@ export class AppStore {
       thirtyDates,
       this.statsSkips,
     );
+
+    // The 30 days right before the window — null when the journal is
+    // younger than two months, so no misleading «▲ +N» shows up.
+    const previousDates = lastDays(addIsoDays(this.snapshot.today, -30), 30);
+    const previousCompletionPercent =
+      first !== null && previousDates[0] !== undefined && previousDates[0] >= first
+        ? overallCompletionPercent(
+            active,
+            this.statsEntries,
+            previousDates,
+            this.statsSkips,
+          )
+        : null;
 
     // «Идеальный день»: хотя бы одна запланированная цель и все
     // запланированные выполнены. Незаполненный сегодня не рвёт серию.
@@ -1192,6 +1213,7 @@ export class AppStore {
       perfectStreak,
       journalStreak,
       completionPercent: percent,
+      previousCompletionPercent,
       averageCompleted:
         thirtyDates.length > 0 ? completedTotal / thirtyDates.length : 0,
       bestDay,
@@ -1407,7 +1429,12 @@ export class AppStore {
           if (iso > today) {
             break;
           }
-          const resolved = goalOn(goal, iso);
+          const resolved = goalOn(
+            goal,
+            iso,
+            this.statsSkips,
+            this.statsEntries.get(iso)?.[goal.id] ?? null,
+          );
           if (
             resolved !== null &&
             goalIsCompleted(resolved, this.statsEntries.get(iso)?.[goal.id] ?? null)
@@ -1477,11 +1504,14 @@ export class AppStore {
     periodDays: number | null = null,
   ): Promise<{
     points: DailyPoint[];
+    calendar: CalendarDay[];
+    calendarTruncated: boolean;
     monthly: ChartBucket[];
     currentStreak: number;
     longestStreak: number;
     percent30: number;
     percentPeriod: number;
+    percentPreviousPeriod: number | null;
     total: number;
     days: number;
     values: Array<{ date: string; display: string }>;
@@ -1524,11 +1554,14 @@ export class AppStore {
 
     const data = {
       points: result.daily,
+      calendar: result.calendar,
+      calendarTruncated: result.calendarTruncated,
       monthly: makeBuckets(goal, result.daily, "sum", "month"),
       currentStreak: stats.streak,
       longestStreak: Math.max(result.summary.longestStreak, stats.streak),
       percent30: stats.percent30,
       percentPeriod: result.summary.completionPercent,
+      percentPreviousPeriod: result.previous?.completionPercent ?? null,
       total: progress.total,
       days: progress.days,
       values: result.daily
@@ -1602,6 +1635,29 @@ export class AppStore {
       dates,
       this.statsSkips,
     );
+  }
+
+  /** «Итог периода» for the stats screen, cached per statsVersion. */
+  async periodDigest(days: number): Promise<PeriodDigest> {
+    await this.ensureStatsIndex();
+    const windowDays = clampDigestDays(days);
+    const key = `digest:${windowDays}`;
+    const version = this.snapshot.statsVersion;
+    const cached = this.goalDataCache.get(key);
+    if (cached && cached.statsVersion === version) {
+      return cached.data as PeriodDigest;
+    }
+
+    const digest = buildPeriodDigest({
+      goals: this.snapshot.goals,
+      entries: this.statsEntries,
+      skips: this.statsSkips,
+      today: this.snapshot.today,
+      firstEntry: this.firstEntryDate(),
+      days: windowDays,
+    });
+    this.goalDataCache.set(key, { statsVersion: version, data: digest });
+    return digest;
   }
 
   async reloadGoals(): Promise<void> {
@@ -2736,7 +2792,29 @@ export class AppStore {
     }
 
     const token = this.dayLoadToken;
-    const data = await this.journal.getDay(date, false);
+
+    let data: DayData;
+    try {
+      data = await this.journal.getDay(date, false);
+    } catch (error) {
+      // Broken frontmatter (or an unreadable file): keep the stale view
+      // instead of silently pretending nothing happened, but never touch
+      // the broken file.
+      console.error(error);
+      if (token !== this.dayLoadToken) {
+        return;
+      }
+      this.setState({
+        day: {
+          date,
+          data: this.snapshot.day?.data ?? null,
+          status: "error",
+          error:
+            "Внешнее изменение не удалось прочитать (некорректный YAML?). Показана последняя сохранённая версия дня.",
+        },
+      });
+      return;
+    }
 
     if (token !== this.dayLoadToken) {
       return;

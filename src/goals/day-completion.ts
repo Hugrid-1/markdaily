@@ -1,4 +1,4 @@
-import type { DayData, Goal, GoalValues } from "../types";
+import type { DayData, Goal, GoalValue, GoalValues } from "../types";
 import { goalIsCompleted } from "./normalize";
 import { resolveGoalOn } from "./revisions";
 import { isGoalScheduledOn } from "./schedule";
@@ -37,6 +37,8 @@ function skippedSet(skips: DayCompletionInput["skips"]): ReadonlySet<string> {
  * Only active non-system binary/counter/tracker goals scheduled on the
  * date by their effective revision count. Long-term goals (type "goal")
  * have their own progress model; skipped days behave like unplanned ones.
+ * Days before the goal's start are not planned — unless a value was
+ * logged there, in which case the backfilled day counts.
  */
 export function dayCompletion(
   goals: Goal[],
@@ -53,13 +55,13 @@ export function dayCompletion(
       continue;
     }
 
-    // Days before the goal's start are never scheduled.
-    if (goal.start !== null && input.date < goal.start) {
+    if (skipped.has(goal.id)) {
+      skippedIds.push(goal.id);
       continue;
     }
 
-    if (skipped.has(goal.id)) {
-      skippedIds.push(goal.id);
+    const value = input.goals[goal.id] ?? null;
+    if (goal.start !== null && input.date < goal.start && value === null) {
       continue;
     }
 
@@ -70,7 +72,7 @@ export function dayCompletion(
     }
 
     plannedGoals.push(resolved);
-    if (goalIsCompleted(resolved, input.goals[goal.id] ?? null)) {
+    if (goalIsCompleted(resolved, value)) {
       completedGoals.push(goal);
     }
   }
@@ -89,19 +91,25 @@ export function dayCompletion(
   };
 }
 
-/** True when the goal counts toward day completion on this date. */
+/** True when the goal counts toward day completion on this date. Pre-start
+ * days count only when a value was logged there. */
 export function isGoalCountedOn(
   goal: Goal,
   date: string,
   skips: readonly string[] | null | undefined,
+  value?: GoalValue | null,
 ): boolean {
   if (goal.status !== "active" || goal.system || goal.type === "goal") {
     return false;
   }
-  if (goal.start !== null && date < goal.start) {
+  if ((skips ?? []).includes(goal.id)) {
     return false;
   }
-  if ((skips ?? []).includes(goal.id)) {
+  if (
+    goal.start !== null &&
+    date < goal.start &&
+    (value === undefined || value === null)
+  ) {
     return false;
   }
   return isGoalScheduledOn(resolveGoalOn(goal, date), date);

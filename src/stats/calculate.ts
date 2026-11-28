@@ -19,6 +19,7 @@ import {
   diffInDays,
   dateRangeForPeriod,
   formatShortDate,
+  lastDays,
   plural,
 } from "../utils/date";
 import { RU_SHORT_MONTHS } from "../constants";
@@ -38,19 +39,25 @@ function isSkippedOn(
 }
 
 /**
- * The goal as it counts on `date`, or null when the date is before the
- * goal's start or the goal is skipped that day. Target/schedule come from
- * the revision effective on the date.
+ * The goal as it counts on `date`, or null when the goal is skipped that
+ * day, or when the date is before the goal's start and no value was
+ * logged (backfilled pre-start values count; empty pre-start days do not).
+ * Target/schedule come from the revision effective on the date.
  */
 export function goalOn(
   goal: Goal,
   date: string,
   skips?: GoalSkips,
+  value?: GoalValue | null,
 ): Goal | null {
-  if (goal.start !== null && date < goal.start) {
+  if (isSkippedOn(skips, date, goal.id)) {
     return null;
   }
-  if (isSkippedOn(skips, date, goal.id)) {
+  if (
+    goal.start !== null &&
+    date < goal.start &&
+    (value === undefined || value === null)
+  ) {
     return null;
   }
   return resolveGoalOn(goal, date);
@@ -84,6 +91,26 @@ export interface ChartSummary {
   totalDisplay: string;
   bestDayLabel: string;
   bestValueDisplay: string;
+  /** Numeric totals behind the delta chips (see delta.ts). */
+  totalNumeric: number;
+  averageNumeric: number;
+}
+
+/** Same-length window right before the chart window, for delta display. */
+export interface ChartPrevious {
+  completionPercent: number;
+  totalNumeric: number;
+  averageNumeric: number;
+}
+
+/** A calendar day inside a chart window, whether or not it is a plot point. */
+export type CalendarDayState = "point" | "unplanned" | "preStart" | "skipped";
+
+export interface CalendarDay {
+  date: string;
+  state: CalendarDayState;
+  /** Present only when state is "point". */
+  point?: DailyPoint;
 }
 
 export interface ChartCalculationResult {
@@ -96,6 +123,13 @@ export interface ChartCalculationResult {
   /** First date of the requested period window (may predate the goal's
    * start — the plotted range can be shorter than the window). */
   windowStart: string;
+  /** Every window date with its calendar state — the heatmap renders
+   * from this, not from the sparse point list. */
+  calendar: CalendarDay[];
+  /** True when the calendar was capped to the most recent years. */
+  calendarTruncated: boolean;
+  /** The window right before this one; null for «всё время». */
+  previous: ChartPrevious | null;
 }
 
 function numericGoalValue(goal: Goal, value: GoalValue | null): number {
@@ -178,14 +212,20 @@ function numericDisplay(
 function longestConsecutiveCompleted(points: DailyPoint[]): number {
   let longest = 0;
   let current = 0;
+  let previousDate: string | null = null;
 
   for (const point of points) {
+    // Points are adjacent in the array, not necessarily in the calendar:
+    // pre-start backfill and schedule gaps must not glue runs together.
+    const consecutive =
+      previousDate !== null && diffInDays(previousDate, point.date) === 1;
     if (point.completed) {
-      current += 1;
+      current = consecutive ? current + 1 : 1;
       longest = Math.max(longest, current);
     } else {
       current = 0;
     }
+    previousDate = point.date;
   }
 
   return longest;
@@ -198,17 +238,28 @@ export function currentStreak(
   skips?: GoalSkips,
 ): number {
   if (goal.schedule.kind === "timesPerWeek") {
-    return weeklyStreak(goal, entries, today);
+    return weeklyStreak(goal, entries, today, skips);
   }
 
   let cursor = today;
   let guard = 0;
 
+  const valueAt = (date: string): GoalValue | null =>
+    entries.get(date)?.[goal.id] ?? null;
+
   // Unplanned, skipped and pre-start days neither extend nor break the
-  // streak.
+  // streak. The walk stops at the first valueless pre-start day so a
+  // long-lived goal never burns the iteration guard on empty history.
   const skipUnplanned = (): void => {
     while (guard < 40_000) {
-      const resolved = goalOn(goal, cursor, skips);
+      if (
+        goal.start !== null &&
+        cursor < goal.start &&
+        valueAt(cursor) === null
+      ) {
+        return;
+      }
+      const resolved = goalOn(goal, cursor, skips, valueAt(cursor));
       if (resolved !== null && isGoalScheduledOn(resolved, cursor)) {
         return;
       }
@@ -225,10 +276,10 @@ export function currentStreak(
 
   // A missing today does not break the streak: it continues from the
   // previous scheduled day.
-  const resolvedToday = goalOn(goal, cursor, skips);
+  const resolvedToday = goalOn(goal, cursor, skips, valueAt(cursor));
   if (
     resolvedToday === null ||
-    !goalIsCompleted(resolvedToday, entries.get(cursor)?.[goal.id] ?? null)
+    !goalIsCompleted(resolvedToday, valueAt(cursor))
   ) {
     cursor = addIsoDays(cursor, -1);
     skipUnplanned();
@@ -237,11 +288,11 @@ export function currentStreak(
   let count = 0;
 
   while (guard < 40_000) {
-    const resolved = goalOn(goal, cursor, skips);
+    const resolved = goalOn(goal, cursor, skips, valueAt(cursor));
     if (
       resolved === null ||
       !isGoalScheduledOn(resolved, cursor) ||
-      !goalIsCompleted(resolved, entries.get(cursor)?.[goal.id] ?? null)
+      !goalIsCompleted(resolved, valueAt(cursor))
     ) {
       break;
     }
@@ -260,6 +311,7 @@ function weeklyStreak(
   goal: Goal,
   entries: ReadonlyMap<string, GoalValues>,
   today: string,
+  skips?: GoalSkips,
 ): number {
   if (goal.schedule.kind !== "timesPerWeek") {
     return 0;
@@ -280,7 +332,12 @@ function weeklyStreak(
       if (iso > today) {
         break;
       }
-      const resolved = goalOn(goal, iso);
+      const resolved = goalOn(
+        goal,
+        iso,
+        skips,
+        entries.get(iso)?.[goal.id] ?? null,
+      );
       if (
         resolved !== null &&
         goalIsCompleted(resolved, entries.get(iso)?.[goal.id] ?? null)
@@ -430,6 +487,72 @@ function bestCompletedDay(
   );
 }
 
+/** Numeric total behind the «итог» chip: completed days for binaries,
+ * summed values for everything else. */
+function totalOf(goal: Goal, daily: DailyPoint[]): number {
+  if (goal.type === "binary") {
+    return daily.filter((point) => point.completed).length;
+  }
+  return daily.reduce((sum, point) => sum + point.numeric, 0);
+}
+
+/** Numeric average behind the «среднее» chip, matching averageDisplay. */
+function averageOf(goal: Goal, daily: DailyPoint[]): number {
+  if (daily.length === 0) {
+    return 0;
+  }
+
+  if (goal.type === "binary" && goal.input === "time") {
+    const completed = daily.filter((point) => point.completed);
+    return (
+      completed.reduce((sum, point) => sum + point.numeric, 0) /
+      Math.max(1, completed.length)
+    );
+  }
+
+  if (goal.type === "binary") {
+    return daily.filter((point) => point.completed).length / daily.length;
+  }
+
+  const filled = daily.filter((point) => point.raw !== null);
+  return filled.length > 0
+    ? filled.reduce((sum, point) => sum + point.numeric, 0) / filled.length
+    : 0;
+}
+
+/** Every window date with its calendar state; only planned days carry
+ * points. Days before the goal's start count when a value was logged
+ * (backfill), skipped days never do. */
+function collectWindow(
+  goal: Goal,
+  dates: string[],
+  entries: ReadonlyMap<string, GoalValues>,
+  skips?: GoalSkips,
+): CalendarDay[] {
+  const calendar: CalendarDay[] = [];
+  for (const date of dates) {
+    const value = entries.get(date)?.[goal.id] ?? null;
+    const resolved = goalOn(goal, date, skips, value);
+    if (resolved === null) {
+      calendar.push({
+        date,
+        state: isSkippedOn(skips, date, goal.id) ? "skipped" : "preStart",
+      });
+      continue;
+    }
+    if (!isGoalScheduledOn(resolved, date)) {
+      calendar.push({ date, state: "unplanned" });
+      continue;
+    }
+    calendar.push({ date, state: "point", point: toDailyPoint(resolved, date, value) });
+  }
+  return calendar;
+}
+
+/** The heatmap calendar is capped so «всё время» on an old vault stays
+ * bounded; the UI notes the cutoff. */
+const CALENDAR_MAX_DAYS = 1_096;
+
 export function calculateChart(
   goal: Goal,
   chart: Chart,
@@ -451,63 +574,69 @@ export function calculateChart(
     warnings.push(sanitized.warning);
   }
 
-  // Days before the goal's start / skipped days are not chart points at
-  // all — not zero-valued placeholders.
-  const daily = dates
-    .map((date) => ({ date, resolved: goalOn(goal, date, skips) }))
-    .filter(
-      ({ date, resolved }) =>
-        resolved !== null && isGoalScheduledOn(resolved, date),
-    )
-    .map(({ date, resolved }) =>
-      toDailyPoint(
-        resolved as Goal,
-        date,
-        entries.get(date)?.[goal.id] ?? null,
-      ),
-    );
+  const calendarAll = collectWindow(goal, dates, entries, skips);
+  const calendarTruncated = calendarAll.length > CALENDAR_MAX_DAYS;
+  const calendar = calendarTruncated
+    ? calendarAll.slice(-CALENDAR_MAX_DAYS)
+    : calendarAll;
+
+  const daily = calendar.flatMap((day) => (day.point ? [day.point] : []));
 
   const buckets = makeBuckets(goal, daily, sanitized.aggregation);
   const hasData = daily.some((point) => point.raw !== null);
   const completedCount = daily.filter((point) => point.completed).length;
   const best = bestCompletedDay(goal, daily);
 
-  let averageNumeric = 0;
+  const averageNumeric = averageOf(goal, daily);
   let averageDisplay = "—";
 
   if (daily.length > 0) {
     if (goal.type === "binary" && goal.input === "time") {
-      averageNumeric =
-        daily
-          .filter((point) => point.completed)
-          .reduce((sum, point) => sum + point.numeric, 0) /
-        Math.max(1, completedCount);
       averageDisplay = minutesToTime(averageNumeric);
     } else if (goal.type === "binary") {
       averageDisplay = `${Math.round(
         (completedCount / Math.max(1, daily.length)) * 100,
       )}%`;
     } else {
-      const filled = daily.filter((point) => point.raw !== null);
-      averageNumeric =
-        filled.length > 0
-          ? filled.reduce((sum, point) => sum + point.numeric, 0) / filled.length
-          : 0;
       averageDisplay = goal.unit
         ? `${formatNumber(averageNumeric)} ${goal.unit}`
         : formatNumber(averageNumeric);
     }
   }
 
+  const totalNumeric = totalOf(goal, daily);
   let totalDisplay: string;
 
   if (goal.type === "binary") {
     totalDisplay = `${completedCount} ${plural(completedCount, ["день", "дня", "дней"])}`;
   } else {
-    const total = daily.reduce((sum, point) => sum + point.numeric, 0);
     totalDisplay = goal.unit
-      ? `${formatNumber(total)} ${goal.unit}`
-      : formatNumber(total);
+      ? `${formatNumber(totalNumeric)} ${goal.unit}`
+      : formatNumber(totalNumeric);
+  }
+
+  // The window right before this one, same length — null when there is
+  // nothing to compare against («всё время», empty window).
+  let previous: ChartPrevious | null = null;
+  if (chart.period !== "all") {
+    const windowStart = dates[0] ?? today;
+    const previousDates = lastDays(
+      addIsoDays(windowStart, -1),
+      Math.max(1, dates.length),
+    );
+    const previousDaily = collectWindow(goal, previousDates, entries, skips)
+      .flatMap((day) => (day.point ? [day.point] : []));
+
+    if (previousDaily.length > 0) {
+      previous = {
+        completionPercent:
+          (previousDaily.filter((point) => point.completed).length /
+            previousDaily.length) *
+          100,
+        totalNumeric: totalOf(goal, previousDaily),
+        averageNumeric: averageOf(goal, previousDaily),
+      };
+    }
   }
 
   const current = currentStreak(goal, entries, today, skips);
@@ -526,10 +655,15 @@ export function calculateChart(
       totalDisplay,
       bestDayLabel: best ? formatShortDate(best.date) : "—",
       bestValueDisplay: best ? best.display : "—",
+      totalNumeric,
+      averageNumeric,
     },
     hasData,
     warnings,
     windowStart: dates[0] ?? today,
+    calendar,
+    calendarTruncated,
+    previous,
   };
 }
 
@@ -552,9 +686,10 @@ export function overallCompletionPercent(
   for (const date of dates) {
     const dayValues = entries.get(date);
     for (const goal of activeGoals) {
-      // Unplanned, pre-start and skipped days are excluded from both the
-      // numerator and the denominator — same rule as the day engine.
-      const resolved = goalOn(goal, date, skips);
+      // Unplanned, skipped and empty pre-start days are excluded from both
+      // the numerator and the denominator — same rule as the day engine.
+      // Pre-start days with logged values count.
+      const resolved = goalOn(goal, date, skips, dayValues?.[goal.id] ?? null);
       if (resolved === null || !isGoalScheduledOn(resolved, date)) {
         continue;
       }
@@ -661,7 +796,7 @@ export function wellbeingCorrelation(
     const planned: Goal[] = [];
     let completed = 0;
     for (const goal of activeGoals) {
-      const resolved = goalOn(goal, date, skips);
+      const resolved = goalOn(goal, date, skips, dayValues?.[goal.id] ?? null);
       if (resolved === null || !isGoalScheduledOn(resolved, date)) {
         continue;
       }

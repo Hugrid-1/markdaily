@@ -4,10 +4,16 @@ import type { Goal } from "../../types";
 import {
   heatmapDisplay,
   heatmapIntensity,
+  type CalendarDay,
   type ChartBucket,
-  type DailyPoint,
 } from "../../stats/calculate";
-import { parseIsoDate } from "../../utils/date";
+import {
+  computeHeatmapLayout,
+  weekSpan,
+} from "../../stats/heatmap-layout";
+import { diffInDays, formatShortDate } from "../../utils/date";
+import { startOfIsoWeek } from "../../goals/schedule";
+import { useElementSize } from "../../hooks/useElementSize";
 import { cn } from "../../utils/classnames";
 
 // Plot geometry shared by line and bar charts. The left gutter holds the
@@ -69,64 +75,144 @@ function labelAnchor(index: number, count: number): "start" | "middle" | "end" {
 }
 
 interface HeatmapProps {
-  points: DailyPoint[];
+  /** Every window date with its calendar state — not just plot points. */
+  calendar: CalendarDay[];
   goal: Goal;
   color: string;
+  today?: string;
+  truncated?: boolean;
 }
 
-export function Heatmap({ points, goal, color }: HeatmapProps): ReactNode {
-  let maxValue = 1;
+function captionFor(goal: Goal, day: CalendarDay): string {
+  if (day.state === "skipped") {
+    return `${formatShortDate(day.date)} · «Не сегодня»`;
+  }
+  if (day.state === "preStart") {
+    return `${formatShortDate(day.date)} · до старта цели`;
+  }
+  if (day.state === "unplanned") {
+    return `${formatShortDate(day.date)} · не по расписанию`;
+  }
+  if (!day.point) {
+    return formatShortDate(day.date);
+  }
+  return `${formatShortDate(day.date)} · ${heatmapDisplay(goal, day.point)}`;
+}
 
-  for (const point of points) {
-    if (Number.isFinite(point.numeric) && point.numeric > maxValue) {
-      maxValue = point.numeric;
+export function Heatmap({
+  calendar,
+  goal,
+  color,
+  today,
+  truncated = false,
+}: HeatmapProps): ReactNode {
+  const { ref, size } = useElementSize<HTMLDivElement>();
+  const [selected, setSelected] = useState<string | null>(null);
+
+  let maxValue = 1;
+  for (const day of calendar) {
+    if (
+      day.point &&
+      Number.isFinite(day.point.numeric) &&
+      day.point.numeric > maxValue
+    ) {
+      maxValue = day.point.numeric;
     }
   }
 
-  const firstDate = points[0]?.date;
-  const firstParsed = firstDate ? parseIsoDate(firstDate) : null;
-  const leadingBlankCount = firstParsed ? (firstParsed.getDay() + 6) % 7 : 0;
+  const first = calendar[0]?.date ?? null;
+  const last = calendar[calendar.length - 1]?.date ?? null;
+  const layout =
+    first !== null && last !== null && size.width > 0 && size.height > 0
+      ? computeHeatmapLayout({
+          weekCount: weekSpan(first, last),
+          availableWidth: size.width,
+          availableHeight: size.height,
+        })
+      : null;
+  const weekStart = first !== null ? startOfIsoWeek(first) : null;
+
+  const selectedDay =
+    selected !== null
+      ? calendar.find((day) => day.date === selected) ?? null
+      : null;
 
   return (
-    <div className="djp-heatmap-wrap">
-      <div
-        className="djp-heatmap"
-        style={
-          { "--djp-heat-color": color } as CSSProperties
-        }
-        role="img"
-        aria-label={`Тепловая карта цели ${goal.name}`}
-      >
-        {Array.from({ length: leadingBlankCount }, (_, index) => (
-          <span
-            key={`blank-${index}`}
-            className="djp-heatmap-cell is-blank"
-            aria-hidden="true"
-          />
-        ))}
-        {points.map((point) => {
-          const rawIntensity = Number(heatmapIntensity(goal, point, maxValue));
-          const intensity = Number.isFinite(rawIntensity)
-            ? Math.min(1, Math.max(0, rawIntensity))
-            : 0;
+    <div className="djp-heatmap-wrap" ref={ref}>
+      {layout !== null && weekStart !== null ? (
+        <div
+          className="djp-heatmap"
+          style={
+            {
+              "--djp-heat-color": color,
+              "--djp-heat-cell": `${layout.cellSize}px`,
+              "--djp-heat-gap": `${layout.gap}px`,
+              gridTemplateColumns: `repeat(${layout.columns}, var(--djp-heat-cell))`,
+              gridTemplateRows: `repeat(${layout.rows}, var(--djp-heat-cell))`,
+            } as CSSProperties
+          }
+          role="img"
+          aria-label={`Тепловая карта цели ${goal.name}`}
+        >
+          {calendar.map((day) => {
+            // Pre-start slots stay empty: the gap keeps weekday alignment.
+            if (day.state === "preStart") {
+              return null;
+            }
 
-          return (
-            <span
-              key={point.date}
-              className={cn(
-                "djp-heatmap-cell",
-                point.completed ? "is-complete" : "is-empty",
-              )}
-              title={`${point.date}: ${heatmapDisplay(goal, point)}`}
-              style={
-                {
-                  "--heat-intensity": intensity,
-                } as CSSProperties
-              }
-            />
-          );
-        })}
-      </div>
+            const offset = diffInDays(weekStart, day.date);
+            const weekIndex = Math.floor(offset / 7);
+            const weekday = offset % 7;
+            const position: CSSProperties =
+              layout.orientation === "weeksAsColumns"
+                ? { gridColumn: weekIndex + 1, gridRow: weekday + 1 }
+                : { gridColumn: weekday + 1, gridRow: weekIndex + 1 };
+
+            const point = day.point ?? null;
+            const rawIntensity = point
+              ? Number(heatmapIntensity(goal, point, maxValue))
+              : 0;
+            const intensity = Number.isFinite(rawIntensity)
+              ? Math.min(1, Math.max(0, rawIntensity))
+              : 0;
+            const caption = captionFor(goal, day);
+
+            return (
+              <span
+                key={day.date}
+                className={cn(
+                  "djp-heatmap-cell",
+                  day.state === "point"
+                    ? point?.completed
+                      ? "is-complete"
+                      : "is-empty"
+                    : `is-${day.state}`,
+                  today === day.date && "is-today",
+                  selected === day.date && "is-selected",
+                )}
+                title={caption}
+                style={
+                  {
+                    ...position,
+                    "--heat-intensity": intensity,
+                  } as CSSProperties
+                }
+                onClick={() => setSelected(day.date)}
+              />
+            );
+          })}
+        </div>
+      ) : null}
+
+      {truncated ? (
+        <div className="djp-heatmap-note">Показаны последние три года</div>
+      ) : null}
+
+      {selectedDay ? (
+        <div className="djp-heatmap-caption" role="status">
+          {captionFor(goal, selectedDay)}
+        </div>
+      ) : null}
     </div>
   );
 }

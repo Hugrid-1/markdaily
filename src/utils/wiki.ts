@@ -70,10 +70,11 @@ export function createMediaFileName(
   originalName: string,
   extension: string,
 ): string {
-  const timestamp = new Date()
-    .toISOString()
-    .replace(/[-:TZ.]/g, "")
-    .slice(0, 14);
+  // Local time: a file recorded late in the evening must not carry a
+  // UTC timestamp that disagrees with the day note it belongs to.
+  const now = new Date();
+  const pad = (value: number): string => String(value).padStart(2, "0");
+  const timestamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
   const stem = sanitizeFileNamePart(
     originalName.replace(/\.[^.]+$/u, "").slice(0, 40),
   );

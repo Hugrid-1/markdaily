@@ -4,22 +4,26 @@ import { Notice } from "obsidian";
 import { scheduleLabel } from "../../goals/schedule";
 import { errorMessage } from "../../utils/errors";
 import { formatShortDate } from "../../utils/date";
+import { formatPercentDelta } from "../../stats/delta";
 import { useAppSnapshot, useDjpContext, useNav } from "../ui/DjpProvider";
 import { ScreenHeader } from "../ui/ScreenHeader";
 import { openDjpModal } from "../ui/Modal";
 import { Button, Chip, EmptyState, IconButton, SectionTitle, Skeleton, StatusPill } from "../ui/Primitives";
 import { Heatmap, BarChart } from "../stats/ChartVisualizations";
-import type { ChartBucket, DailyPoint } from "../../stats/calculate";
+import type { CalendarDay, ChartBucket, DailyPoint } from "../../stats/calculate";
 import { openGoalEditor } from "./GoalsEditorModal";
 import type { Goal } from "../../types";
 
 interface GoalHistory {
   points: DailyPoint[];
+  calendar: CalendarDay[];
+  calendarTruncated: boolean;
   monthly: ChartBucket[];
   currentStreak: number;
   longestStreak: number;
   percent30: number;
   percentPeriod: number;
+  percentPreviousPeriod: number | null;
   total: number;
   days: number;
   values: Array<{ date: string; display: string }>;
@@ -285,7 +289,14 @@ export function GoalDetailPage(): ReactNode {
       <div className="djp-goal-detail__chips">
         <StatusPill>
           {history
-            ? `${Math.round(history.percentPeriod)}% за период`
+            ? `${Math.round(history.percentPeriod)}% за период${
+                history.percentPreviousPeriod !== null
+                  ? ` · ${formatPercentDelta(
+                      history.percentPeriod,
+                      history.percentPreviousPeriod,
+                    )}`
+                  : ""
+              }`
             : "—"}
         </StatusPill>
         <StatusPill>
@@ -314,7 +325,13 @@ export function GoalDetailPage(): ReactNode {
           {history && history.points.length > 0 ? (
             <>
               <SectionTitle>Тепловая карта</SectionTitle>
-              <Heatmap points={history.points} goal={goal} color={goal.color} />
+              <Heatmap
+                calendar={history.calendar}
+                goal={goal}
+                color={goal.color}
+                today={snapshot.today}
+                truncated={history.calendarTruncated}
+              />
 
               {history.monthly.length > 0 ? (
                 <>

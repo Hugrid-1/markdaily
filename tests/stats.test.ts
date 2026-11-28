@@ -107,7 +107,7 @@ describe("statistics", () => {
     expect(byDate.get("2026-11-23")?.completed).toBe(false);
   });
 
-  it("days before goal start are not chart points at all", () => {
+  it("pre-start days count only when a value was logged", () => {
     const started: Goal = { ...counter, start: "2026-11-23" };
     const entries = new Map<string, GoalValues>([
       ["2026-11-20", { workout: 1 }],
@@ -115,13 +115,31 @@ describe("statistics", () => {
     ]);
     const result = calculateChart(started, chart, entries, "2026-11-23", "2026-11-18");
 
-    expect(result.daily).toHaveLength(1);
-    const firstPoint = result.daily[0]?.date;
-    expect(firstPoint).toBe("2026-11-23");
+    // The backfilled 11-20 value is now a real chart point.
+    expect(result.daily.map((point) => point.date)).toEqual([
+      "2026-11-20",
+      "2026-11-23",
+    ]);
+
+    // Empty pre-start days stay outside the chart, and the calendar
+    // exposes them as preStart instead of points.
+    const withoutBackfill = calculateChart(
+      started,
+      chart,
+      new Map([["2026-11-23", { workout: 2 }]]),
+      "2026-11-23",
+      "2026-11-18",
+    );
+    expect(withoutBackfill.daily).toHaveLength(1);
+    expect(
+      withoutBackfill.calendar.filter((day) => day.state === "point").map((day) => day.date),
+    ).toEqual(["2026-11-23"]);
+    expect(
+      withoutBackfill.calendar.filter((day) => day.state === "preStart"),
+    ).toHaveLength(6);
     // The requested window is wider than the goal's life — the UI uses
     // windowStart to hint «цель с …» instead of looking like a broken filter.
-    expect(result.windowStart).toBe("2026-11-17");
-    expect(firstPoint !== undefined && firstPoint > result.windowStart).toBe(true);
+    expect(withoutBackfill.windowStart).toBe("2026-11-17");
   });
 
   it("skipped days leave the denominator but do not break the streak", () => {

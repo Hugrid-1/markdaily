@@ -77,6 +77,17 @@ describe("dayCompletion — единый расчёт дня", () => {
     expect(day.unplannedGoals).toHaveLength(0);
   });
 
+  it("значение, внесённое до старта, попадает в день", () => {
+    const goal = makeGoal({ id: "back", start: "2026-06-15" });
+    const day = dayCompletion([goal], {
+      date: DATE,
+      goals: { back: true },
+    });
+
+    expect(day.planned).toBe(1);
+    expect(day.completed).toBe(1);
+  });
+
   it("долгосрочные и системные цели не участвуют в дне", () => {
     const longTerm = makeGoal({ id: "book", type: "goal", target: 300 });
     const mood = makeGoal({ id: "djp_mood", system: true });

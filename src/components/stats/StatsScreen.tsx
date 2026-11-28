@@ -8,9 +8,11 @@ import { ScreenHeader } from "../ui/ScreenHeader";
 import { Button, Chip, EmptyState, IconButton } from "../ui/Primitives";
 import { openChartEditor } from "./ChartEditor";
 import { ChartCard } from "./ChartCard";
+import { PeriodDigestCard } from "./PeriodDigestCard";
 import { cn } from "../../utils/classnames";
 import { errorMessage } from "../../utils/errors";
 import { clamp, formatNumber, formatPercent } from "../../utils/numbers";
+import { formatPercentDelta } from "../../stats/delta";
 import { useSortable } from "../../hooks/useSortable";
 
 interface ChartCacheEntry {
@@ -36,26 +38,43 @@ function cloneLayout(layout: ChartLayout): ChartLayout {
   };
 }
 
-function defaultLayoutForIndex(
-  chartId: string,
-  index: number,
+function defaultLayouts(
+  charts: Chart[],
   containerWidth: number,
-): ChartLayout {
+): Record<string, ChartLayout> {
   const columns = containerWidth > 1_300 ? 3 : 2;
-  const column = index % columns;
-  const row = Math.floor(index / columns);
   const width = Math.min(440, Math.max(300, Math.floor(containerWidth / columns) - 34));
+  // Heatmaps need vertical room: their cells are sized from the card area.
+  const heights = charts.map((chart) => (chart.type === "heatmap" ? 400 : 292));
 
-  return {
-    chartId,
-    desktop: {
-      x: 16 + column * (width + 20),
-      y: 16 + row * 320,
-      width,
-      height: 292,
-    },
-    mobileOrder: index,
-  };
+  const rowMax: number[] = [];
+  for (let index = 0; index < charts.length; index += 1) {
+    const row = Math.floor(index / columns);
+    rowMax[row] = Math.max(rowMax[row] ?? 0, heights[index] ?? 292);
+  }
+
+  const rowTop: number[] = [];
+  let cursor = 16;
+  for (let row = 0; row < rowMax.length; row += 1) {
+    rowTop[row] = cursor;
+    cursor += (rowMax[row] ?? 292) + 20;
+  }
+
+  const map: Record<string, ChartLayout> = {};
+  charts.forEach((chart, index) => {
+    const row = Math.floor(index / columns);
+    map[chart.id] = {
+      chartId: chart.id,
+      desktop: {
+        x: 16 + (index % columns) * (width + 20),
+        y: rowTop[row] ?? 16,
+        width,
+        height: heights[index] ?? 292,
+      },
+      mobileOrder: index,
+    };
+  });
+  return map;
 }
 
 function clampRect(
@@ -94,11 +113,13 @@ export function StatsScreen(): ReactNode {
     perfectStreak: number;
     journalStreak: number;
     completionPercent: number;
+    previousCompletionPercent: number | null;
   }>({
     loading: true,
     perfectStreak: 0,
     journalStreak: 0,
     completionPercent: 0,
+    previousCompletionPercent: null,
   });
   const [wellbeing, setWellbeing] = useState<{
     points: number;
@@ -133,12 +154,17 @@ export function StatsScreen(): ReactNode {
 
   useEffect(() => {
     const next: Record<string, ChartLayout> = {};
+    const defaults = defaultLayouts(snapshot.charts, containerWidth);
 
-    snapshot.charts.forEach((chart, index) => {
+    snapshot.charts.forEach((chart) => {
       const existing = layoutById.get(chart.id);
       next[chart.id] = existing
         ? cloneLayout(existing)
-        : defaultLayoutForIndex(chart.id, index, containerWidth);
+        : defaults[chart.id] ?? {
+            chartId: chart.id,
+            desktop: { x: 16, y: 16, width: 300, height: 292 },
+            mobileOrder: 0,
+          };
     });
 
     layoutRef.current = next;
@@ -251,6 +277,7 @@ export function StatsScreen(): ReactNode {
             perfectStreak: result.perfectStreak,
             journalStreak: result.journalStreak,
             completionPercent: result.completionPercent,
+            previousCompletionPercent: result.previousCompletionPercent,
           });
         }
       })
@@ -261,6 +288,7 @@ export function StatsScreen(): ReactNode {
             perfectStreak: 0,
             journalStreak: 0,
             completionPercent: 0,
+            previousCompletionPercent: null,
           });
           console.error(error);
         }
@@ -390,21 +418,16 @@ export function StatsScreen(): ReactNode {
   }, [layouts, store]);
 
   const autoArrange = useCallback(async (): Promise<void> => {
-    const next = snapshot.charts.map((chart, index) =>
-      defaultLayoutForIndex(chart.id, index, containerWidth),
-    );
-
-    const map: Record<string, ChartLayout> = {};
-    for (const layout of next) {
-      map[layout.chartId] = layout;
-    }
+    const map = defaultLayouts(snapshot.charts, containerWidth);
 
     layoutRef.current = map;
     setLayouts(map);
 
     await store.saveDesktopLayouts(
       Object.fromEntries(
-        next.map((layout) => [layout.chartId, layout.desktop] as const),
+        Object.entries(map).map(
+          ([chartId, layout]) => [chartId, layout.desktop] as const,
+        ),
       ),
     );
   }, [containerWidth, snapshot.charts, store]);
@@ -557,6 +580,21 @@ export function StatsScreen(): ReactNode {
             {overall.loading ? "…" : formatPercent(overall.completionPercent)}
           </strong>
           <small>выполнение за 30 дней</small>
+          {!overall.loading && overall.previousCompletionPercent !== null ? (
+            <em
+              className={cn(
+                "djp-metric-delta",
+                overall.completionPercent >= overall.previousCompletionPercent
+                  ? "is-up"
+                  : "is-down",
+              )}
+            >
+              {formatPercentDelta(
+                overall.completionPercent,
+                overall.previousCompletionPercent,
+              )}
+            </em>
+          ) : null}
         </div>
         <div className="djp-summary-card">
           <span>★</span>
@@ -578,6 +616,8 @@ export function StatsScreen(): ReactNode {
           </div>
         </div>
       ) : null}
+
+      <PeriodDigestCard />
 
       {isCompact ? (
         <div className="djp-dashboard-mobile" ref={sortable.containerRef}>
