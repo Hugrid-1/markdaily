@@ -12,6 +12,7 @@ import { openDjpModal } from "../ui/Modal";
 import { MediaActionPanel } from "./MediaActionPanel";
 import { openAudioMetaEditor } from "./AudioMetaPanel";
 
+import { t } from "../../i18n";
 function formatDuration(seconds: number | null): string {
   if (seconds === null || !Number.isFinite(seconds) || seconds < 0) {
     return "—";
@@ -109,7 +110,7 @@ function AudioPlayer({
   const toggle = async (): Promise<void> => {
     const audio = audioRef.current;
     if (!audio || !url) {
-      new Notice("Аудиофайл недоступен", 5_000);
+      new Notice(t("voice.fileUnavailable"), 5_000);
       return;
     }
 
@@ -127,13 +128,13 @@ function AudioPlayer({
         audio.pause();
       }
     } catch (error) {
-      new Notice(`Не удалось воспроизвести запись: ${errorMessage(error)}`);
+      new Notice(t("voice.playFailed", { error: errorMessage(error) }));
     }
   };
 
   const openActions = (): void => {
     const file = resolveVaultFile(app, entry.link);
-    openDjpModal(store, "Действия с записью", (close) => (
+    openDjpModal(store, t("voice.actionsTitle"), (close) => (
       <MediaActionPanel
         close={close}
         hasFile={file !== null}
@@ -148,14 +149,14 @@ function AudioPlayer({
           if (result.message) {
             new Notice(result.message, 8_000);
           } else {
-            new Notice("Запись перемещена в корзину", 3_000);
+            new Notice(t("voice.trashed"), 3_000);
           }
         }}
       />
     ));
   };
 
-  const name = entry.title ?? `Запись ${index + 1}`;
+  const name = entry.title ?? t("voice.defaultName", { index: index + 1 });
 
   return (
     <div
@@ -173,7 +174,7 @@ function AudioPlayer({
       />
 
       <IconButton
-        label={playing ? `Остановить ${name}` : `Слушать ${name}`}
+        label={playing ? t("voice.stopAria", { name }) : t("voice.playAria", { name })}
         className="djp-play-button"
         onClick={() => void toggle()}
         disabled={!url}
@@ -204,7 +205,7 @@ function AudioPlayer({
           step={0.1}
           value={currentTime}
           disabled={!url}
-          aria-label="Позиция воспроизведения"
+          aria-label={t("voice.seekAria")}
           onChange={(event) => {
             const value = Number(event.currentTarget.value);
             setCurrentTime(value);
@@ -223,12 +224,12 @@ function AudioPlayer({
       {readOnly ? null : (
         <>
           <IconButton
-            label="Название и теги"
+            label={t("voice.metaButton")}
             onClick={() => openAudioMetaEditor(store, entry)}
           >
             ✎
           </IconButton>
-          <IconButton label="Действия с записью" onClick={openActions}>
+          <IconButton label={t("voice.actionsButton")} onClick={openActions}>
             ⋮
           </IconButton>
         </>
@@ -301,9 +302,9 @@ export function VoiceSection({
     if (!recorder.isSupported) {
       setStatus("idle");
       setMessage(
-        "MediaRecorder недоступен. Используйте импорт аудио или внешнее приложение.",
+        t("voice.recorderUnavailable"),
       );
-      new Notice("Встроенная запись недоступна в этом окружении", 6_000);
+      new Notice(t("voice.recordingUnavailable"), 6_000);
       return;
     }
 
@@ -319,7 +320,7 @@ export function VoiceSection({
       setStatus("idle");
       const reason = errorMessage(error);
       setMessage(reason);
-      new Notice(`Не удалось начать запись: ${reason}`, 8_000);
+      new Notice(t("voice.startFailed", { reason }), 8_000);
     }
   };
 
@@ -336,13 +337,13 @@ export function VoiceSection({
       const recording = await recorder.stop();
       if (recording) {
         await store.addAudioBlob(recording.blob, recording.duration);
-        new Notice("Голосовая заметка сохранена", 3_000);
+        new Notice(t("voice.savedNotice"), 3_000);
       }
     } catch (error) {
       recorder.cancel();
       const reason = errorMessage(error);
       setMessage(reason);
-      new Notice(`Не удалось сохранить запись: ${reason}`, 8_000);
+      new Notice(t("voice.saveFailed", { reason }), 8_000);
     } finally {
       setStatus("idle");
       setSeconds(0);
@@ -363,9 +364,9 @@ export function VoiceSection({
       // the real duration once the metadata loads. Kept integer like the
       // recordings' stopwatch durations.
       await store.addAudioBlob(file, Math.max(1, Math.round(file.size / 8_000)));
-      new Notice("Аудиофайл добавлен в день", 3_000);
+      new Notice(t("voice.importedNotice"), 3_000);
     } catch (error) {
-      new Notice(`Не удалось добавить аудио: ${errorMessage(error)}`, 8_000);
+      new Notice(t("voice.importFailed", { error: errorMessage(error) }), 8_000);
     } finally {
       setStatus("idle");
     }
@@ -374,7 +375,7 @@ export function VoiceSection({
   // Read-only: player only — no capture, import, hints or destructive menus.
   if (readOnly) {
     return (
-      <section className="djp-voice-section" aria-label="Голосовые заметки">
+      <section className="djp-voice-section" aria-label={t("voice.sectionAria")}>
         {data.audio.length > 0 ? (
           <div className="djp-voice-list">
             {data.audio.map((entry, index) => (
@@ -390,14 +391,14 @@ export function VoiceSection({
             ))}
           </div>
         ) : (
-          <div className="djp-voice-empty">Аудиозаписей нет</div>
+          <div className="djp-voice-empty">{t("voice.empty")}</div>
         )}
       </section>
     );
   }
 
   return (
-    <section className="djp-voice-section" aria-label="Голосовые заметки">
+    <section className="djp-voice-section" aria-label={t("voice.sectionAria")}>
       <input
         ref={audioInput}
         type="file"
@@ -420,16 +421,16 @@ export function VoiceSection({
             {formatDuration(seconds)}
           </span>
           <div className="djp-recorder-caption">
-            {status === "idle" && "Тап — начать запись"}
-            {status === "starting" && "Запрашиваю микрофон…"}
-            {status === "recording" && "Идёт запись"}
-            {status === "finalizing" && "Сохраняю…"}
+            {status === "idle" && t("voice.idleHint")}
+            {status === "starting" && t("voice.startingHint")}
+            {status === "recording" && t("voice.recordingHint")}
+            {status === "finalizing" && t("voice.finalizingHint")}
           </div>
         </div>
 
         {status === "recording" ? (
           <Button tone="danger" size="large" onClick={() => void stopRecording()}>
-            ⏹ Стоп
+            {t("voice.stop")}
           </Button>
         ) : (
           <Button
@@ -438,20 +439,20 @@ export function VoiceSection({
             disabled={status !== "idle"}
             onClick={() => void startRecording()}
           >
-            🎙 Запись
+            {t("voice.record")}
           </Button>
         )}
       </div>
 
       <div className="djp-recorder-actions">
         <Button size="large" onClick={() => audioInput.current?.click()}>
-          Импорт аудио
+          {t("voice.import")}
         </Button>
         <Button
           size="large"
           onClick={() => externalInput.current?.click()}
         >
-          Внешний диктофон
+          {t("voice.externalRecorder")}
         </Button>
       </div>
 
@@ -463,7 +464,7 @@ export function VoiceSection({
 
       {data.audio.length > 0 ? (
         <>
-          <SectionTitle>Список записей</SectionTitle>
+          <SectionTitle>{t("voice.listTitle")}</SectionTitle>
           <div className="djp-voice-list">
             {data.audio.map((entry, index) => (
               <AudioPlayer
@@ -481,8 +482,7 @@ export function VoiceSection({
       ) : null}
 
       <div className="djp-voice-hint">
-        Если встроенная запись недоступна, диктофон Android можно открыть кнопкой
-        «Внешний диктофон» и выбрать готовый файл.
+        {t("voice.externalHint")}
       </div>
     </section>
   );

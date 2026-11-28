@@ -18,6 +18,7 @@ import { cn } from "../../utils/classnames";
 
 // Plot geometry shared by line and bar charts. The left gutter holds the
 // Y-axis tick labels, so the drawing area starts at 36 instead of 12.
+import { t } from "../../i18n";
 const PLOT_LEFT = 36;
 const PLOT_RIGHT = 292;
 const PLOT_TOP = 20;
@@ -85,13 +86,13 @@ interface HeatmapProps {
 
 function captionFor(goal: Goal, day: CalendarDay): string {
   if (day.state === "skipped") {
-    return `${formatShortDate(day.date)} · «Не сегодня»`;
+    return t("heatmap.skipCaption", { date: formatShortDate(day.date) });
   }
   if (day.state === "preStart") {
-    return `${formatShortDate(day.date)} · до старта цели`;
+    return t("heatmap.preStartCaption", { date: formatShortDate(day.date) });
   }
   if (day.state === "unplanned") {
-    return `${formatShortDate(day.date)} · не по расписанию`;
+    return t("heatmap.unplannedCaption", { date: formatShortDate(day.date) });
   }
   if (!day.point) {
     return formatShortDate(day.date);
@@ -152,7 +153,7 @@ export function Heatmap({
             } as CSSProperties
           }
           role="img"
-          aria-label={`Тепловая карта цели ${goal.name}`}
+          aria-label={t("heatmap.aria", { name: goal.name })}
         >
           {calendar.map((day) => {
             // Pre-start slots stay empty: the gap keeps weekday alignment.
@@ -205,7 +206,7 @@ export function Heatmap({
       ) : null}
 
       {truncated ? (
-        <div className="djp-heatmap-note">Показаны последние три года</div>
+        <div className="djp-heatmap-note">{t("heatmap.truncated")}</div>
       ) : null}
 
       {selectedDay ? (
@@ -289,7 +290,7 @@ export function LineChart({
       viewBox="0 0 300 132"
       preserveAspectRatio="none"
       role="img"
-      aria-label="Линейный график"
+      aria-label={t("chart.lineAria")}
     >
       <line
         x1={PLOT_LEFT}
@@ -424,7 +425,7 @@ export function BarChart({
       viewBox="0 0 300 132"
       preserveAspectRatio="none"
       role="img"
-      aria-label="Столбчатый график"
+      aria-label={t("chart.barAria")}
     >
       <line
         x1={PLOT_LEFT}

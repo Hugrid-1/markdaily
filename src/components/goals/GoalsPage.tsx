@@ -17,6 +17,7 @@ import {
   todayIso,
 } from "../../utils/date";
 import { openGoalEditor, GoalsEditorScreen } from "./GoalsEditorModal";
+import { t } from "../../i18n";
 import { useSortable } from "../../hooks/useSortable";
 
 interface ProgressInfo {
@@ -66,7 +67,7 @@ function GoalProgressCard({
   if (!info) {
     return (
       <div className="djp-goal-progress">
-        <div className="djp-goal-progress__meta">Считаю прогресс…</div>
+        <div className="djp-goal-progress__meta">{t("goalsPage.loading")}</div>
       </div>
     );
   }
@@ -85,33 +86,33 @@ function GoalProgressCard({
       <div className="djp-goal-progress__meta">
         {info.overdueDays !== null ? (
           <span>
-            просрочено на {info.overdueDays} дн. ·{" "}
-            {paceLabel(goal, info.total)} из {paceLabel(goal, target)}
+            {t("goalsPage.overdue", { days: info.overdueDays })} ·{" "}
+            {t("goalsPage.outOf", { total: paceLabel(goal, info.total), target: paceLabel(goal, target) })}
           </span>
         ) : (
           <span>
-            {paceLabel(goal, info.total)} из {paceLabel(goal, target)}
-            {info.daysLeft !== null ? ` · осталось ${info.daysLeft} дн.` : ""}
+            {t("goalsPage.outOf", { total: paceLabel(goal, info.total), target: paceLabel(goal, target) })}
+            {info.daysLeft !== null ? ` · ${t("goalsPage.daysLeft", { days: info.daysLeft })}` : ""}
           </span>
         )}
         {info.projectedFinish !== null ? (
           <span>
-            прогноз завершения: {formatShortDate(info.projectedFinish)}
+            {t("goalsPage.projection", { date: formatShortDate(info.projectedFinish) })}
           </span>
         ) : info.requiredPerDay !== null ? (
           <span>
-            нужен темп {paceLabel(goal, info.requiredPerDay)}/день · сейчас{" "}
-            {paceLabel(goal, info.recentPace ?? 0)}/день
+            {t("goalsPage.paceNeeded", { value: paceLabel(goal, info.requiredPerDay) })} ·{" "}
+            {t("goalsPage.paceNow", { value: paceLabel(goal, info.recentPace ?? 0) })}
           </span>
         ) : (
-          <span>дедлайн не задан</span>
+          <span>{t("goalsPage.noDeadline")}</span>
         )}
       </div>
 
       {info.onTrack === true ? (
-        <Chip active>в сроке</Chip>
+        <Chip active>{t("goalsPage.onTrack")}</Chip>
       ) : info.onTrack === false ? (
-        <Chip>отстаёте</Chip>
+        <Chip>{t("goalsPage.behind")}</Chip>
       ) : null}
     </div>
   );
@@ -123,7 +124,7 @@ function OverdueActions({ goal }: { goal: Goal }): ReactNode {
 
   const openExtendModal = (): void => {
     const fallback = goal.deadline ?? todayIso();
-    openDjpModal(store, `Продлить дедлайн · ${goal.name}`, (close) => (
+    openDjpModal(store, t("goalsPage.extendTitle", { name: goal.name }), (close) => (
       <DeadlineExtendModal
         goal={goal}
         fallback={fallback}
@@ -135,7 +136,7 @@ function OverdueActions({ goal }: { goal: Goal }): ReactNode {
   return (
     <div className="djp-goal-overdue-actions">
       <Button size="large" onClick={openExtendModal}>
-        Продлить дедлайн
+        {t("goalsPage.extendButton")}
       </Button>
       <Button
         size="large"
@@ -145,7 +146,7 @@ function OverdueActions({ goal }: { goal: Goal }): ReactNode {
             .catch((error) => new Notice(errorMessage(error), 8_000));
         }}
       >
-        Закрыть цель
+        {t("goalsPage.closeGoal")}
       </Button>
     </div>
   );
@@ -167,11 +168,10 @@ function DeadlineExtendModal({
   return (
     <div className="djp-action-panel">
       <div className="djp-action-panel__hint">
-        Текущий дедлайн: {goal.deadline ?? "—"}. Прогресс и история цели
-        сохраняются.
+        {t("goalsPage.extendHint", { deadline: goal.deadline ?? "—" })}
       </div>
       <label className="djp-field">
-        <span>Новый дедлайн</span>
+        <span>{t("goalsPage.newDeadline")}</span>
         <input
           className="djp-input"
           type="date"
@@ -189,7 +189,7 @@ function DeadlineExtendModal({
           void store
             .extendGoalDeadline(goal.id, deadline)
             .then(() => {
-              new Notice("Дедлайн продлён", 3_000);
+              new Notice(t("goalsPage.extendedNotice"), 3_000);
               close();
             })
             .catch((error) => {
@@ -198,10 +198,10 @@ function DeadlineExtendModal({
             .finally(() => setBusy(false));
         }}
       >
-        {busy ? "Сохраняем…" : "Продлить"}
+        {busy ? t("common.saving") : t("goalsPage.extendButton")}
       </Button>
       <Button tone="ghost" onClick={close} disabled={busy}>
-        Отмена
+        {t("common.cancel")}
       </Button>
     </div>
   );
@@ -238,26 +238,26 @@ function GoalPageRow({
           type="button"
           className="djp-goal-page-row__name"
           onClick={onOpen}
-          aria-label={`Открыть цель ${goal.name}`}
+          aria-label={t("goalsPage.openAria", { name: goal.name })}
         >
           <strong>{goal.name}</strong>
           <small>{goalMetaLine(goal)}</small>
         </button>
 
         <div className="djp-goal-page-row__actions">
-          <IconButton label="Изменить" onClick={onEdit}>
+          <IconButton label={t("common.edit")} onClick={onEdit}>
             ✎
           </IconButton>
           {isActive ? (
             <>
               <IconButton
-                label="Закрыть как выполненную"
+                label={t("goalsPage.markDone")}
                 onClick={() => onStatus("done")}
               >
                 ✓
               </IconButton>
               <IconButton
-                label="Убрать в архив"
+                label={t("goalsPage.archive")}
                 className="djp-icon-button--danger"
                 onClick={() => onStatus("archived")}
               >
@@ -266,7 +266,7 @@ function GoalPageRow({
             </>
           ) : (
             <IconButton
-              label="Возобновить"
+              label={t("goalsPage.resume")}
               onClick={() => onStatus("active")}
             >
               ↺
@@ -281,7 +281,7 @@ function GoalPageRow({
 
       {isActive && goal.type !== "goal" && stats ? (
         <div className="djp-goal-page-row__stats">
-          {Math.round(stats.percent30)}% за 30 дней · стрик {stats.streak}
+          {t("goalsPage.statsLine", { percent: Math.round(stats.percent30), streak: stats.streak })}
         </div>
       ) : null}
     </div>
@@ -405,7 +405,7 @@ export function GoalsPage(): ReactNode {
   };
 
   const startCreate = (): void => {
-    openDjpModal(store, "Новая цель", (close) => (
+    openDjpModal(store, t("goalsPage.newGoalTitle"), (close) => (
       <GoalsEditorScreen close={close} startNew />
     ));
   };
@@ -448,29 +448,28 @@ export function GoalsPage(): ReactNode {
 
   return (
     <div className="djp-goals-page">
-      <ScreenHeader title="Цели" />
+      <ScreenHeader title={t("goalsPage.title")} />
       <header className="djp-goals-page__header">
         <div>
-          <div className="djp-screen-title">Цели и трекеры</div>
+          <div className="djp-screen-title">{t("goalsPage.screenTitle")}</div>
           <div className="djp-screen-subtitle">
-            {active.length} активных · {done.length} завершённых ·{" "}
-            {archived.length} в архиве
+            {t("goalsPage.counts", { active: active.length, done: done.length, archived: archived.length })}
           </div>
         </div>
         <Button tone="primary" size="large" onClick={startCreate}>
-          ＋ Новая цель
+          {t("goalsPage.newGoalButton")}
         </Button>
       </header>
 
       {userGoals.length === 0 ? (
         <div className="djp-goals-empty">
-          Здесь будут ваши цели. Создайте первую — она появится на экране дня.
+          {t("goalsPage.empty")}
         </div>
       ) : (
         <>
-          {renderSection("Активные", active, true)}
-          {renderSection("Завершённые", done)}
-          {renderSection("Архив", archived)}
+          {renderSection(t("goalsPage.sectionActive"), active, true)}
+          {renderSection(t("goalsPage.sectionDone"), done)}
+          {renderSection(t("goalsPage.sectionArchive"), archived)}
         </>
       )}
     </div>

@@ -16,10 +16,11 @@ import type { GalleryTab } from "../../navigation/navigation";
 import { RU_LONG_MONTHS } from "../../constants";
 import { todayIso, yearOf } from "../../utils/date";
 
+import { t } from "../../i18n";
 const TABS: Array<{ value: GalleryTab; label: string }> = [
-  { value: "days", label: "Дни" },
-  { value: "photos", label: "Фото" },
-  { value: "year", label: "Год" },
+  { value: "days", label: t("gallery.modeDays") },
+  { value: "photos", label: t("gallery.modePhotos") },
+  { value: "year", label: t("gallery.modeYear") },
 ];
 
 interface GalleryScreenProps {
@@ -191,17 +192,17 @@ export function GalleryScreen({ onOpenDay }: GalleryScreenProps): ReactNode {
 
   return (
     <div className="djp-gallery-screen">
-      <ScreenHeader title="Галерея" />
+      <ScreenHeader title={t("gallery.title")} />
 
       <header className="djp-gallery-header">
         <div>
-          <div className="djp-screen-title">Галерея</div>
+          <div className="djp-screen-title">{t("gallery.title")}</div>
           <div className="djp-screen-subtitle">
             {tab === "photos"
-              ? `${feed.flat.length} фото`
+              ? t("gallery.photoCount", { count: feed.flat.length })
               : gallery.query.trim()
-                ? `${gallery.results.length} совпадений`
-                : `${visibleDates.length} записей`}
+                ? t("gallery.matchCount", { count: gallery.results.length })
+                : t("gallery.entryCount", { count: visibleDates.length })}
           </div>
         </div>
 
@@ -211,13 +212,13 @@ export function GalleryScreen({ onOpenDay }: GalleryScreenProps): ReactNode {
               <span aria-hidden="true">🔍</span>
               <input
                 value={searchValue}
-                placeholder="Поиск по тексту"
-                aria-label="Поиск по тексту дневника"
+                placeholder={t("gallery.searchPlaceholder")}
+                aria-label={t("gallery.searchAria")}
                 onChange={(event) => setSearchValue(event.currentTarget.value)}
               />
               {searchValue ? (
                 <IconButton
-                  label="Очистить поиск"
+                  label={t("gallery.clearSearch")}
                   onClick={() => {
                     setSearchValue("");
                     store.setGalleryQuery("");
@@ -234,7 +235,7 @@ export function GalleryScreen({ onOpenDay }: GalleryScreenProps): ReactNode {
       <div
         className="djp-gallery-tabs"
         role="tablist"
-        aria-label="Режим галереи"
+        aria-label={t("gallery.modeAria")}
       >
         {TABS.map((item) => (
           <button
@@ -252,12 +253,12 @@ export function GalleryScreen({ onOpenDay }: GalleryScreenProps): ReactNode {
 
       {tab === "days" ? (
         <>
-          <section className="djp-gallery-filters" aria-label="Фильтры">
+          <section className="djp-gallery-filters" aria-label={t("gallery.filtersAria")}>
             <Chip
               active={gallery.year === null && gallery.month === null}
               onClick={() => store.setGalleryFilter(null, null)}
             >
-              Все дни
+              {t("gallery.allDays")}
             </Chip>
 
             {years.slice(0, 6).map((year) => (
@@ -284,7 +285,7 @@ export function GalleryScreen({ onOpenDay }: GalleryScreenProps): ReactNode {
             ))}
 
             <Chip active={photosOnly} onClick={() => setPhotosOnly((value) => !value)}>
-              📷 Только с фото
+              {t("gallery.onlyPhotos")}
             </Chip>
           </section>
 
@@ -295,8 +296,8 @@ export function GalleryScreen({ onOpenDay }: GalleryScreenProps): ReactNode {
           {visibleDates.length === 0 && !gallery.scanning ? (
             <div className="djp-gallery-empty">
               {gallery.query.trim()
-                ? "Ничего не найдено. Попробуйте другой текст или период."
-                : "Для выбранного периода пока нет заметок."}
+                ? t("gallery.nothingFound")
+                : t("gallery.noNotes")}
             </div>
           ) : null}
 
@@ -318,8 +319,8 @@ export function GalleryScreen({ onOpenDay }: GalleryScreenProps): ReactNode {
           !gallery.scanning ? (
             <div className="djp-gallery-empty">
               {photosOnly
-                ? "В выбранном периоде пока нет дней с фотографиями."
-                : "Показывать нечего — записи без фото и текста скрыты."}
+                ? t("gallery.noPhotosFiltered")
+                : t("gallery.noPhotosHidden")}
             </div>
           ) : null}
 
@@ -342,7 +343,7 @@ export function GalleryScreen({ onOpenDay }: GalleryScreenProps): ReactNode {
               size="large"
               onClick={() => void store.loadGalleryPage()}
             >
-              Загрузить ещё
+              {t("gallery.loadMore")}
             </Button>
           ) : null}
         </>
@@ -357,8 +358,8 @@ export function GalleryScreen({ onOpenDay }: GalleryScreenProps): ReactNode {
           {feed.groups.length === 0 && !feedLoading ? (
             <div className="djp-gallery-empty">
               {gallery.query.trim()
-                ? "Среди найденных записей фотографий нет."
-                : "В загруженных записях пока нет фотографий — добавьте их на экране дня."}
+                ? t("gallery.noPhotosFound")
+                : t("gallery.noPhotosYet")}
             </div>
           ) : null}
 
@@ -366,7 +367,7 @@ export function GalleryScreen({ onOpenDay }: GalleryScreenProps): ReactNode {
             <section
               key={group.date}
               className="djp-photo-feed-group"
-              aria-label={`Фотографии за ${group.date}`}
+              aria-label={t("gallery.photosForDay", { date: group.date })}
             >
               <h3 className="djp-photo-feed-date">
                 <span>
@@ -377,7 +378,7 @@ export function GalleryScreen({ onOpenDay }: GalleryScreenProps): ReactNode {
                   ) : null}
                 </span>
                 <span className="djp-photo-feed-count">
-                  {group.photos.length} фото
+                  {t("gallery.photoGroupCount", { count: group.photos.length })}
                 </span>
               </h3>
 

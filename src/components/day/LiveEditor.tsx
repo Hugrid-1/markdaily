@@ -5,6 +5,7 @@ import {
   joinMarkdownBlocks,
   splitMarkdownBlocks,
 } from "../../utils/markdown-blocks";
+import { t } from "../../i18n";
 import { MarkdownPreview } from "./MarkdownPreview";
 
 interface LiveEditorProps {
@@ -234,7 +235,7 @@ export function LiveEditor({
             value={block}
             rows={1}
             spellCheck
-            aria-label="Блок записи (Markdown)"
+            aria-label={t("liveEditor.blockAria")}
             placeholder={isEmptyDraft ? placeholder : undefined}
             onChange={(event) => {
               const value = event.currentTarget.value;
@@ -255,7 +256,7 @@ export function LiveEditor({
             className={`djp-live-block${block.trim() === "" ? " is-empty" : ""}`}
             role="button"
             tabIndex={0}
-            aria-label="Редактировать блок"
+            aria-label={t("liveEditor.editAria")}
             onClick={() => switchActive(index)}
             onKeyDown={(event) => {
               if (event.key === "Enter" || event.key === " ") {

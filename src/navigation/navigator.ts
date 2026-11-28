@@ -12,6 +12,7 @@ import type { AppStore } from "../data/store";
 import { NavigationController } from "./navigation";
 import type { NavigationDirection, ScreenEntry, ScreenId } from "./navigation";
 
+import { t } from "../i18n";
 const SCREEN_VIEW_IDS: Record<ScreenId, string> = {
   dashboard: DASHBOARD_VIEW_ID,
   day: DAY_VIEW_ID,
@@ -162,7 +163,7 @@ export class PluginNavigator {
     } catch (error) {
       // Stay on the current screen: no fake successful transition.
       new Notice(
-        `Не удалось сохранить день перед переходом: ${errorMessageOf(error)}`,
+        t("nav.saveFailedBeforeNavigation", { error: errorMessageOf(error) }),
         8_000,
       );
       return false;
@@ -179,7 +180,7 @@ export class PluginNavigator {
         try {
           await this.store.selectDate(entry.selectedDate);
         } catch (error) {
-          console.error("Не удалось открыть день", error);
+          console.error(t("store.openDayFailed"), error);
         }
       }
     }

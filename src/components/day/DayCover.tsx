@@ -6,6 +6,7 @@ import {
   relativeDayLabel,
   yearOf,
 } from "../../utils/date";
+import { forms, intlLocale, t } from "../../i18n";
 import { IconButton } from "../ui/Primitives";
 import { ProgressRing } from "../ui/ProgressRing";
 import { energyFace, energyLabel, moodFace, moodLabel } from "./day-faces";
@@ -36,7 +37,7 @@ function closedTimeLabel(closedAt: string | null): string {
   if (Number.isNaN(parsed.getTime())) {
     return "";
   }
-  return parsed.toLocaleTimeString("ru-RU", {
+  return parsed.toLocaleTimeString(intlLocale(), {
     hour: "2-digit",
     minute: "2-digit",
   });
@@ -68,21 +69,21 @@ export function DayCover({
     <section
       className={`djp-day-cover${closed ? " djp-day-cover--closed" : ""}`}
       data-mood={ready && mood !== null ? mood : "none"}
-      aria-label="Обложка дня"
+      aria-label={t("day.cover.aria")}
     >
       <div className="djp-day-cover__top">
         <div className="djp-day-cover__weekday">{heading.weekday}</div>
-        <div className="djp-day-cover__nav" aria-label="Навигация по дням">
-          <IconButton label="Вчера" onClick={onBackward}>
+        <div className="djp-day-cover__nav" aria-label={t("day.cover.navAria")}>
+          <IconButton label={t("day.cover.prev")} onClick={onBackward}>
             ←
           </IconButton>
-          <IconButton label="Сегодня" onClick={onToday}>
+          <IconButton label={t("day.cover.today")} onClick={onToday}>
             •
           </IconButton>
-          <IconButton label="Завтра" onClick={onForward}>
+          <IconButton label={t("day.cover.next")} onClick={onForward}>
             →
           </IconButton>
-          <IconButton label="Открыть календарь" onClick={onCalendar}>
+          <IconButton label={t("day.cover.calendar")} onClick={onCalendar}>
             🗓
           </IconButton>
         </div>
@@ -113,9 +114,9 @@ export function DayCover({
               }
             />
             <div className="djp-day-cover__ring-caption">
-              {goalsCompleted} из {goalsTotal}
+              {t("day.summary.ringCaption", { completed: goalsCompleted, planned: goalsTotal })}
               <span className="djp-day-cover__ring-sub">
-                {plural(goalsTotal, ["цель", "цели", "целей"])}
+                {plural(goalsTotal, forms("plural.goal"))}
               </span>
             </div>
           </div>
@@ -126,7 +127,7 @@ export function DayCover({
         <div className="djp-day-cover__stats">
           {closed ? (
             <span className="djp-day-cover__closed">
-              ✅ День завершён{closedLabel ? ` · ${closedLabel}` : ""}
+              {t("day.cover.closed")}{closedLabel ? ` · ${closedLabel}` : ""}
             </span>
           ) : null}
           {mood !== null ? (
@@ -140,7 +141,7 @@ export function DayCover({
             </span>
           ) : null}
           {photosCount > 0 ? (
-            <span className="djp-day-cover__fact">📷 {photosCount} фото</span>
+            <span className="djp-day-cover__fact">📷 {photosCount} {plural(photosCount, forms("plural.photo"))}</span>
           ) : null}
         </div>
       ) : null}

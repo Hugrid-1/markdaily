@@ -19,6 +19,7 @@ import {
   ritualInitial,
   ritualNext,
 } from "./close-ritual";
+import { t } from "../../i18n";
 import { DaySummaryBody } from "./DaySummary";
 
 interface DayCloseFormProps {
@@ -79,9 +80,9 @@ function DayCloseForm({
           return;
         }
         if (summary.perfectStreak >= 2) {
-          setStreakLine(`${summary.perfectStreak}-й идеальный день подряд`);
+          setStreakLine(t("ritual.streakPerfect", { n: summary.perfectStreak }));
         } else if (summary.journalStreak >= 2) {
-          setStreakLine(`${summary.journalStreak}-й день с записями подряд`);
+          setStreakLine(t("ritual.streakJournal", { n: summary.journalStreak }));
         } else {
           setStreakLine(null);
         }
@@ -129,10 +130,10 @@ function DayCloseForm({
     const closed = store.getSnapshot().day?.data ?? data;
     const celebrateTitle =
       planned > 0 && completed === planned
-        ? "Идеальный день!"
+        ? t("ritual.celebrate.perfect")
         : planned === 0
-          ? "День сохранён"
-          : "День завершён";
+          ? t("ritual.celebrate.empty")
+          : t("ritual.celebrate.done");
 
     return (
       <div className="djp-close-ritual is-celebrate">
@@ -150,10 +151,10 @@ function DayCloseForm({
             className="djp-close-ritual__ok"
             onClick={dismissCelebrate}
           >
-            Ок
+            {t("common.ok")}
           </Button>
           <div className="djp-close-ritual__celebrate-hint">
-            День сохранён — окно закроется само через 20 секунд
+            {t("ritual.autoClose")}
           </div>
         </div>
       </div>
@@ -172,26 +173,26 @@ function DayCloseForm({
         />
         <div className="djp-close-ritual__progress-text">
           <strong>
-            {completed} из {planned}
+            {t("ritual.progressLine", { completed, planned })}
           </strong>{" "}
-          целей выполнено
+          {t("ritual.progressCaption")}
         </div>
       </div>
 
       {completion.skippedIds.length > 0 ? (
         <div className="djp-close-ritual__skipped">
-          Пропущено «Не сегодня»: {completion.skippedIds.length}
+          {t("ritual.skipped", { count: completion.skippedIds.length })}
         </div>
       ) : null}
 
       <div className="djp-close-ritual__facts">
         <span>
           {moodFace(data.mood)}{" "}
-          {data.mood !== null ? moodLabel(data.mood) : "Настроение не выбрано"}
+          {data.mood !== null ? moodLabel(data.mood) : t("ritual.noMood")}
         </span>
         <span>
           {energyFace(data.energy)}{" "}
-          {data.energy !== null ? energyLabel(data.energy) : "Энергия не выбрана"}
+          {data.energy !== null ? energyLabel(data.energy) : t("ritual.noEnergy")}
         </span>
         <span>
           📷 {data.photos.length} · 🎙 {data.audio.length}
@@ -201,7 +202,7 @@ function DayCloseForm({
       {uncompleted.length > 0 ? (
         <div className="djp-close-ritual__todo">
           <div className="djp-close-ritual__todo-title">
-            Осталось без отметок — ничего страшного:
+            {t("ritual.uncompletedTitle")}
           </div>
           <ul>
             {uncompleted.map((goal) => (
@@ -222,15 +223,15 @@ function DayCloseForm({
 
       <label className="djp-close-ritual__highlight">
         <span className="djp-close-ritual__highlight-label">
-          Главный момент дня{" "}
-          <em>— необязательно</em>
+          {t("ritual.highlight")}{" "}
+          <em>{t("ritual.highlightOptional")}</em>
         </span>
         <textarea
           value={draft}
           maxLength={HIGHLIGHT_MAX_LENGTH}
           rows={2}
-          placeholder="Что сегодня запомнится больше всего?"
-          aria-label="Главный момент дня, до 240 символов"
+          placeholder={t("ritual.highlightPlaceholder")}
+          aria-label={t("ritual.highlightAria")}
           onChange={(event) => setDraft(event.currentTarget.value)}
         />
         <span className="djp-close-ritual__highlight-count">
@@ -240,13 +241,13 @@ function DayCloseForm({
 
       {ritual.error ? (
         <div className="djp-close-ritual__error" role="alert">
-          Не удалось завершить день: {ritual.error}
+          {t("ritual.failed", { error: ritual.error })}
         </div>
       ) : null}
 
       <div className="djp-close-ritual__actions">
         <Button tone="ghost" size="large" onClick={close} disabled={busy}>
-          Отмена
+          {t("common.cancel")}
         </Button>
         <Button
           tone="primary"
@@ -254,7 +255,7 @@ function DayCloseForm({
           onClick={() => void confirm()}
           disabled={busy}
         >
-          {ritual.phase === "saving" ? "Сохраняем…" : "Завершить день"}
+          {ritual.phase === "saving" ? t("ritual.saving") : t("ritual.confirm")}
         </Button>
       </div>
     </div>
@@ -276,7 +277,7 @@ class DayCloseRitualModal extends Modal {
 
   override onOpen(): void {
     this.modalEl.addClass("djp-close-ritual-modal");
-    this.titleEl.setText("Завершить день");
+    this.titleEl.setText(t("ritual.title"));
 
     this.root = createRoot(this.contentEl);
     this.root.render(
@@ -284,7 +285,7 @@ class DayCloseRitualModal extends Modal {
         DjpProvider,
         {
           value: { app: this.app, store: this.store, nav: this.store.navigator },
-          title: "Завершить день",
+          title: t("ritual.title"),
         },
         createElement(DayCloseForm, {
           store: this.store,

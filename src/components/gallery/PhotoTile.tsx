@@ -4,6 +4,7 @@ import { useDjpContext } from "../ui/DjpProvider";
 import { vaultResourceUrl } from "../../data/resource";
 import { formatLongDate } from "../../utils/date";
 
+import { t } from "../../i18n";
 interface PhotoTileProps {
   link: string;
   /** Date caption for the accessible name. */
@@ -35,7 +36,7 @@ export function PhotoTile({
       className="djp-photo-tile"
       role="button"
       tabIndex={0}
-      aria-label={`Фото из дня ${formatLongDate(caption)}`}
+      aria-label={t("gallery.tileAria", { date: formatLongDate(caption) })}
       title={formatLongDate(caption)}
       onClick={(event) => onOpen(event.currentTarget)}
       onKeyDown={(event) => {

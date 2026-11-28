@@ -1,3 +1,4 @@
+import { forms, t } from "../../i18n";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Notice } from "obsidian";
@@ -205,11 +206,10 @@ export function DayScreen(): ReactNode {
   );
 
   const requestReopen = useCallback((): void => {
-    openDjpModal(store, "Открыть день заново", (close) => (
+    openDjpModal(store, t("day.reopen.title"), (close) => (
       <div className="djp-action-panel">
         <div className="djp-action-panel__hint">
-          День снова станет редактируемым, сводка исчезнет до следующего
-          завершения.
+          {t("day.reopen.hint")}
         </div>
         <Button
           tone="primary"
@@ -221,10 +221,10 @@ export function DayScreen(): ReactNode {
             });
           }}
         >
-          Открыть
+          {t("day.reopen.confirm")}
         </Button>
         <Button tone="ghost" onClick={close}>
-          Отмена
+          {t("common.cancel")}
         </Button>
       </div>
     ));
@@ -247,9 +247,9 @@ export function DayScreen(): ReactNode {
   }, [activeGoals, data, date, store]);
 
   const mediaSummary = data
-    ? `${data.photos.length} ${plural(data.photos.length, ["фото", "фото", "фото"])} · ${data.audio.length} ${plural(data.audio.length, ["аудио", "аудио", "аудио"])}`
+    ? `${data.photos.length} ${plural(data.photos.length, forms("plural.photo"))} · ${data.audio.length} ${plural(data.audio.length, forms("plural.audio"))}`
     : "";
-  const goalsSummary = `${goalsCompleted} из ${goalsPlanned} выполнено`;
+  const goalsSummary = t("day.summary.ringCaption", { completed: goalsCompleted, planned: goalsPlanned });
   const wellbeingParts: string[] = [];
   if (data?.mood != null) {
     wellbeingParts.push(`${moodFace(data.mood)} ${moodLabel(data.mood)}`);
@@ -265,7 +265,7 @@ export function DayScreen(): ReactNode {
       ref={scrollRef}
       data-day-status={day?.status ?? "loading"}
     >
-      <ScreenHeader title="День" />
+      <ScreenHeader title={t("day.title")} />
 
       <DayCover
         date={date}
@@ -288,7 +288,7 @@ export function DayScreen(): ReactNode {
 
       {day?.status === "error" && data === null ? (
         <div className="djp-day-error">
-          <div>{day.error ?? "Не удалось загрузить заметку"}</div>
+          <div>{day.error ?? t("day.error.load")}</div>
           <Button
             tone="primary"
             size="large"
@@ -296,12 +296,12 @@ export function DayScreen(): ReactNode {
               new Notice(errorMessage(error), 6_000);
             })}
           >
-            Повторить
+            {t("common.retry")}
           </Button>
         </div>
       ) : day?.status === "error" && data !== null ? (
         <div className="djp-day-error is-warning" role="alert">
-          {day.error ?? "Не удалось прочитать внешнее изменение"}
+          {day.error ?? t("day.error.external")}
         </div>
       ) : data === null ? (
         <div className="djp-day-skeleton">
@@ -339,7 +339,7 @@ export function DayScreen(): ReactNode {
 
           <DaySection
             id="media"
-            title="Медиа"
+            title={t("day.section.media")}
             summary={mediaSummary}
             collapsed={sectionCollapsed("media")}
             onToggle={() => toggleSection("media")}
@@ -350,14 +350,14 @@ export function DayScreen(): ReactNode {
 
           <DaySection
             id="goals"
-            title="Цели и трекеры"
+            title={t("day.section.goals")}
             summary={goalsSummary}
             collapsed={sectionCollapsed("goals")}
             onToggle={() => toggleSection("goals")}
             actions={
               closed ? undefined : (
                 <Button size="large" onClick={() => openGoalEditor(store)}>
-                  Настроить
+                  {t("day.section.configure")}
                 </Button>
               )
             }
@@ -367,7 +367,7 @@ export function DayScreen(): ReactNode {
 
           <DaySection
             id="wellbeing"
-            title="Самочувствие"
+            title={t("day.section.wellbeing")}
             summary={wellbeingSummary}
             collapsed={sectionCollapsed("wellbeing")}
             onToggle={() => toggleSection("wellbeing")}
@@ -384,7 +384,7 @@ export function DayScreen(): ReactNode {
           {!closed ? (
             <div className="djp-day-close-bar">
               <Button tone="primary" size="large" onClick={closeDay}>
-                ✅ Завершить день
+                {t("day.close.button")}
               </Button>
             </div>
           ) : null}

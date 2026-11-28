@@ -4,6 +4,7 @@ import { DAY_VIEW_ID, DJP_ICON } from "../constants";
 import type { AppStore } from "../data/store";
 import { DayScreen } from "../components/day/DayScreen";
 import { ObsidianReactView } from "./react-view";
+import { t } from "../i18n";
 
 export class DayView extends ObsidianReactView {
   constructor(leaf: WorkspaceLeaf, store: AppStore) {
@@ -15,7 +16,7 @@ export class DayView extends ObsidianReactView {
   }
 
   override getDisplayText(): string {
-    return "Markdaily — день";
+    return t("views.day");
   }
 
   override getIcon(): string {

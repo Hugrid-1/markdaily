@@ -21,6 +21,7 @@ import {
   yearCellState,
 } from "./year-cells";
 
+import { t } from "../../i18n";
 interface YearMosaicProps {
   initialYear: number | null;
   /** Patch the gallery history entry when the year changes. */
@@ -221,23 +222,22 @@ export function YearMosaic({
   return (
     <div className="djp-year-mosaic">
       <div className="djp-year-toolbar">
-        <IconButton label="Предыдущий год" onClick={() => changeYear(-1)}>
+        <IconButton label={t("year.prev")} onClick={() => changeYear(-1)}>
           ←
         </IconButton>
         <div className="djp-year-toolbar__year" aria-live="polite">
           {year}
         </div>
-        <IconButton label="Следующий год" onClick={() => changeYear(1)}>
+        <IconButton label={t("year.next")} onClick={() => changeYear(1)}>
           →
         </IconButton>
       </div>
 
       {loading ? (
-        <div className="djp-year-empty">Собираю мозаику года…</div>
+        <div className="djp-year-empty">{t("year.loading")}</div>
       ) : !hasAnyEntry ? (
         <div className="djp-year-empty">
-          За {year} год пока нет записей — откройте другой год или начните
-          вести дневник.
+          {t("year.empty", { year })}
         </div>
       ) : (
         <div className="djp-year-grid">
@@ -264,7 +264,7 @@ export function YearMosaic({
           <div
             className="djp-year-preview"
             role="dialog"
-            aria-label={`День ${preview.summary.date}`}
+            aria-label={t("year.dayAria", { date: preview.summary.date })}
           >
             <div className="djp-year-preview__date">
               {formatShortDate(preview.summary.date)} {year}
@@ -277,13 +277,13 @@ export function YearMosaic({
               className="djp-year-preview__open"
               onClick={() => openDay(preview.summary.date)}
             >
-              Открыть день
+              {t("year.openDay")}
             </button>
             <button
               type="button"
               className="djp-year-preview__close"
               onClick={() => setPreview(null)}
-              aria-label="Закрыть предпросмотр"
+              aria-label={t("year.closePreviewAria")}
             >
               ✕
             </button>

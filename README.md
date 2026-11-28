@@ -6,15 +6,17 @@ stored in portable Markdown frontmatter.
 
 [English](README.md) · [Русский](README.ru.md)
 
-> The plugin interface is currently in Russian. English UI is planned.
+> The interface ships in Russian and English. It follows the Obsidian app
+> language by default; pick a fixed one under Settings → Markdaily →
+> Interface language.
 
 ## Screenshots
 
 | Dashboard | Day |
 | --- | --- |
-| ![Dashboard with quick actions and note cards](images/dashboard.png) | ![Day screen with journal, goals and wellbeing](images/day.png) |
+| ![Dashboard with quick actions and note cards](images/en/dashboard.png) | ![Day screen with journal, goals and wellbeing](images/en/day.png) |
 | **Goals** | **Statistics** |
-| ![Goal cards: counters, check-offs, skips](images/day-goals.png) | ![Charts with periods and correlation](images/stats.png) |
+| ![Goal cards: counters, check-offs, skips](images/en/day-goals.png) | ![Charts with periods and correlation](images/en/stats.png) |
 
 ## Features
 

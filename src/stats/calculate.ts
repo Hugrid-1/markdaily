@@ -25,6 +25,7 @@ import {
 import { RU_SHORT_MONTHS } from "../constants";
 import { formatNumber, isFiniteNumber, safeNumber } from "../utils/numbers";
 import { minutesToTime, parseTime } from "../utils/time";
+import { forms, t } from "../i18n";
 
 /** date → goal ids skipped that day («Не сегодня»). */
 export type GoalSkips = ReadonlyMap<string, readonly string[]>;
@@ -180,7 +181,7 @@ export function sanitizeAggregation(
   if (isTimeLike && aggregation === "sum") {
     return {
       aggregation: "avg",
-      warning: "Сумма недоступна для этого типа; использовано среднее значение",
+      warning: t("stats.warningSumToAvg"),
     };
   }
 
@@ -201,7 +202,7 @@ function numericDisplay(
   if (goal.type === "binary") {
     return aggregation === "avg"
       ? `${Math.round(numeric * 100)}%`
-      : `${formatNumber(numeric)} ${plural(numeric, ["день", "дня", "дней"])}`;
+      : `${formatNumber(numeric)} ${plural(numeric, forms("plural.day"))}`;
   }
 
   return goal.unit
@@ -608,7 +609,7 @@ export function calculateChart(
   let totalDisplay: string;
 
   if (goal.type === "binary") {
-    totalDisplay = `${completedCount} ${plural(completedCount, ["день", "дня", "дней"])}`;
+    totalDisplay = `${completedCount} ${plural(completedCount, forms("plural.day"))}`;
   } else {
     totalDisplay = goal.unit
       ? `${formatNumber(totalNumeric)} ${goal.unit}`
@@ -755,10 +756,10 @@ export function heatmapIntensity(
 
 export function heatmapDisplay(goal: Goal, point: DailyPoint): string {
   if (goal.type === "binary") {
-    return point.completed ? point.display : "Не выполнено";
+    return point.completed ? point.display : t("stats.heatmap.notCompleted");
   }
 
-  return point.raw === null ? "Нет данных" : point.display;
+  return point.raw === null ? t("stats.heatmap.noData") : point.display;
 }
 
 export interface WellbeingCorrelation {
@@ -815,7 +816,7 @@ export function wellbeingCorrelation(
     return {
       points: n,
       correlation: null,
-      label: "Нужно хотя бы 3 дня с отмеченным настроением",
+      label: t("stats.correlation.needMood"),
     };
   }
 
@@ -838,7 +839,7 @@ export function wellbeingCorrelation(
     return {
       points: n,
       correlation: null,
-      label: "Недостаточно вариации в данных",
+      label: t("stats.correlation.noVariation"),
     };
   }
 
@@ -846,17 +847,17 @@ export function wellbeingCorrelation(
   const abs = Math.abs(correlation);
   const strength =
     abs >= 0.7
-      ? "Сильная"
+      ? t("stats.correlation.strong")
       : abs >= 0.4
-        ? "Заметная"
+        ? t("stats.correlation.notable")
         : abs >= 0.2
-          ? "Слабая"
-          : "Едва заметная";
-  const direction = correlation > 0 ? "прямая" : "обратная";
+          ? t("stats.correlation.weak")
+          : t("stats.correlation.faint");
+  const direction = correlation > 0 ? t("stats.correlation.direct") : t("stats.correlation.inverse");
 
   return {
     points: n,
     correlation,
-    label: `${strength} ${direction} связь`,
+    label: t("stats.correlation.label", { strength, direction }),
   };
 }

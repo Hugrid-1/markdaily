@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 export function errorMessage(error: unknown): string {
   if (error instanceof Error) {
     return error.message;
@@ -5,7 +6,7 @@ export function errorMessage(error: unknown): string {
   if (typeof error === "string") {
     return error;
   }
-  return "Неизвестная ошибка";
+  return t("errors.unknown");
 }
 
 export function isAlreadyExists(error: unknown): boolean {

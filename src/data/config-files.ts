@@ -4,11 +4,12 @@ import type { JournalSettings } from "../types";
 import { errorMessage, isAlreadyExists } from "../utils/errors";
 import { goalsConfigPath } from "../utils/paths";
 
+import { t } from "../i18n";
 const GOALS_CONFIG_BODY =
-  "# Цели и трекеры\n\nНастройки хранятся во frontmatter этого файла и остаются читаемыми Markdown-документом даже после удаления плагина.\n";
+  t("config.goalsHeader");
 
 const STATS_CONFIG_BODY =
-  "# Статистика Markdaily\n\nОписания графиков и их раскладка хранятся во frontmatter этого файла.\n";
+  t("config.statsHeader");
 
 async function createIfMissing(
   app: App,
@@ -29,7 +30,7 @@ async function createIfMissing(
       return;
     }
 
-    throw new Error(`Не удалось создать ${path}: ${errorMessage(error)}`);
+    throw new Error(t("config.createFailed", { path, error: errorMessage(error) }));
   }
 }
 
@@ -51,7 +52,7 @@ export async function ensureConfigFiles(
         // The folder appeared concurrently; continue with file creation.
       } else {
         throw new Error(
-          `Не удалось создать ${configFolder}: ${errorMessage(error)}`,
+          t("config.folderCreateFailed", { folder: configFolder, error: errorMessage(error) }),
         );
       }
     }
@@ -79,7 +80,7 @@ export function getConfigFile(
   const file = app.vault.getAbstractFileByPath(path);
 
   if (!(file instanceof TFile)) {
-    throw new Error(`Конфигурационный файл не найден: ${path}`);
+    throw new Error(t("config.fileNotFound", { path }));
   }
 
   return file;

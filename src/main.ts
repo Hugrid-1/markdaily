@@ -1,4 +1,4 @@
-import { Notice, Plugin } from "obsidian";
+import { getLanguage, Notice, Plugin } from "obsidian";
 import {
   DAY_VIEW_ID,
   DASHBOARD_VIEW_ID,
@@ -21,16 +21,39 @@ import { GoalsView } from "./views/goals-view";
 import { StatsView } from "./views/stats-view";
 import { openGoalEditor } from "./components/goals/GoalsEditorModal";
 import { todayIso } from "./utils/date";
+import type { JournalSettings } from "./types";
+import { resolveLocale, setLocale, t } from "./i18n";
+
+/** Obsidian's getLanguage() exists since 1.8.7; the manifest allows
+ * older apps, so the export is feature-detected at runtime. */
+function detectedAppLanguage(): string {
+  return typeof getLanguage === "function" ? getLanguage() : "en";
+}
+
+/** Tab/view types the plugin owns — remounted on a language switch so
+ * their titles come back in the new language. */
+const OWNED_VIEW_TYPES = [
+  DASHBOARD_VIEW_ID,
+  DAY_VIEW_ID,
+  GALLERY_VIEW_ID,
+  GOALS_VIEW_ID,
+  GOAL_DETAIL_VIEW_ID,
+  STATS_VIEW_ID,
+];
 
 export default class Markdaily extends Plugin {
   store!: AppStore;
   navigator!: PluginNavigator;
+  private settingTab: JournalSettingTab | null = null;
+  private ribbonEl: HTMLElement | null = null;
 
   override async onload(): Promise<void> {
     const rawSettings: unknown = await this.loadData();
     const settings = validateSettings(rawSettings);
 
     await this.saveData(settings);
+
+    setLocale(resolveLocale(settings.language, detectedAppLanguage()));
 
     this.store = new AppStore({
       app: this.app,
@@ -39,19 +62,72 @@ export default class Markdaily extends Plugin {
         await this.saveData(next);
       },
       registerEvent: (ref) => this.registerEvent(ref),
+      onUiPreferenceChange: (next) => this.onUiPreferenceChange(next),
     });
     this.navigator = new PluginNavigator(this.app, this.store);
     this.store.navigator = this.navigator;
 
     this.registerViews();
 
-    this.addRibbonIcon(DJP_ICON, "Markdaily: главная", () => {
+    this.ribbonEl = this.addRibbonIcon(DJP_ICON, t("main.ribbon"), () => {
       void this.navigator.open({ screen: "dashboard" });
     });
 
+    this.registerCommands();
+
+    this.settingTab = new JournalSettingTab(this.app, this, this.store);
+    this.addSettingTab(this.settingTab);
+
+    try {
+      await this.store.initialize();
+    } catch (error) {
+      new Notice(t("main.initError", { error: errorMessage(error) }), 10_000);
+    }
+  }
+
+  override onunload(): void {
+    void this.store.flushAll().finally(() => this.store.dispose());
+  }
+
+  /** Live response to a language switch: re-resolve the locale, re-read
+   * command names and ribbon tooltip, rebuild the settings tab and
+   * remount open screens so their titles follow. React screens redraw
+   * themselves through the settings snapshot. */
+  private onUiPreferenceChange(next: JournalSettings): void {
+    setLocale(resolveLocale(next.language, detectedAppLanguage()));
+    this.refreshChrome();
+  }
+
+  private refreshChrome(): void {
+    for (const id of [
+      "open-dashboard",
+      "open-today",
+      "open-gallery",
+      "open-stats",
+      "open-goals",
+      "configure-goals",
+    ]) {
+      this.removeCommand(id);
+    }
+    this.registerCommands();
+
+    // The ribbon label doubles as the accessible name; Obsidian renders
+    // its tooltip from it.
+    this.ribbonEl?.setAttribute("aria-label", t("main.ribbon"));
+
+    for (const type of OWNED_VIEW_TYPES) {
+      for (const leaf of this.app.workspace.getLeavesOfType(type)) {
+        void leaf.setViewState({ type, active: false });
+      }
+    }
+
+    this.settingTab?.display();
+  }
+
+  private registerCommands(): void {
     this.addCommand({
       id: "open-dashboard",
-      name: "Открыть главную страницу",
+      name: t("commands.openDashboard"),
       callback: () => {
         void this.navigator.open({ screen: "dashboard" });
       },
@@ -59,7 +135,7 @@ export default class Markdaily extends Plugin {
 
     this.addCommand({
       id: "open-today",
-      name: "Открыть сегодняшний день",
+      name: t("commands.openToday"),
       callback: () => {
         void this.navigator.open({ screen: "day", selectedDate: todayIso() });
       },
@@ -67,7 +143,7 @@ export default class Markdaily extends Plugin {
 
     this.addCommand({
       id: "open-gallery",
-      name: "Открыть галерею",
+      name: t("commands.openGallery"),
       callback: () => {
         void this.navigator.open({ screen: "gallery" });
       },
@@ -75,7 +151,7 @@ export default class Markdaily extends Plugin {
 
     this.addCommand({
       id: "open-stats",
-      name: "Открыть статистику",
+      name: t("commands.openStats"),
       callback: () => {
         void this.navigator.open({ screen: "stats" });
       },
@@ -83,7 +159,7 @@ export default class Markdaily extends Plugin {
 
     this.addCommand({
       id: "open-goals",
-      name: "Открыть страницу целей",
+      name: t("commands.openGoals"),
       callback: () => {
         void this.navigator.open({ screen: "goals" });
       },
@@ -91,26 +167,11 @@ export default class Markdaily extends Plugin {
 
     this.addCommand({
       id: "configure-goals",
-      name: "Настроить цели и трекеры",
+      name: t("commands.configureGoals"),
       callback: () => {
         openGoalEditor(this.store);
       },
     });
-
-    this.addSettingTab(new JournalSettingTab(this.app, this, this.store));
-
-    try {
-      await this.store.initialize();
-    } catch (error) {
-      new Notice(
-        `Markdaily не полностью инициализирован: ${errorMessage(error)}`,
-        10_000,
-      );
-    }
-  }
-
-  override onunload(): void {
-    void this.store.flushAll().finally(() => this.store.dispose());
   }
 
   private registerViews(): void {

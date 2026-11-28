@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import type { DayData, Goal } from "../../types";
+import { intlLocale } from "../../i18n";
 import { dayCompletion } from "../../goals/day-completion";
 import { Button } from "../ui/Primitives";
 import { ProgressRing } from "../ui/ProgressRing";
 import { energyFace, moodFace } from "./day-faces";
 import { DayFlame } from "./DayFlame";
 import { flameTier } from "./flame";
+import { t } from "../../i18n";
 
 export interface DaySummaryBodyProps {
   data: DayData;
@@ -83,8 +85,8 @@ export function DaySummaryBody({
         </div>
         <div className="djp-day-summary__ring-caption">
           {planned > 0
-            ? `выполнено ${completed} из ${planned}`
-            : "нет запланированных целей"}
+            ? t("day.summary.ringCaption", { completed, planned })
+            : t("day.summary.noGoals")}
         </div>
       </div>
 
@@ -109,19 +111,19 @@ export function DaySummaryBody({
 
       <dl className="djp-day-summary__facts">
         <div className="djp-day-summary__fact">
-          <dt>Настроение</dt>
+          <dt>{t("day.summary.mood")}</dt>
           <dd>{moodFace(data.mood)}</dd>
         </div>
         <div className="djp-day-summary__fact">
-          <dt>Энергия</dt>
+          <dt>{t("day.summary.energy")}</dt>
           <dd>{energyFace(data.energy)}</dd>
         </div>
         <div className="djp-day-summary__fact">
-          <dt>Фото</dt>
+          <dt>{t("day.summary.photo")}</dt>
           <dd>{data.photos.length}</dd>
         </div>
         <div className="djp-day-summary__fact">
-          <dt>Аудио</dt>
+          <dt>{t("day.summary.audio")}</dt>
           <dd>{data.audio.length}</dd>
         </div>
       </dl>
@@ -154,7 +156,7 @@ export function DaySummary({
   const closedAt = data.closedAt ? new Date(data.closedAt) : null;
   const closedLabel =
     closedAt && !Number.isNaN(closedAt.getTime())
-      ? closedAt.toLocaleTimeString("ru-RU", {
+      ? closedAt.toLocaleTimeString(intlLocale(), {
           hour: "2-digit",
           minute: "2-digit",
         })
@@ -164,26 +166,26 @@ export function DaySummary({
     <section
       ref={innerRef}
       className={`djp-day-summary${ignite ? " is-ignite" : ""}`}
-      aria-label="Сводка завершённого дня"
+      aria-label={t("day.summary.aria")}
       tabIndex={-1}
       data-day-summary=""
     >
       {/* Итог для скринридеров; декоративные частицы aria-hidden. */}
       <span className="djp-sr-only" aria-live="polite">
         {ignite
-          ? `День завершён. Выполнено ${completed} из ${planned} запланированных.`
+          ? t("day.summary.srText", { completed, planned })
           : ""}
       </span>
 
       <header className="djp-day-summary__head">
         <div>
-          <div className="djp-day-summary__title">День завершён</div>
+          <div className="djp-day-summary__title">{t("day.summary.title")}</div>
           {closedLabel ? (
-            <div className="djp-day-summary__time">закрыт в {closedLabel}</div>
+            <div className="djp-day-summary__time">{t("day.summary.closedAt", { time: closedLabel })}</div>
           ) : null}
         </div>
         <Button size="large" onClick={onReopen}>
-          Изменить
+          {t("common.edit")}
         </Button>
       </header>
 

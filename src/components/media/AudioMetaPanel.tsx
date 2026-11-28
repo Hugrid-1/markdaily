@@ -12,6 +12,7 @@ import { errorMessage } from "../../utils/errors";
 import { Button, IconButton } from "../ui/Primitives";
 import { openDjpModal } from "../ui/Modal";
 
+import { t } from "../../i18n";
 interface AudioMetaPanelProps {
   close: () => void;
   store: AppStore;
@@ -41,7 +42,7 @@ export function AudioMetaPanel({
     }
 
     if (tags.length >= AUDIO_TAGS_LIMIT) {
-      new Notice(`Максимум ${AUDIO_TAGS_LIMIT} тегов на запись`, 4_000);
+      new Notice(t("audio.tagsLimit", { limit: AUDIO_TAGS_LIMIT }), 4_000);
       return;
     }
 
@@ -76,25 +77,25 @@ export function AudioMetaPanel({
   return (
     <form className="djp-audio-meta" onSubmit={onSubmit}>
       <label className="djp-field">
-        <span>Название</span>
+        <span>{t("audio.titleLabel")}</span>
         <input
           className="djp-input"
           value={title}
-          placeholder="Например: Мысли о работе"
+          placeholder={t("audio.titlePlaceholder")}
           maxLength={AUDIO_TITLE_MAX_LENGTH}
           onChange={(event) => setTitle(event.currentTarget.value)}
         />
       </label>
 
       <div className="djp-field">
-        <span>Теги</span>
+        <span>{t("audio.tagsLabel")}</span>
         {tags.length > 0 ? (
           <div className="djp-audio-meta__tags">
             {tags.map((tag) => (
               <span key={tag} className="djp-audio-tag">
                 #{tag}
                 <IconButton
-                  label={`Удалить тег ${tag}`}
+                  label={t("audio.removeTagAria", { tag })}
                   className="djp-audio-tag__remove"
                   onClick={() => removeTag(tag)}
                   disabled={busy}
@@ -105,14 +106,14 @@ export function AudioMetaPanel({
             ))}
           </div>
         ) : (
-          <div className="djp-audio-meta__empty">Теги пока не добавлены</div>
+          <div className="djp-audio-meta__empty">{t("audio.tagsEmpty")}</div>
         )}
 
         <div className="djp-audio-meta__add">
           <input
             className="djp-input"
             value={tagDraft}
-            placeholder="Новый тег"
+            placeholder={t("audio.tagPlaceholder")}
             onChange={(event) => setTagDraft(event.currentTarget.value)}
             onKeyDown={(event) => {
               if (event.key === "Enter") {
@@ -125,7 +126,7 @@ export function AudioMetaPanel({
             onClick={addTag}
             disabled={busy || tags.length >= AUDIO_TAGS_LIMIT}
           >
-            Добавить
+            {t("audio.addTag")}
           </Button>
         </div>
       </div>
@@ -136,17 +137,17 @@ export function AudioMetaPanel({
         disabled={busy}
         onClick={() => void save()}
       >
-        {busy ? "Сохраняю…" : "Сохранить"}
+        {busy ? t("audio.saving") : t("common.save")}
       </Button>
       <Button tone="ghost" onClick={close} disabled={busy}>
-        Отмена
+        {t("common.cancel")}
       </Button>
     </form>
   );
 }
 
 export function openAudioMetaEditor(store: AppStore, entry: AudioEntry): void {
-  openDjpModal(store, "Название и теги", (close) => (
+  openDjpModal(store, t("audio.title"), (close) => (
     <AudioMetaPanel close={close} store={store} entry={entry} />
   ));
 }

@@ -6,6 +6,7 @@ import type { AppStore } from "../../data/store";
 import { DjpProvider } from "../ui/DjpProvider";
 import { LightboxView } from "./LightboxView";
 
+import { t } from "../../i18n";
 export interface LightboxPhoto {
   link: string;
   date: string;
@@ -49,7 +50,7 @@ class LightboxModal extends Modal {
         DjpProvider,
         {
           value: { app: this.app, store: this.store, nav: this.store.navigator },
-          title: "Просмотр фото",
+          title: t("lightbox.title"),
         },
         createElement(LightboxView, {
           photos: this.photos,

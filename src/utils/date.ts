@@ -4,6 +4,18 @@ import {
   RU_SHORT_MONTHS,
   RU_WEEKDAYS,
 } from "../constants";
+import {
+  compareLocale,
+  getLocale,
+  intlLocale,
+  t,
+} from "../i18n";
+import {
+  EN_LONG_MONTHS,
+  EN_LONG_WEEKDAYS,
+  EN_SHORT_MONTHS,
+  EN_WEEKDAYS,
+} from "../i18n/en";
 
 export interface CalendarCell {
   iso: string;
@@ -174,6 +186,28 @@ export function monthCalendarMatrix(year: number, month: number): CalendarCell[]
   return cells.slice(0, Math.ceil((offset + total) / 7) * 7);
 }
 
+function weekdayArrays(): {
+  weekdays: readonly string[];
+  longWeekdays: readonly string[];
+  shortMonths: readonly string[];
+  longMonths: readonly string[];
+} {
+  if (getLocale() === "en") {
+    return {
+      weekdays: EN_WEEKDAYS,
+      longWeekdays: EN_LONG_WEEKDAYS,
+      shortMonths: EN_SHORT_MONTHS,
+      longMonths: EN_LONG_MONTHS,
+    };
+  }
+  return {
+    weekdays: RU_WEEKDAYS,
+    longWeekdays: RU_LONG_WEEKDAYS,
+    shortMonths: RU_SHORT_MONTHS,
+    longMonths: RU_LONG_MONTHS,
+  };
+}
+
 export function formatLongDate(iso: string): string {
   const parsed = parseIsoDate(iso);
   if (!parsed) {
@@ -181,14 +215,14 @@ export function formatLongDate(iso: string): string {
   }
 
   try {
-    return new Intl.DateTimeFormat("ru-RU", {
+    return new Intl.DateTimeFormat(intlLocale(), {
       day: "numeric",
       month: "long",
       year: "numeric",
       weekday: "long",
     }).format(parsed);
   } catch {
-    return `${parsed.getDate()} ${RU_LONG_MONTHS[parsed.getMonth()]} ${parsed.getFullYear()}`;
+    return `${parsed.getDate()} ${weekdayArrays().longMonths[parsed.getMonth()]} ${parsed.getFullYear()}`;
   }
 }
 
@@ -197,7 +231,7 @@ export function formatShortDate(iso: string): string {
   if (!parsed) {
     return iso;
   }
-  return `${parsed.getDate()} ${RU_SHORT_MONTHS[parsed.getMonth()]}`;
+  return `${parsed.getDate()} ${weekdayArrays().shortMonths[parsed.getMonth()]}`;
 }
 
 export function formatMediumDate(iso: string): string {
@@ -205,11 +239,11 @@ export function formatMediumDate(iso: string): string {
   if (!parsed) {
     return iso;
   }
-  return `${parsed.getDate()} ${RU_LONG_MONTHS[parsed.getMonth()]}`;
+  return `${parsed.getDate()} ${weekdayArrays().longMonths[parsed.getMonth()]}`;
 }
 
 export function formatMonthYear(year: number, month: number): string {
-  return `${RU_LONG_MONTHS[month - 1]} ${year}`;
+  return `${weekdayArrays().longMonths[month - 1]} ${year}`;
 }
 
 export function weekdayShort(iso: string): string {
@@ -217,7 +251,7 @@ export function weekdayShort(iso: string): string {
   if (!parsed) {
     return "";
   }
-  return RU_WEEKDAYS[(parsed.getDay() + 6) % 7] ?? "";
+  return weekdayArrays().weekdays[(parsed.getDay() + 6) % 7] ?? "";
 }
 
 export interface DateHeading {
@@ -226,7 +260,9 @@ export interface DateHeading {
 }
 
 function capitalize(value: string): string {
-  return value ? value.charAt(0).toLocaleUpperCase("ru") + value.slice(1) : value;
+  return value
+    ? value.charAt(0).toLocaleUpperCase(compareLocale()) + value.slice(1)
+    : value;
 }
 
 export function formatDateHeading(iso: string): DateHeading {
@@ -235,21 +271,25 @@ export function formatDateHeading(iso: string): DateHeading {
     return { date: iso, weekday: "" };
   }
 
+  const arrays = weekdayArrays();
+
   try {
     return {
-      date: new Intl.DateTimeFormat("ru-RU", {
+      date: new Intl.DateTimeFormat(intlLocale(), {
         day: "numeric",
         month: "long",
         year: "numeric",
       }).format(parsed),
       weekday: capitalize(
-        new Intl.DateTimeFormat("ru-RU", { weekday: "long" }).format(parsed),
+        new Intl.DateTimeFormat(intlLocale(), { weekday: "long" }).format(
+          parsed,
+        ),
       ),
     };
   } catch {
     return {
-      date: `${parsed.getDate()} ${RU_LONG_MONTHS[parsed.getMonth()]} ${parsed.getFullYear()}`,
-      weekday: RU_LONG_WEEKDAYS[(parsed.getDay() + 6) % 7] ?? "",
+      date: `${parsed.getDate()} ${arrays.longMonths[parsed.getMonth()]} ${parsed.getFullYear()}`,
+      weekday: arrays.longWeekdays[(parsed.getDay() + 6) % 7] ?? "",
     };
   }
 }
@@ -257,13 +297,13 @@ export function formatDateHeading(iso: string): DateHeading {
 export function relativeDayLabel(iso: string, today: string): string {
   const offset = diffInDays(today, iso);
   if (offset === -1) {
-    return "Вчера";
+    return t("date.yesterday");
   }
   if (offset === 0) {
-    return "Сегодня";
+    return t("date.today");
   }
   if (offset === 1) {
-    return "Завтра";
+    return t("date.tomorrow");
   }
   return formatShortDate(iso);
 }

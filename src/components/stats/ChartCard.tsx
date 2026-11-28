@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { Chart, Goal } from "../../types";
 import type { ChartCalculationResult } from "../../stats/calculate";
+import { forms, t } from "../../i18n";
 import { plural, formatShortDate } from "../../utils/date";
 import { formatNumber } from "../../utils/numbers";
 import { formatPercentDelta, formatValueDelta } from "../../stats/delta";
@@ -39,39 +40,39 @@ function MetricDelta({ value }: { value: string }): ReactNode {
 
 function periodLabel(chart: Chart): string {
   if (chart.period === "week") {
-    return "последние 7 дней";
+    return t("chartCard.period7");
   }
   if (chart.period === "month") {
-    return "последние 30 дней";
+    return t("chartCard.period30");
   }
   if (chart.period === "year") {
-    return "последние 365 дней";
+    return t("chartCard.period365");
   }
   if (chart.period === "all") {
-    return "всё время";
+    return t("chartCard.periodAll");
   }
 
   const days = chart.periodDays ?? 30;
-  return `последние ${days} ${plural(days, ["день", "дня", "дней"])}`;
+  return t("chartCard.lastDays", { days, unit: plural(days, forms("plural.day")) });
 }
 
 function aggregationLabel(aggregation: Chart["aggregation"]): string {
   if (aggregation === "sum") {
-    return "сумма";
+    return t("chartCard.aggregation.sum");
   }
   if (aggregation === "avg") {
-    return "среднее";
+    return t("chartCard.aggregation.avg");
   }
   if (aggregation === "max") {
-    return "максимум";
+    return t("chartCard.aggregation.max");
   }
-  return "подряд";
+  return t("chartCard.aggregation.streak");
 }
 
 function totalDeltaFormat(goal: Goal): (value: number) => string {
   return (value) =>
     goal.type === "binary"
-      ? plural(Math.round(value), ["день", "дня", "дней"])
+      ? plural(Math.round(value), forms("plural.day"))
       : goal.unit
         ? `${formatNumber(value)} ${goal.unit}`
         : formatNumber(value);
@@ -80,7 +81,7 @@ function totalDeltaFormat(goal: Goal): (value: number) => string {
 function averageDeltaFormat(goal: Goal): (value: number) => string {
   return (value) =>
     goal.type === "binary"
-      ? `${Math.round(value * 100)} п.п.`
+      ? t("chartCard.avgPointsUnit", { value: Math.round(value * 100) })
       : goal.unit
         ? `${formatNumber(value)} ${goal.unit}`
         : formatNumber(value);
@@ -97,16 +98,15 @@ export function ChartCard({
   const snapshot = useAppSnapshot();
 
   const confirmDelete = (): void => {
-    openDjpModal(store, "Удалить график?", (close) => (
+    openDjpModal(store, t("chartCard.deleteTitle"), (close) => (
       <div className="djp-confirm">
         <div className="djp-confirm__text">
-          Значения целей и дневниковые заметки не будут удалены — исчезнет
-          только описание этого графика.
+          {t("chartCard.deleteHint")}
         </div>
 
         <div className="djp-confirm__actions">
           <Button tone="ghost" onClick={close}>
-            Отмена
+            {t("common.cancel")}
           </Button>
           <Button
             tone="danger"
@@ -114,7 +114,7 @@ export function ChartCard({
               void store.deleteChart(chart.id).then(close);
             }}
           >
-            Удалить график
+            {t("chartCard.deleteButton")}
           </Button>
         </div>
       </div>
@@ -122,14 +122,14 @@ export function ChartCard({
   };
 
   const color = chart.color ?? goal?.color ?? "var(--djp-accent)";
-  const title = chart.title || goal?.name || "График без цели";
+  const title = chart.title || goal?.name || t("chartCard.untitled");
 
   // The period window can be wider than the goal's life: days before the
   // goal's start are not chart points at all. Without this hint a short
   // plotted range reads like a broken period filter.
   const goalStartHint =
     goal?.start && result && goal.start > result.windowStart
-      ? ` · цель с ${formatShortDate(goal.start)}`
+      ? t("chartCard.startHint", { date: formatShortDate(goal.start) })
       : "";
 
   return (
@@ -149,11 +149,11 @@ export function ChartCard({
         </div>
 
         <div className="djp-chart-card__actions">
-          <IconButton label="Редактировать график" onClick={() => openChartEditor(store, chart)}>
+          <IconButton label={t("chartCard.editAria")} onClick={() => openChartEditor(store, chart)}>
             ✎
           </IconButton>
           <IconButton
-            label="Удалить график"
+            label={t("chartCard.deleteAria")}
             className="djp-icon-button--danger"
             onClick={confirmDelete}
           >
@@ -171,14 +171,14 @@ export function ChartCard({
       {!goal ? (
         <EmptyState
           icon="⚠"
-          title="Цель не найдена"
-          description="Отредактируйте график или восстановите нужную цель в конструкторе."
-          action={<Button onClick={() => openChartEditor(store, chart)}>Открыть настройки</Button>}
+          title={t("chartCard.goalMissingTitle")}
+          description={t("chartCard.goalMissingHint")}
+          action={<Button onClick={() => openChartEditor(store, chart)}>{t("chartCard.openSettings")}</Button>}
         />
       ) : error ? (
         <div className="djp-chart-error">
           {error}
-          <Button onClick={() => openChartEditor(store, chart)}>Изменить</Button>
+          <Button onClick={() => openChartEditor(store, chart)}>{t("chartCard.edit")}</Button>
         </div>
       ) : loading || !result ? (
         <Skeleton lines={5} />
@@ -230,7 +230,7 @@ export function ChartCard({
                 }
               />
               <div className="djp-ring-sublabel">
-                выполнено дней в периоде
+                {t("chartCard.ringCaption")}
               </div>
             </div>
           ) : null}
@@ -240,14 +240,14 @@ export function ChartCard({
             <div className="djp-summary-metric">
               <span>🔥</span>
               <strong>{result.summary.currentStreak}</strong>
-              <small>текущий стрик</small>
+              <small>{t("chartCard.metricStreak")}</small>
             </div>
             <div className="djp-summary-metric">
               <span>✓</span>
               <strong>
                 {Math.round(result.summary.completionPercent)}%
               </strong>
-              <small>выполнение</small>
+              <small>{t("chartCard.metricCompletion")}</small>
               <MetricDelta
                 value={formatPercentDelta(
                   result.summary.completionPercent,
@@ -258,7 +258,7 @@ export function ChartCard({
             <div className="djp-summary-metric">
               <span>∑</span>
               <strong>{result.summary.totalDisplay}</strong>
-              <small>итог</small>
+              <small>{t("chartCard.metricTotal")}</small>
               <MetricDelta
                 value={formatValueDelta(
                   result.summary.totalNumeric,
@@ -270,7 +270,7 @@ export function ChartCard({
             <div className="djp-summary-metric">
               <span>↑</span>
               <strong>{result.summary.averageDisplay}</strong>
-              <small>среднее</small>
+              <small>{t("chartCard.metricAverage")}</small>
               <MetricDelta
                 value={formatValueDelta(
                   result.summary.averageNumeric,
@@ -282,12 +282,12 @@ export function ChartCard({
             <div className="djp-summary-metric">
               <span>★</span>
               <strong>{result.summary.bestValueDisplay}</strong>
-              <small>лучший день · {result.summary.bestDayLabel}</small>
+              <small>{t("chartCard.metricBest", { date: result.summary.bestDayLabel })}</small>
             </div>
           </div>
 
           {!result.hasData ? (
-            <StatusPill>В выбранном периоде ещё нет значений</StatusPill>
+            <StatusPill>{t("chartCard.noData")}</StatusPill>
           ) : null}
         </>
       )}

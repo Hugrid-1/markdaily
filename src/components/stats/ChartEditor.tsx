@@ -14,6 +14,7 @@ import { openDjpModal } from "../ui/Modal";
 import { errorMessage } from "../../utils/errors";
 import { hexColor } from "../../utils/numbers";
 
+import { t } from "../../i18n";
 interface ChartForm {
   title: string;
   goalId: string;
@@ -56,7 +57,7 @@ function validateChartForm(
   goalInput: "toggle" | "time",
 ): string | null {
   if (!form.goalId) {
-    return "Выберите цель или трекер";
+    return t("chartEditor.noGoal");
   }
 
   if (
@@ -64,7 +65,7 @@ function validateChartForm(
     goalInput === "time" &&
     form.aggregation === "sum"
   ) {
-    return "Сумма времени не имеет смысла — используйте среднее или максимум";
+    return t("chartEditor.sumWarning");
   }
 
   return null;
@@ -130,12 +131,12 @@ export function ChartEditorScreen({
   if (goals.length === 0) {
     return (
       <div className="djp-chart-editor">
-        <SectionTitle>Нет целей</SectionTitle>
+        <SectionTitle>{t("chartEditor.noGoalsTitle")}</SectionTitle>
         <div className="djp-editor-hint">
-          Сначала создайте цель или трекер — графики строятся по их значениям.
+          {t("chartEditor.noGoalsHint")}
         </div>
         <Button tone="ghost" onClick={close}>
-          Закрыть
+          {t("chartEditor.close")}
         </Button>
       </div>
     );
@@ -144,30 +145,30 @@ export function ChartEditorScreen({
   return (
     <div className="djp-chart-editor">
       <div className="djp-editor-header">
-        <IconButton label="Закрыть" onClick={close}>
+        <IconButton label={t("chartEditor.closeAria")} onClick={close}>
           ✕
         </IconButton>
         <div className="djp-editor-title">
-          {chart ? "Редактировать график" : "Новый график"}
+          {chart ? t("chartEditor.editTitle") : t("chartEditor.newTitle")}
         </div>
         <Button
           tone="primary"
           disabled={busy || validationError !== null}
           onClick={() => void save()}
         >
-          {busy ? "Сохранение…" : "Сохранить"}
+          {busy ? t("common.saving") : t("common.save")}
         </Button>
       </div>
 
       {error ? <div className="djp-editor-error">{error}</div> : null}
 
       <label className="djp-field">
-        <span>Название</span>
+        <span>{t("chartEditor.nameLabel")}</span>
         <input
           className="djp-input"
           value={form.title}
           maxLength={120}
-          placeholder="Например, динамика разминки"
+          placeholder={t("chartEditor.namePlaceholder")}
           onChange={(event) =>
             setForm((current) => ({
               ...current,
@@ -178,7 +179,7 @@ export function ChartEditorScreen({
       </label>
 
       <label className="djp-field">
-        <span>Цель или трекер</span>
+        <span>{t("chartEditor.goalLabel")}</span>
         <select
           className="djp-input"
           value={form.goalId}
@@ -192,21 +193,21 @@ export function ChartEditorScreen({
           {goals.map((goal) => (
             <option key={goal.id} value={goal.id}>
               {goal.icon} {goal.name}
-              {goal.system ? " · система" : goal.status === "archived" ? " · архив" : ""}
+              {goal.system ? t("chartEditor.systemMark") : goal.status === "archived" ? t("chartEditor.archivedMark") : ""}
             </option>
           ))}
         </select>
       </label>
 
       <div className="djp-field">
-        <span>Визуализация</span>
+        <span>{t("chartEditor.visualLabel")}</span>
         <div className="djp-chip-grid">
           {(
             [
-              ["heatmap", "Тепловая карта"],
-              ["line", "Линия"],
-              ["bar", "Столбцы"],
-              ["ring", "Кольцо"],
+              ["heatmap", t("chartEditor.visualHeatmap")],
+              ["line", t("chartEditor.visualLine")],
+              ["bar", t("chartEditor.visualBar")],
+              ["ring", t("chartEditor.visualRing")],
             ] as const
           ).map(([type, label]) => (
             <Chip
@@ -223,16 +224,16 @@ export function ChartEditorScreen({
       </div>
 
       <div className="djp-field">
-        <span>Период</span>
+        <span>{t("chartEditor.periodLabel")}</span>
         <div className="djp-chip-grid">
           {(
             [
-              ["custom", 7, "7 дней"],
-              ["custom", 14, "14 дней"],
-              ["custom", 30, "30 дней"],
-              ["custom", 90, "90 дней"],
-              ["custom", 365, "365 дней"],
-              ["all", 365, "Всё время"],
+              ["custom", 7, t("chartEditor.period7")],
+              ["custom", 14, t("chartEditor.period14")],
+              ["custom", 30, t("chartEditor.period30")],
+              ["custom", 90, t("chartEditor.period90")],
+              ["custom", 365, t("chartEditor.period365")],
+              ["all", 365, t("chartEditor.periodAll")],
             ] as const
           ).map(([period, days, label]) => (
             <Chip
@@ -258,14 +259,14 @@ export function ChartEditorScreen({
       </div>
 
       <div className="djp-field">
-        <span>Агрегация</span>
+        <span>{t("chartEditor.aggregationLabel")}</span>
         <div className="djp-chip-grid">
           {(
             [
-              ["sum", "Сумма"],
-              ["avg", "Среднее"],
-              ["max", "Максимум"],
-              ["streak", "Подряд"],
+              ["sum", t("chartEditor.aggregation.sum")],
+              ["avg", t("chartEditor.aggregation.avg")],
+              ["max", t("chartEditor.aggregation.max")],
+              ["streak", t("chartEditor.aggregation.streak")],
             ] as const
           ).map(([aggregation, label]) => {
             const disabled =
@@ -307,14 +308,14 @@ export function ChartEditorScreen({
               }))
             }
           />
-          <span>Цвет цели</span>
+          <span>{t("chartEditor.goalColorLabel")}</span>
         </label>
 
         {!form.useGoalColor ? (
           <input
             className="djp-color-input"
             type="color"
-            aria-label="Цвет графика"
+            aria-label={t("chartEditor.colorAria")}
             value={form.color}
             onChange={(event) =>
               setForm((current) => ({
@@ -330,7 +331,7 @@ export function ChartEditorScreen({
 }
 
 export function openChartEditor(store: AppStore, chart: Chart | null): void {
-  openDjpModal(store, "График", (close) => (
+  openDjpModal(store, t("chartEditor.openTitle"), (close) => (
     <ChartEditorScreen chart={chart} close={close} />
   ));
 }

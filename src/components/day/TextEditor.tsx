@@ -11,6 +11,7 @@ import { useDjpContext, useAppSnapshot } from "../ui/DjpProvider";
 import { Chip, StatusPill } from "../ui/Primitives";
 import { MarkdownPreview } from "./MarkdownPreview";
 import { LiveEditor } from "./LiveEditor";
+import { t } from "../../i18n";
 
 interface TextEditorProps {
   store: AppStore;
@@ -25,16 +26,16 @@ interface TextEditorProps {
   onSave: (body: string) => Promise<void>;
 }
 
-const EDITOR_SIZES: Array<{ value: EditorSize; label: string }> = [
-  { value: "collapsed", label: "Компактно" },
-  { value: "normal", label: "Обычный" },
-  { value: "expanded", label: "Высокий" },
+const EDITOR_SIZES: Array<{ value: EditorSize; labelKey: "editor.size.compact" | "editor.size.normal" | "editor.size.tall" }> = [
+  { value: "collapsed", labelKey: "editor.size.compact" },
+  { value: "normal", labelKey: "editor.size.normal" },
+  { value: "expanded", labelKey: "editor.size.tall" },
 ];
 
-const EDITOR_MODES: Array<{ value: EditorMode; label: string }> = [
-  { value: "edit", label: "✏️ Редактирование" },
-  { value: "live", label: "⚡ Динамика" },
-  { value: "preview", label: "👁 Просмотр" },
+const EDITOR_MODES: Array<{ value: EditorMode; labelKey: "editor.mode.edit" | "editor.mode.live" | "editor.mode.preview" }> = [
+  { value: "edit", labelKey: "editor.mode.edit" },
+  { value: "live", labelKey: "editor.mode.live" },
+  { value: "preview", labelKey: "editor.mode.preview" },
 ];
 
 /** First line preview for the collapsed state, trimmed to stay compact. */
@@ -208,10 +209,10 @@ export function TextEditor({
           <span className="djp-day-section__chevron" aria-hidden="true">
             ▸
           </span>
-          <span className="djp-text-card__title">Запись</span>
+          <span className="djp-text-card__title">{t("day.editor.entry")}</span>
           {collapsed ? (
             <span className="djp-text-card__preview-line">
-              {previewText || "Что произошло сегодня?"}
+              {previewText || t("day.editor.placeholder")}
             </span>
           ) : null}
         </button>
@@ -222,17 +223,17 @@ export function TextEditor({
               <div
                 className="djp-text-card__sizes"
                 role="group"
-                aria-label="Размер редактора"
+                aria-label={t("day.editor.sizeAria")}
               >
                 {EDITOR_SIZES.filter((size) => size.value !== "collapsed").map(
                   (size) => (
                     <Chip
                       key={size.value}
                       active={editorSize === size.value}
-                      aria-label={`Размер редактора: ${size.label}`}
+                      aria-label={t("day.editor.sizeAriaItem", { label: t(size.labelKey) })}
                       onClick={() => setSize(size.value)}
                     >
-                      {size.label}
+                      {t(size.labelKey)}
                     </Chip>
                   ),
                 )}
@@ -242,16 +243,16 @@ export function TextEditor({
             <div
               className="djp-text-card__modes"
               role="group"
-              aria-label="Режим отображения"
+              aria-label={t("day.editor.modeAria")}
             >
               {EDITOR_MODES.map((item) => (
                 <Chip
                   key={item.value}
                   active={mode === item.value}
-                  aria-label={`Режим: ${item.label}`}
+                  aria-label={t("day.editor.modeAriaItem", { label: t(item.labelKey) })}
                   onClick={() => setMode(item.value)}
                 >
-                  {item.label}
+                  {t(item.labelKey)}
                 </Chip>
               ))}
             </div>
@@ -273,10 +274,10 @@ export function TextEditor({
                 `djp-textarea--${editorSize}`,
               )}
               value={draft}
-              placeholder="Что произошло сегодня?"
+              placeholder={t("day.editor.placeholder")}
               spellCheck
               readOnly={readOnly}
-              aria-label="Текст дневниковой записи"
+              aria-label={t("day.editor.textAria")}
               onChange={(event) => updateDraft(event.currentTarget.value)}
               onBlur={() => void flush().catch((error) => {
                 console.error(errorMessage(error));
@@ -288,7 +289,7 @@ export function TextEditor({
               draft={draft}
               sourcePath={sourcePath}
               onDraftChange={updateDraft}
-              placeholder="Что произошло сегодня?"
+              placeholder={t("day.editor.placeholder")}
             />
           ) : (
             <MarkdownPreview
@@ -303,13 +304,13 @@ export function TextEditor({
       {!readOnly ? (
         <div className="djp-text-status">
           {status === "saving" ? (
-            <StatusPill tone="muted">Сохранение…</StatusPill>
+            <StatusPill tone="muted">{t("day.editor.saving")}</StatusPill>
           ) : status === "error" ? (
-            <StatusPill tone="danger">Ошибка сохранения</StatusPill>
+            <StatusPill tone="danger">{t("day.editor.saveError")}</StatusPill>
           ) : dirtyRef.current ? (
-            <StatusPill tone="warning">Изменения будут сохранены</StatusPill>
+            <StatusPill tone="warning">{t("day.editor.pending")}</StatusPill>
           ) : (
-            <StatusPill tone="success">Сохранено</StatusPill>
+            <StatusPill tone="success">{t("day.editor.saved")}</StatusPill>
           )}
         </div>
       ) : null}

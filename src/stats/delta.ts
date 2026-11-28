@@ -1,3 +1,5 @@
+import { t } from "../i18n";
+
 // Pure period-over-period delta formatting — covered by unit tests.
 // The arrows render from text so they stay crisp in every theme.
 
@@ -10,9 +12,12 @@ export function formatPercentDelta(
   }
   const delta = Math.round(currentPercent - previousPercent);
   if (delta === 0) {
-    return "±0";
+    return t("delta.noChange");
   }
-  return delta > 0 ? `▲ +${delta} п.п.` : `▼ −${Math.abs(delta)} п.п.`;
+  const unit = t("delta.percentPoints");
+  return delta > 0
+    ? t("delta.upPoints", { value: delta, unit })
+    : t("delta.downPoints", { value: Math.abs(delta), unit });
 }
 
 export function formatValueDelta(
@@ -26,9 +31,9 @@ export function formatValueDelta(
   const delta = current - previous;
   const rounded = Math.abs(delta) < 0.05 ? 0 : Math.round(delta * 100) / 100;
   if (rounded === 0) {
-    return "±0";
+    return t("delta.noChange");
   }
   return rounded > 0
-    ? `▲ +${format(rounded)}`
-    : `▼ −${format(Math.abs(rounded))}`;
+    ? t("delta.upValue", { value: format(rounded) })
+    : t("delta.downValue", { value: format(Math.abs(rounded)) });
 }

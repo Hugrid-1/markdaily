@@ -8,6 +8,7 @@ import { formatShortDate } from "../../utils/date";
 import { cn } from "../../utils/classnames";
 import { mosaicLayout } from "./mosaic";
 
+import { t } from "../../i18n";
 function hashString(value: string): number {
   let hash = 2166136261;
   for (let i = 0; i < value.length; i += 1) {
@@ -84,7 +85,7 @@ export function DayCard({
           "djp-hero-mosaic",
           `djp-hero-mosaic--${layout.tiles.length}`,
         )}
-        aria-label={`Все фото за ${formatShortDate(card.date)}`}
+        aria-label={t("gallery.allPhotosAria", { date: formatShortDate(card.date) })}
       >
         <div className="djp-hero-mosaic__hero">
           {layout.hero ? (
@@ -124,7 +125,7 @@ export function DayCard({
     <button
       type="button"
       className={cn("djp-gallery-card", card.closed ? "is-closed" : "")}
-      aria-label={`Открыть ${card.date}`}
+      aria-label={t("gallery.openCardAria", { date: card.date })}
       onClick={() => onOpen(card.date)}
       style={
         {
@@ -154,7 +155,7 @@ export function DayCard({
 
       <div className="djp-gallery-meta">
         <div className="djp-gallery-text">
-          {card.excerpt || "Пустая запись"}
+          {card.excerpt || t("gallery.emptyEntry")}
         </div>
 
         <div className="djp-gallery-indicators" aria-hidden="true">
@@ -174,7 +175,7 @@ export function DayCard({
                     "--dot-color": goal.color,
                   } as CSSProperties
                 }
-                title={`${goal.name}: ${completed ? "выполнено" : "не выполнено"}`}
+                title={t("gallery.goalTitle", { name: goal.name, status: completed ? t("gallery.goalDone") : t("gallery.goalNotDone") })}
               >
                 {goal.icon}
               </span>

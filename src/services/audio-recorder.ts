@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 export interface AudioRecording {
   blob: Blob;
   duration: number;
@@ -58,12 +59,12 @@ export class AudioRecorder {
     }
 
     if (!audioRecordingSupported()) {
-      throw new Error("MediaRecorder недоступен в этом окружении");
+      throw new Error(t("recorder.unavailable"));
     }
 
     const requestedMime = supportedMime();
     if (!requestedMime) {
-      throw new Error("Ни один поддерживаемый аудиоформат недоступен");
+      throw new Error(t("recorder.noFormat"));
     }
 
     const stream = await navigator.mediaDevices.getUserMedia({
@@ -95,7 +96,7 @@ export class AudioRecorder {
       });
 
       if (blob.size === 0) {
-        this.rejectStop?.(new Error("Запись получилась пустой"));
+        this.rejectStop?.(new Error(t("recorder.empty")));
       } else {
         this.resolveStop?.(blob);
       }
@@ -108,7 +109,7 @@ export class AudioRecorder {
     };
 
     recorder.onerror = () => {
-      const error = new Error("Ошибка записи аудио");
+      const error = new Error(t("recorder.error"));
       this.rejectStop?.(error);
       this.resolveStop = null;
       this.rejectStop = null;
@@ -132,7 +133,7 @@ export class AudioRecorder {
       this.rejectStop = reject;
 
       if (recorder.state === "inactive") {
-        reject(new Error("Запись уже остановлена"));
+        reject(new Error(t("recorder.alreadyStopped")));
       } else {
         recorder.stop();
       }

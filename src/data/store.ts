@@ -106,6 +106,7 @@ import {
   type PeriodDigest,
 } from "../stats/digest";
 import { systemWellbeingGoals } from "../goals/system";
+import { t } from "../i18n";
 
 export type Flusher = () => Promise<void>;
 
@@ -135,6 +136,9 @@ export interface StoreInitializationOptions {
   rawSettings: unknown;
   persistSettings: (settings: JournalSettings) => Promise<void>;
   registerEvent: (ref: EventRef) => void;
+  /** Called after UI preferences persist, so the shell can react to a
+   * language switch (re-register commands, remount views). */
+  onUiPreferenceChange?: (settings: JournalSettings) => void;
 }
 
 function cloneDay(day: DayData): DayData {
@@ -288,7 +292,7 @@ export class AppStore {
       await this.refreshGalleryIndex();
       this.registerVaultEvents();
     } catch (error) {
-      this.report("Не удалось инициализировать Markdaily", error);
+      this.report(t("store.initFailed"), error);
     }
   }
 
@@ -374,7 +378,7 @@ export class AppStore {
       try {
         await flusher();
       } catch (error) {
-        this.report("Не удалось сохранить изменения", error);
+        this.report(t("store.saveChangesFailed"), error);
       }
     }
   }
@@ -407,7 +411,7 @@ export class AppStore {
 
   async selectDate(date: string): Promise<void> {
     if (!isValidIsoDate(date)) {
-      this.report("Некорректная дата", new Error(date));
+      this.report(t("store.invalidDateReport"), new Error(date));
       return;
     }
 
@@ -430,7 +434,7 @@ export class AppStore {
 
   async openDay(date: string, create = false): Promise<DayData | null> {
     if (!isValidIsoDate(date)) {
-      throw new Error(`Некорректная дата: ${date}`);
+      throw new Error(t("store.invalidDate", { date }));
     }
 
     const token = ++this.dayLoadToken;
@@ -473,7 +477,7 @@ export class AppStore {
         });
       }
 
-      throw withContext("Не удалось открыть день", error);
+      throw withContext(t("store.openDayFailed"), error);
     }
   }
 
@@ -500,7 +504,7 @@ export class AppStore {
       this.setState({
         day: { ...this.snapshot.day!, data, status: "error", error: errorMessage(error) },
       });
-      throw withContext("Не удалось сохранить текст", error);
+      throw withContext(t("store.saveTextFailed"), error);
     }
   }
 
@@ -521,7 +525,7 @@ export class AppStore {
         day.goals = goals;
       },
       (day) => this.journal.setGoalValue(day.date, goalId, value),
-      "Не удалось сохранить цель",
+      t("store.saveGoalFailed"),
     );
   }
 
@@ -534,7 +538,7 @@ export class AppStore {
     const current = this.snapshot.day?.data?.goals[goalId] ?? null;
 
     if (!goal) {
-      throw new Error(`Цель не найдена: ${goalId}`);
+      throw new Error(t("store.goalNotFound", { id: goalId }));
     }
 
     const next =
@@ -581,7 +585,7 @@ export class AppStore {
         day.goals = goals;
       },
       (day) => this.journal.setGoalValues(day.date, day.goals),
-      "Не удалось сохранить самочувствие",
+      t("store.saveWellbeingFailed"),
     );
   }
 
@@ -608,7 +612,7 @@ export class AppStore {
       },
       (day) =>
         this.journal.setClosedDay(day.date, day.closedAt, day.highlight),
-      "Не удалось завершить день",
+      t("store.closeDayFailed"),
     );
   }
 
@@ -619,7 +623,7 @@ export class AppStore {
         day.closedAt = null;
       },
       (day) => this.journal.setClosedAt(day.date, null),
-      "Не удалось снова открыть день",
+      t("store.reopenDayFailed"),
     );
   }
 
@@ -653,7 +657,7 @@ export class AppStore {
         day.photos = Array.from(new Set([...day.photos, ...links]));
       },
       (day) => this.journal.setPhotos(day.date, day.photos),
-      "Не удалось добавить фото",
+      t("store.addPhotosFailed"),
     );
 
     return { links, errors };
@@ -665,7 +669,7 @@ export class AppStore {
     const link = normalizeWikiLink(saved.link);
 
     if (!link) {
-      throw new Error("Не удалось сформировать ссылку на аудиофайл");
+      throw new Error(t("store.audioLinkFailed"));
     }
 
     const entry: AudioEntry = {
@@ -684,7 +688,7 @@ export class AppStore {
         }
       },
       (day) => this.journal.setAudio(day.date, day.audio),
-      "Не удалось сохранить голосовую заметку",
+      t("store.saveVoiceFailed"),
     );
 
     return entry;
@@ -697,7 +701,7 @@ export class AppStore {
     const { data } = this.requireDay();
 
     if (!data.audio.some((item) => item.link === link)) {
-      throw new Error("Аудиозапись не найдена в этом дне");
+      throw new Error(t("store.audioNotFound"));
     }
 
     await this.applyDayMutation(
@@ -714,7 +718,7 @@ export class AppStore {
         );
       },
       (day) => this.journal.setAudio(day.date, day.audio),
-      "Не удалось сохранить название и теги",
+      t("store.saveAudioMetaFailed"),
     );
   }
 
@@ -743,7 +747,7 @@ export class AppStore {
         day.photos = next;
       },
       (day) => this.journal.setPhotos(day.date, day.photos),
-      "Не удалось изменить порядок фото",
+      t("store.reorderPhotosFailed"),
     );
   }
 
@@ -803,8 +807,7 @@ export class AppStore {
         return {
           unlinked: true,
           fileTrashed: false,
-          message:
-            `Файл используется ещё в ${references.length} заметках и был только отвязан`,
+          message: t("store.mediaUsedElsewhere", { count: references.length }),
         };
       }
     }
@@ -823,7 +826,7 @@ export class AppStore {
         return {
           unlinked: true,
           fileTrashed: false,
-          message: `Ссылка удалена, но файл не перемещён в корзину: ${errorMessage(error)}`,
+          message: t("store.mediaTrashFailed", { error: errorMessage(error) }),
         };
       }
     }
@@ -844,7 +847,7 @@ export class AppStore {
     );
 
     if (!goal) {
-      throw new Error("Не удалось создать цель");
+      throw new Error(t("store.createGoalFailed"));
     }
 
     const saved = await this.replaceGoals([...existing, goal]);
@@ -854,13 +857,13 @@ export class AppStore {
   async updateGoal(goalId: string, draft: GoalDraft): Promise<Goal> {
     const current = this.getGoalById(goalId);
     if (!current) {
-      throw new Error(`Цель не найдена: ${goalId}`);
+      throw new Error(t("store.goalNotFound", { id: goalId }));
     }
 
     const updated = updateGoalFromDraft(current, draft);
 
     if (!updated) {
-      throw new Error("Не удалось обновить цель");
+      throw new Error(t("store.updateGoalFailed"));
     }
 
     const saved = await this.replaceGoals(
@@ -886,13 +889,13 @@ export class AppStore {
   async extendGoalDeadline(goalId: string, deadline: string): Promise<void> {
     const goal = this.getGoalById(goalId);
     if (!goal || goal.type !== "goal") {
-      throw new Error(`Долгосрочная цель не найдена: ${goalId}`);
+      throw new Error(t("store.longTermNotFound", { id: goalId }));
     }
     if (!isValidIsoDate(deadline)) {
-      throw new Error(`Некорректная дата дедлайна: ${deadline}`);
+      throw new Error(t("store.invalidDeadline", { date: deadline }));
     }
     if (goal.deadline !== null && deadline <= goal.deadline) {
-      throw new Error("Новая дата должна быть позже текущего дедлайна");
+      throw new Error(t("store.deadlineMustMove"));
     }
 
     await this.replaceGoals(
@@ -963,7 +966,7 @@ export class AppStore {
   async updateChart(chartId: string, draft: ChartDraft): Promise<void> {
     const current = this.snapshot.charts.find((chart) => chart.id === chartId);
     if (!current) {
-      throw new Error(`График не найден: ${chartId}`);
+      throw new Error(t("store.chartNotFound", { id: chartId }));
     }
 
     await this.replaceStats(
@@ -1232,7 +1235,7 @@ export class AppStore {
   }> {
     const goal = this.getGoalById(goalId);
     if (!goal) {
-      throw new Error(`Цель не найдена: ${goalId}`);
+      throw new Error(t("store.goalNotFound", { id: goalId }));
     }
 
     await this.ensureStatsIndex();
@@ -1303,7 +1306,7 @@ export class AppStore {
   }> {
     const goal = this.getGoalById(goalId);
     if (!goal) {
-      throw new Error(`Цель не найдена: ${goalId}`);
+      throw new Error(t("store.goalNotFound", { id: goalId }));
     }
 
     await this.ensureStatsIndex();
@@ -1329,7 +1332,7 @@ export class AppStore {
   async toggleGoalSkip(date: string, goalId: string): Promise<void> {
     const goal = this.getGoalById(goalId);
     if (!goal) {
-      throw new Error(`Цель не найдена: ${goalId}`);
+      throw new Error(t("store.goalNotFound", { id: goalId }));
     }
 
     await this.applyDayMutation(
@@ -1340,7 +1343,7 @@ export class AppStore {
           : [...day.skips, goalId];
       },
       (day) => this.journal.setSkips(day.date, day.skips),
-      "Не удалось сохранить пропуск",
+      t("store.saveSkipFailed"),
     );
   }
 
@@ -1666,7 +1669,7 @@ export class AppStore {
       this.setState({ goals: [...saved, ...systemWellbeingGoals(saved)] });
       this.bumpCalculations();
     } catch (error) {
-      this.report("Не удалось загрузить конфигурацию целей", error);
+      this.report(t("store.goalsLoadFailed"), error);
       this.setState({
         goals: [],
         issues: [errorMessage(error)],
@@ -1683,7 +1686,7 @@ export class AppStore {
       });
       this.bumpCalculations();
     } catch (error) {
-      this.report("Не удалось загрузить конфигурацию статистики", error);
+      this.report(t("store.statsLoadFailed"), error);
     }
   }
 
@@ -1703,25 +1706,33 @@ export class AppStore {
       await Promise.all([this.reloadGoals(), this.reloadStats()]);
       await this.refreshGalleryIndex();
     } catch (error) {
-      throw withContext("Не удалось сохранить настройки", error);
+      throw withContext(t("store.saveSettingsFailed"), error);
     }
   }
 
-  /** Lightweight persistence for UI preferences (editor size/mode,
-   * collapsed day sections): no goals/stats reload, unlike saveSettings. */
+  /** Lightweight persistence for UI preferences (interface language,
+   * editor size/mode, collapsed day sections): no goals/stats reload,
+   * unlike saveSettings. */
   async saveUiPreferences(
     patch: Partial<
-      Pick<JournalSettings, "editorSize" | "editorMode" | "daySections">
+      Pick<
+        JournalSettings,
+        "editorSize" | "editorMode" | "daySections" | "language"
+      >
     >,
   ): Promise<void> {
     const next = validateSettings({ ...this.settings, ...patch });
+    const languageChanged = next.language !== this.settings.language;
     this.settings = next;
 
     try {
       await this.options.persistSettings(cloneSettings(next));
       this.setState({ settings: cloneSettings(next) });
+      if (languageChanged) {
+        this.options.onUiPreferenceChange?.(cloneSettings(next));
+      }
     } catch (error) {
-      throw withContext("Не удалось сохранить настройки интерфейса", error);
+      throw withContext(t("store.savePrefsFailed"), error);
     }
   }
 
@@ -1778,7 +1789,7 @@ export class AppStore {
       }
     } catch (error) {
       this.setGallery({ error: errorMessage(error) });
-      this.report("Не удалось обновить галерею", error);
+      this.report(t("store.galleryRefreshFailed"), error);
     }
   }
 
@@ -1996,7 +2007,7 @@ export class AppStore {
         });
       }
 
-      this.report("Не удалось загрузить часть галереи", error);
+      this.report(t("store.galleryPageFailed"), error);
     }
   }
 
@@ -2090,7 +2101,7 @@ export class AppStore {
       }
     } catch (error) {
       this.setDashboard({ error: errorMessage(error) });
-      this.report("Не удалось обновить главную страницу", error);
+      this.report(t("store.dashboardRefreshFailed"), error);
     }
   }
 
@@ -2181,7 +2192,7 @@ export class AppStore {
         });
       }
 
-      this.report("Не удалось загрузить заметки", error);
+      this.report(t("store.notesLoadFailed"), error);
     }
   }
 
@@ -2469,7 +2480,7 @@ export class AppStore {
   ): Promise<void> {
     const current = this.snapshot.day;
     if (!current?.data || current.date !== date) {
-      throw new Error("Сначала откройте нужный день");
+      throw new Error(t("store.openDayFirst"));
     }
 
     const previous = cloneDay(current.data);
@@ -2522,7 +2533,7 @@ export class AppStore {
         photos
           ? this.journal.setPhotos(day.date, day.photos)
           : this.journal.setAudio(day.date, day.audio),
-      "Не удалось обновить медиа",
+      t("store.mediaUpdateFailed"),
     );
   }
 
@@ -2550,7 +2561,7 @@ export class AppStore {
   private requireDay(): { data: DayData } {
     const data = this.snapshot.day?.data;
     if (!data) {
-      throw new Error("Дневниковая заметка ещё не загружена");
+      throw new Error(t("store.dayNotLoaded"));
     }
     return { data };
   }
@@ -2646,7 +2657,7 @@ export class AppStore {
 
     if (wasToday) {
       void this.selectDate(today).catch((error) => {
-        this.report("Не удалось переключиться на новый день", error);
+        this.report(t("store.rolloverFailed"), error);
       });
     }
   }
@@ -2665,7 +2676,7 @@ export class AppStore {
       if (dayInfo) {
         if (dayInfo.date === this.snapshot.selectedDate) {
           void this.reloadExternalDay(dayInfo.date).catch((error) => {
-            this.report("Не удалось обновить внешнее изменение", error);
+            this.report(t("store.externalRefreshFailed"), error);
           });
         } else {
           // Edits from another device (Obsidian Sync) or an external editor
@@ -2703,12 +2714,12 @@ export class AppStore {
       }
 
       void this.refreshGalleryIndex().catch((error) => {
-        this.report("Не удалось обновить список дней", error);
+        this.report(t("store.daysRefreshFailed"), error);
       });
 
       if (this.snapshot.statsReady) {
         void this.ensureStatsIndex(true).catch((error) => {
-          this.report("Не удалось обновить статистику", error);
+          this.report(t("store.statsRefreshFailed"), error);
         });
       }
 
@@ -2810,7 +2821,7 @@ export class AppStore {
           data: this.snapshot.day?.data ?? null,
           status: "error",
           error:
-            "Внешнее изменение не удалось прочитать (некорректный YAML?). Показана последняя сохранённая версия дня.",
+            t("store.day.externalBroken"),
         },
       });
       return;

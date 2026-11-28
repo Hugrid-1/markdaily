@@ -1,4 +1,5 @@
 import type { Goal } from "../types";
+import { t } from "../i18n";
 
 export const MOOD_GOAL_ID = "djp_mood";
 export const ENERGY_GOAL_ID = "djp_energy";
@@ -33,7 +34,7 @@ export function systemWellbeingGoals(existing: Goal[]): Goal[] {
   const mood: Goal = {
     ...base,
     id: MOOD_GOAL_ID,
-    name: "Настроение",
+    name: t("wellbeing.title"),
     icon: "🙂",
     color: "#e6a23c",
     order: existing.length,
@@ -42,7 +43,7 @@ export function systemWellbeingGoals(existing: Goal[]): Goal[] {
   const energy: Goal = {
     ...base,
     id: ENERGY_GOAL_ID,
-    name: "Энергия",
+    name: t("wellbeing.energyTitle"),
     icon: "⚡",
     color: "#3ab0f0",
     order: existing.length + 1,

@@ -14,6 +14,7 @@ import { openDjpModal } from "../ui/Modal";
 import { openLightbox } from "../gallery/Lightbox";
 import { MediaActionPanel } from "./MediaActionPanel";
 
+import { t } from "../../i18n";
 export function PhotoSection({
   data,
   readOnly = false,
@@ -54,19 +55,19 @@ export function PhotoSection({
 
       if (result.errors.length > 0) {
         new Notice(
-          `Сохранено ${result.links.length}; сбой: ${result.errors.join("\n")}`,
+          t("photos.savedSummary", { saved: result.links.length, errors: result.errors.join("\n") }),
           10_000,
         );
       } else {
         new Notice(
           kind === "camera"
-            ? "Фото добавлено в день"
-            : `Добавлено фото: ${result.links.length}`,
+            ? t("photos.addedOne")
+            : t("photos.addedMany", { count: result.links.length }),
           3_000,
         );
       }
     } catch (error) {
-      new Notice(`Не удалось добавить фото: ${errorMessage(error)}`, 8_000);
+      new Notice(t("photos.addFailed", { error: errorMessage(error) }), 8_000);
     } finally {
       input.value = "";
       setBusy(false);
@@ -87,7 +88,7 @@ export function PhotoSection({
     const file = resolveVaultFile(app, link);
     const hasFile = file !== null;
 
-    openDjpModal(store, "Действия с фото", (close) => (
+    openDjpModal(store, t("photos.actionsTitle"), (close) => (
       <MediaActionPanel
         close={close}
         hasFile={hasFile}
@@ -102,7 +103,7 @@ export function PhotoSection({
           if (result.message) {
             new Notice(result.message, 8_000);
           } else {
-            new Notice("Файл перемещён в корзину", 3_000);
+            new Notice(t("photos.trashed"), 3_000);
           }
         }}
       />
@@ -120,7 +121,7 @@ export function PhotoSection({
   };
 
   return (
-    <section className="djp-media-section" aria-label="Фото дня">
+    <section className="djp-media-section" aria-label={t("photos.sectionAria")}>
       {readOnly ? null : (
         <>
           <div className="djp-media-toolbar">
@@ -130,14 +131,14 @@ export function PhotoSection({
               disabled={busy}
               onClick={openCamera}
             >
-              {busy ? "Сохранение…" : "📷 Камера"}
+              {busy ? t("common.saving") : t("photos.camera")}
             </Button>
             <Button
               size="large"
               disabled={busy}
               onClick={() => galleryInput.current?.click()}
             >
-              🖼 Галерея
+              {t("photos.galleryButton")}
             </Button>
           </div>
 
@@ -164,8 +165,8 @@ export function PhotoSection({
       ) : sortable.items.length === 0 ? (
         <div className="djp-photo-empty">
           {readOnly
-            ? "Фотографий в этот день не добавлено."
-            : "Сделайте или выберите фото дня — порядок можно менять перетаскиванием."}
+            ? t("photos.empty")
+            : t("photos.emptyHint")}
         </div>
       ) : (
         <div className="djp-photo-grid" ref={sortable.containerRef}>
@@ -182,7 +183,7 @@ export function PhotoSection({
                 {url ? (
                   <img
                     src={url}
-                    alt={`Фото ${index + 1}`}
+                    alt={t("photos.alt", { index: index + 1 })}
                     loading="lazy"
                     decoding="async"
                     onClick={() => openPhotoLightbox(index)}
@@ -190,7 +191,7 @@ export function PhotoSection({
                 ) : (
                   <div className="djp-photo__missing">
                     <span aria-hidden="true">🖼</span>
-                    <small>Файл недоступен</small>
+                    <small>{t("photos.missing")}</small>
                   </div>
                 )}
 
@@ -200,7 +201,7 @@ export function PhotoSection({
                       className="djp-photo__handle"
                       role="button"
                       tabIndex={0}
-                      aria-label={`Переместить фото ${index + 1}`}
+                      aria-label={t("photos.dragAria", { index: index + 1 })}
                       onPointerDown={(event) => sortable.beginDrag(event, index)}
                     >
                       ⠿
@@ -208,7 +209,7 @@ export function PhotoSection({
 
                     <IconButton
                       className="djp-photo__remove"
-                      label="Удалить фото"
+                      label={t("photos.deleteAria")}
                       onClick={() => openActions(link)}
                       disabled={busy}
                     >

@@ -4,6 +4,7 @@ import { Notice } from "obsidian";
 import { errorMessage } from "../../utils/errors";
 import { Button, StatusPill } from "../ui/Primitives";
 
+import { t } from "../../i18n";
 export function MediaActionPanel({
   close,
   onUnlink,
@@ -39,7 +40,7 @@ export function MediaActionPanel({
         disabled={busy !== null}
         onClick={() => void run("unlink", onUnlink)}
       >
-        {busy === "unlink" ? "Отвязываю…" : "Отвязать от дня"}
+        {busy === "unlink" ? t("media.unlinkBusy") : t("media.unlink")}
       </Button>
 
       <Button
@@ -48,18 +49,18 @@ export function MediaActionPanel({
         disabled={busy !== null || !hasFile}
         onClick={() => void run("delete", onDelete)}
       >
-        {busy === "delete" ? "Удаляю…" : "Удалить файл"}
+        {busy === "delete" ? t("media.deleteBusy") : t("media.deleteFile")}
       </Button>
 
       <div className="djp-action-panel__hint">
         {hasFile
-          ? "Удаление перемещает файл в корзину Obsidian."
-          : "Файл уже недоступен — останется только убрать ссылку."}
-        <StatusPill>Данные других дней не затрагиваются</StatusPill>
+          ? t("media.deleteHint")
+          : t("media.missingHint")}
+        <StatusPill>{t("media.otherDaysSafe")}</StatusPill>
       </div>
 
       <Button tone="ghost" onClick={close} disabled={busy !== null}>
-        Отмена
+        {t("common.cancel")}
       </Button>
     </div>
   );

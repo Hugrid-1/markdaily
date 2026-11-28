@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 import { Component, MarkdownRenderer } from "obsidian";
 import type { App } from "obsidian";
+import { t } from "../../i18n";
 
 interface MarkdownPreviewProps {
   app: App;
@@ -52,7 +53,7 @@ export function MarkdownPreview({
         el.textContent = "";
         el.createDiv({
           cls: "djp-markdown-preview__fallback",
-          text: "Не удалось отобразить запись",
+          text: t("day.preview.error"),
         });
       });
 

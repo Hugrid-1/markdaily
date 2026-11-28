@@ -4,6 +4,7 @@ import { DJP_ICON, STATS_VIEW_ID } from "../constants";
 import type { AppStore } from "../data/store";
 import { StatsScreen } from "../components/stats/StatsScreen";
 import { ObsidianReactView } from "./react-view";
+import { t } from "../i18n";
 
 export class StatsView extends ObsidianReactView {
   constructor(leaf: WorkspaceLeaf, store: AppStore) {
@@ -15,7 +16,7 @@ export class StatsView extends ObsidianReactView {
   }
 
   override getDisplayText(): string {
-    return "Markdaily — статистика";
+    return t("views.stats");
   }
 
   override getIcon(): string {

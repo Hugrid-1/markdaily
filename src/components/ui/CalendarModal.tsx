@@ -12,6 +12,7 @@ import {
   yearOf,
 } from "../../utils/date";
 import { RU_WEEKDAYS } from "../../constants";
+import { t } from "../../i18n";
 
 function CalendarPanel({
   onSelect,
@@ -27,7 +28,7 @@ function CalendarPanel({
     <div className="djp-calendar">
       <div className="djp-calendar__nav">
         <IconButton
-          label="Предыдущий месяц"
+          label={t("calendar.prevMonth")}
           onClick={() => setVisibleDate(shiftIsoMonths(visibleDate, -1))}
         >
           ←
@@ -36,7 +37,7 @@ function CalendarPanel({
           {formatLongDate(`${year}-${String(month).padStart(2, "0")}-01`)}
         </div>
         <IconButton
-          label="Следующий месяц"
+          label={t("calendar.nextMonth")}
           onClick={() => setVisibleDate(shiftIsoMonths(visibleDate, 1))}
         >
           →
@@ -87,7 +88,7 @@ export function openCalendarModal(
   store: AppStore,
   onSelect: (date: string) => void,
 ): void {
-  openDjpModal(store, "Выбрать день", (close) => (
+  openDjpModal(store, t("calendar.title"), (close) => (
     <CalendarPanel
       onSelect={(date) => {
         onSelect(date);

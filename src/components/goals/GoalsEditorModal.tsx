@@ -4,6 +4,7 @@ import type { AppStore } from "../../data/store";
 import type { Goal, GoalMilestone, GoalType, TrackerFormat } from "../../types";
 import {
   GOAL_MILESTONES_MAX,
+  RU_WEEKDAYS,
   GOALS_HARD_LIMIT,
   GOALS_SOFT_LIMIT,
 } from "../../constants";
@@ -17,6 +18,8 @@ import { todayIso } from "../../utils/date";
 import { openGoalsPage } from "./GoalsPage";
 import { useSortable } from "../../hooks/useSortable";
 
+import { getLocale, t } from "../../i18n";
+import { EN_WEEKDAYS } from "../../i18n/en";
 interface GoalForm {
   name: string;
   type: GoalType;
@@ -66,13 +69,15 @@ const COLORS = [
 ];
 
 const WEEKDAY_CHIPS = [1, 2, 3, 4, 5, 6, 7];
-const WEEKDAY_SHORT = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
+function weekdayShortLabels(): readonly string[] {
+  return getLocale() === "en" ? EN_WEEKDAYS : RU_WEEKDAYS;
+}
 
 const TRACKER_FORMATS: Array<[TrackerFormat, string]> = [
-  ["number", "Число"],
-  ["time", "Время"],
-  ["money", "Деньги"],
-  ["enum", "Список"],
+  ["number", t("goalEditor.formatNumber")],
+  ["time", t("goalEditor.formatTime")],
+  ["money", t("goalEditor.formatMoney")],
+  ["enum", t("goalEditor.formatEnum")],
 ];
 
 function goalToForm(goal: Goal): GoalForm {
@@ -130,36 +135,36 @@ function validateForm(
   original: Goal | null,
 ): string | null {
   if (!form.name.trim()) {
-    return "Укажите название цели";
+    return t("goalEditor.nameRequired");
   }
 
   if (!form.icon.trim()) {
-    return "Выберите иконку";
+    return t("goalEditor.iconRequired");
   }
 
   if (!/^#[0-9a-f]{6}$/i.test(form.color)) {
-    return "Цвет должен быть в формате #RRGGBB";
+    return t("goalEditor.colorInvalid");
   }
 
   if (form.type === "counter" || form.type === "goal") {
     const target = Number(form.target.replace(",", "."));
     if (!Number.isFinite(target) || target <= 0) {
       return form.type === "counter"
-        ? "Для счётчика укажите положительную цель"
-        : "Укажите положительный объём";
+        ? t("goalEditor.counterTargetRequired")
+        : t("goalEditor.volumeRequired");
     }
   }
 
   if (form.type !== "binary") {
     const step = Number(form.step.replace(",", "."));
     if (!Number.isFinite(step) || step <= 0) {
-      return "Шаг должен быть положительным числом";
+      return t("goalEditor.stepInvalid");
     }
   }
 
   if (form.type === "goal") {
     if (!isValidIsoDateString(form.deadline)) {
-      return "Укажите дату дедлайна";
+      return t("goalEditor.deadlineRequired");
     }
 
     const unchanged =
@@ -172,33 +177,33 @@ function validateForm(
       !extendsOverdueDeadline &&
       form.deadline.trim() < todayIso()
     ) {
-      return "Дедлайн не может быть в прошлом";
+      return t("goalEditor.deadlinePast");
     }
   }
 
   if (form.start) {
     if (!isValidIsoDateString(form.start)) {
-      return "Некорректная дата старта";
+      return t("goalEditor.startInvalid");
     }
     if (form.start > todayIso()) {
-      return "Дата старта не может быть в будущем";
+      return t("goalEditor.startFuture");
     }
   }
 
   if (form.scheduleKind === "weekdays" && form.scheduleDays.length === 0) {
-    return "Выберите хотя бы один день недели";
+    return t("goalEditor.weekdaysRequired");
   }
 
   if (form.scheduleKind === "timesPerWeek") {
     const times = Number(form.scheduleTimes);
     if (!Number.isInteger(times) || times < 1 || times > 7) {
-      return "Количество раз в неделю — от 1 до 7";
+      return t("goalEditor.timesRange");
     }
   }
 
   if (form.type === "tracker" && form.format === "enum") {
     if (form.enumValues.length < 2) {
-      return "Добавьте минимум два значения списка";
+      return t("goalEditor.enumMin");
     }
   }
 
@@ -247,7 +252,7 @@ function GoalEditorForm({
   return (
     <div className="djp-goal-editor">
       <label className="djp-field">
-        <span>Название</span>
+        <span>{t("goalEditor.nameLabel")}</span>
         <input
           className="djp-input"
           value={form.name}
@@ -257,7 +262,7 @@ function GoalEditorForm({
       </label>
 
       <label className="djp-field">
-        <span>Дата старта</span>
+        <span>{t("goalEditor.startLabel")}</span>
         <input
           className="djp-input"
           type="date"
@@ -266,13 +271,12 @@ function GoalEditorForm({
           onChange={(event) => update({ start: event.currentTarget.value })}
         />
         <div className="djp-field-hint">
-          Проценты и стрики считаются только с этой даты. Пусто — с даты
-          создания.
+          {t("goalEditor.startHint")}
         </div>
       </label>
 
       <div className="djp-field">
-        <span>Тип</span>
+        <span>{t("goalEditor.typeLabel")}</span>
         <div className="djp-type-grid">
           {(["binary", "counter", "tracker", "goal"] as const).map((type) => (
             <button
@@ -301,50 +305,49 @@ function GoalEditorForm({
                     ? "Counter"
                     : type === "tracker"
                       ? "Tracker"
-                      : "Долгосрочная"}
+                      : t("goalEditor.typeLongTerm")}
               </strong>
               <small>
                 {type === "binary"
-                  ? "да / нет"
+                  ? t("goalEditor.typeHintToggle")
                   : type === "counter"
-                    ? "число и цель"
+                    ? t("goalEditor.typeHintCounter")
                     : type === "tracker"
-                      ? "учёт без цели"
-                      : "объём к дате"}
+                      ? t("goalEditor.typeHintTracker")
+                      : t("goalEditor.typeHintLongTerm")}
               </small>
             </button>
           ))}
         </div>
         {original ? (
           <div className="djp-field-hint">
-            Тип зафиксирован, чтобы история оставалась корректной.
+            {t("goalEditor.typeFixed")}
           </div>
         ) : null}
       </div>
 
       {form.type === "binary" ? (
         <div className="djp-field">
-          <span>Ввод</span>
+          <span>{t("goalEditor.inputLabel")}</span>
           <div className="djp-toggle-row">
             <Chip
               active={form.input === "toggle"}
               disabled={frozen}
               onClick={() => update({ input: "toggle" })}
             >
-              Отметка
+              {t("goalEditor.inputToggle")}
             </Chip>
             <Chip
               active={form.input === "time"}
               disabled={frozen}
               onClick={() => update({ input: "time" })}
             >
-              Время
+              {t("goalEditor.inputTime")}
             </Chip>
           </div>
           {frozen ? (
             <div className="djp-field-hint">
-              У цели есть записи — ввод зафиксирован. Архивируйте и создайте
-              новую цель, чтобы изменить правила.
+              {t("goalEditor.inputFixed")}
             </div>
           ) : null}
         </div>
@@ -353,7 +356,7 @@ function GoalEditorForm({
       {form.type === "counter" || form.type === "goal" ? (
         <div className="djp-grid-2">
           <label className="djp-field">
-            <span>{form.type === "goal" ? "Объём" : "Цель"}</span>
+            <span>{form.type === "goal" ? t("goalEditor.targetOrGoal") : t("goalEditor.targetGoal")}</span>
             <input
               className="djp-input"
               inputMode="decimal"
@@ -362,7 +365,7 @@ function GoalEditorForm({
             />
           </label>
           <label className="djp-field">
-            <span>Шаг</span>
+            <span>{t("goalEditor.stepLabel")}</span>
             <input
               className="djp-input"
               inputMode="decimal"
@@ -376,7 +379,7 @@ function GoalEditorForm({
       {form.type === "goal" ? (
         <>
           <label className="djp-field">
-            <span>Дедлайн</span>
+            <span>{t("goalEditor.deadlineLabel")}</span>
             <input
               className="djp-input"
               type="date"
@@ -386,14 +389,14 @@ function GoalEditorForm({
           </label>
 
           <div className="djp-field">
-            <span>Вехи (необязательно)</span>
+            <span>{t("goalEditor.milestonesLabel")}</span>
             {form.milestones.map((milestone, index) => (
               <div className="djp-enum-input-row" key={index}>
                 <input
                   className="djp-input"
                   inputMode="decimal"
                   value={String(milestone.target)}
-                  aria-label={`Веха ${index + 1}: объём`}
+                  aria-label={t("goalEditor.milestoneVolumeAria", { n: index + 1 })}
                   onChange={(event) => {
                     const target = Number(event.currentTarget.value.replace(",", "."));
                     const milestones = [...form.milestones];
@@ -408,8 +411,8 @@ function GoalEditorForm({
                   className="djp-input"
                   value={milestone.label}
                   maxLength={80}
-                  placeholder="Подпись"
-                  aria-label={`Веха ${index + 1}: подпись`}
+                  placeholder={t("goalEditor.milestoneLabelPlaceholder")}
+                  aria-label={t("goalEditor.milestoneLabelAria", { n: index + 1 })}
                   onChange={(event) => {
                     const milestones = [...form.milestones];
                     milestones[index] = {
@@ -443,12 +446,11 @@ function GoalEditorForm({
                   })
                 }
               >
-                ＋ Веха
+                {t("goalEditor.addMilestone")}
               </Button>
             ) : null}
             <div className="djp-field-hint">
-              Кумулятивный объём и подпись, например «100 — первая книга».
-              Целевые нули отбрасываются при сохранении.
+              {t("goalEditor.milestonesHint")}
             </div>
           </div>
         </>
@@ -457,7 +459,7 @@ function GoalEditorForm({
       {form.type === "tracker" ? (
         <>
           <div className="djp-field">
-            <span>Формат данных</span>
+            <span>{t("goalEditor.formatLabel")}</span>
             <div className="djp-toggle-row">
               {TRACKER_FORMATS.map(([format, label]) => (
                 <Chip
@@ -472,15 +474,14 @@ function GoalEditorForm({
             </div>
             {frozen ? (
               <div className="djp-field-hint">
-                Формат зафиксирован: у цели есть записи. Архивируйте и
-                создайте новую цель для других правил.
+                {t("goalEditor.formatFixed")}
               </div>
             ) : null}
           </div>
 
           {form.format === "money" ? (
             <label className="djp-field">
-              <span>Валюта</span>
+              <span>{t("goalEditor.currencyLabel")}</span>
               <input
                 className="djp-input"
                 value={form.currency}
@@ -493,7 +494,7 @@ function GoalEditorForm({
 
           {form.format === "enum" ? (
             <div className="djp-field">
-              <span>Значения списка</span>
+              <span>{t("goalEditor.enumLabel")}</span>
               <div className="djp-enum-editor">
                 {form.enumValues.map((value) => {
                   const used = usedCount(value);
@@ -503,7 +504,7 @@ function GoalEditorForm({
                       disabled={frozen && used > 0}
                       title={
                         used > 0
-                          ? `Используется в ${used} записях — удалить нельзя`
+                          ? t("goalEditor.enumInUse", { used })
                           : undefined
                       }
                       onClick={() => removeEnumValue(value)}
@@ -518,7 +519,7 @@ function GoalEditorForm({
                   className="djp-input"
                   value={enumInput}
                   maxLength={24}
-                  placeholder="Добавьте значение"
+                  placeholder={t("goalEditor.enumPlaceholder")}
                   onChange={(event) => setEnumInput(event.currentTarget.value)}
                   onKeyDown={(event) => {
                     if (event.key === "Enter") {
@@ -530,8 +531,7 @@ function GoalEditorForm({
                 <Button onClick={addEnumValue}>＋</Button>
               </div>
               <div className="djp-field-hint">
-                Тап по значению удаляет его. Минимум два значения. Значения,
-                которые уже встречаются в записях, удалить нельзя.
+                {t("goalEditor.enumHint")}
               </div>
             </div>
           ) : null}
@@ -540,7 +540,7 @@ function GoalEditorForm({
 
       {form.type === "tracker" ? (
         <label className="djp-field">
-          <span>Шаг</span>
+          <span>{t("goalEditor.stepLabel2")}</span>
           <input
             className="djp-input"
             inputMode="decimal"
@@ -551,42 +551,42 @@ function GoalEditorForm({
       ) : null}
 
       <label className="djp-field">
-        <span>Единица измерения</span>
+        <span>{t("goalEditor.unitLabel")}</span>
         <input
           className="djp-input"
           value={form.unit}
           maxLength={32}
-          placeholder="раз, минут, стаканов"
+          placeholder={t("goalEditor.unitPlaceholder")}
           readOnly={frozen}
           onChange={(event) => update({ unit: event.currentTarget.value })}
         />
         {frozen ? (
           <div className="djp-field-hint">
-            Единица зафиксирована вместе с накопленными записями.
+            {t("goalEditor.unitFixed")}
           </div>
         ) : null}
       </label>
 
       <div className="djp-field">
-        <span>Расписание</span>
+        <span>{t("goalEditor.scheduleLabel")}</span>
         <div className="djp-toggle-row">
           <Chip
             active={form.scheduleKind === "daily"}
             onClick={() => update({ scheduleKind: "daily" })}
           >
-            Каждый день
+            {t("goalEditor.scheduleDaily")}
           </Chip>
           <Chip
             active={form.scheduleKind === "weekdays"}
             onClick={() => update({ scheduleKind: "weekdays" })}
           >
-            Дни недели
+            {t("goalEditor.scheduleWeekdays")}
           </Chip>
           <Chip
             active={form.scheduleKind === "timesPerWeek"}
             onClick={() => update({ scheduleKind: "timesPerWeek" })}
           >
-            N раз в неделю
+            {t("goalEditor.scheduleTimes")}
           </Chip>
         </div>
 
@@ -604,7 +604,7 @@ function GoalEditorForm({
                   })
                 }
               >
-                {WEEKDAY_SHORT[index]}
+                {weekdayShortLabels()[index]}
               </Chip>
             ))}
           </div>
@@ -626,19 +626,19 @@ function GoalEditorForm({
 
         {form.scheduleKind !== "daily" ? (
           <div className="djp-field-hint">
-            Незапланированные дни не портят процент выполнения и стрик.
+            {t("goalEditor.scheduleHint")}
           </div>
         ) : null}
       </div>
 
       <div className="djp-field">
-        <span>Иконка</span>
+        <span>{t("goalEditor.iconLabel")}</span>
         <div className="djp-emoji-row">
           {EMOJIS.map((emoji) => (
             <button
               key={emoji}
               type="button"
-              aria-label={`Иконка ${emoji}`}
+              aria-label={t("goalEditor.iconAria", { emoji })}
               className={"djp-emoji" + (form.icon === emoji ? " is-selected" : "")}
               onClick={() => update({ icon: emoji })}
             >
@@ -647,7 +647,7 @@ function GoalEditorForm({
           ))}
           <input
             className="djp-input djp-emoji-input"
-            aria-label="Своя иконка"
+            aria-label={t("goalEditor.customIconAria")}
             value={form.icon}
             maxLength={8}
             onChange={(event) => update({ icon: event.currentTarget.value })}
@@ -656,13 +656,13 @@ function GoalEditorForm({
       </div>
 
       <div className="djp-field">
-        <span>Цвет</span>
+        <span>{t("goalEditor.colorLabel")}</span>
         <div className="djp-color-row">
           {COLORS.map((color) => (
             <button
               key={color}
               type="button"
-              aria-label={`Цвет ${color}`}
+              aria-label={t("goalEditor.colorAria", { color })}
               className={"djp-swatch" + (form.color === color ? " is-selected" : "")}
               style={{ backgroundColor: color }}
               onClick={() => update({ color })}
@@ -671,7 +671,7 @@ function GoalEditorForm({
           <input
             className="djp-color-input"
             type="color"
-            aria-label="Произвольный цвет"
+            aria-label={t("goalEditor.customColorAria")}
             value={form.color}
             onChange={(event) => update({ color: event.currentTarget.value })}
           />
@@ -679,7 +679,7 @@ function GoalEditorForm({
       </div>
 
       <label className="djp-field">
-        <span>Заметка</span>
+        <span>{t("goalEditor.noteLabel")}</span>
         <textarea
           className="djp-textarea"
           value={form.note}
@@ -819,14 +819,14 @@ export function GoalsEditorScreen({
     }
 
     if (mode === "edit" && (!selectedGoal || !isValidGoalId(selectedGoal.id))) {
-      setError("Цель для редактирования не найдена");
+      setError(t("goalEditor.editNotFound"));
       return;
     }
 
     // Hard cap for active goals; soft limit just advises.
     if (mode === "new" && activeCount >= GOALS_HARD_LIMIT) {
       setError(
-        `Достигнут лимит: ${GOALS_HARD_LIMIT} активных целей. Архивируйте неактуальные, чтобы создать новую.`,
+        t("goalEditor.hardLimit", { limit: GOALS_HARD_LIMIT }),
       );
       return;
     }
@@ -856,12 +856,12 @@ export function GoalsEditorScreen({
     return (
       <div className="djp-editor-sheet">
         <div className="djp-editor-sheet__header">
-          <IconButton label="Назад" onClick={() => setMode("list")}>
+          <IconButton label={t("goalEditor.back")} onClick={() => setMode("list")}>
             ←
           </IconButton>
           <div>
             <div className="djp-editor-sheet__title">
-              {mode === "new" ? "Новая цель" : "Редактирование цели"}
+              {mode === "new" ? t("goalEditor.newTitle") : t("goalEditor.editTitle")}
             </div>
             {selectedGoal ? (
               <div className="djp-editor-sheet__id">{selectedGoal.id}</div>
@@ -869,12 +869,11 @@ export function GoalsEditorScreen({
           </div>
           {mode === "new" && activeCount >= GOALS_SOFT_LIMIT ? (
             <div className="djp-editor-sheet__limit">
-              Активных целей: {activeCount}. Длинный список тяжело
-              поддерживать — подумайте об архиве неактуальных.
+              {t("goalEditor.softLimit", { count: activeCount })}
             </div>
           ) : null}
           <Button tone="primary" disabled={busy} onClick={() => void save()}>
-            {busy ? "Сохранение…" : "Сохранить"}
+            {busy ? t("common.saving") : t("common.save")}
           </Button>
         </div>
 
@@ -898,28 +897,28 @@ export function GoalsEditorScreen({
     <div className="djp-goals-list">
       <div className="djp-goals-list__header">
         <div>
-          <div className="djp-modal-title">Цели и трекеры</div>
+          <div className="djp-modal-title">{t("goalEditor.listTitle")}</div>
           <div className="djp-modal-subtitle">
-            Порядок, статусы и настройки истории
+            {t("goalEditor.listSubtitle")}
           </div>
         </div>
         <Button tone="primary" size="large" onClick={startCreate}>
-          ＋ Новая
+          {t("goalEditor.addShort")}
         </Button>
       </div>
 
       {visibleGoals.length === 0 ? (
         <div className="djp-goals-empty">
-          Добавьте первую цель — она сразу появится на экране дня.
+          {t("goalEditor.listEmpty")}
         </div>
       ) : (
         <div className="djp-goals-sortable" ref={sortable.containerRef}>
           {sortable.items.map((goal, index) => {
             const statusLabel =
               goal.status === "archived"
-                ? " · архив"
+                ? t("goalEditor.statusArchived")
                 : goal.status === "done"
-                  ? " · готово"
+                  ? t("goalEditor.statusDone")
                   : "";
 
             return (
@@ -933,7 +932,7 @@ export function GoalsEditorScreen({
               >
                 <span
                   className="djp-goal-drag"
-                  aria-label={`Переместить ${goal.name}`}
+                  aria-label={t("goalEditor.moveAria", { name: goal.name })}
                   onPointerDown={(event) => sortable.beginDrag(event, index)}
                 >
                   ⠿
@@ -1013,7 +1012,7 @@ export function GoalsEditorScreen({
                 </div>
 
                 <IconButton
-                  label={goal.status === "archived" ? "Возобновить" : "Убрать в архив"}
+                  label={goal.status === "archived" ? t("goalEditor.listResume") : t("goalEditor.listArchive")}
                   className={goal.status === "archived" ? "" : "djp-icon-button--danger"}
                   onClick={() =>
                     void store.setGoalStatus(
@@ -1037,10 +1036,10 @@ export function GoalsEditorScreen({
             openGoalsPage(store);
           }}
         >
-          Полная страница целей →
+          {t("goalEditor.fullPage")}
         </Button>
         <Button tone="ghost" onClick={close}>
-          Готово
+          {t("common.done")}
         </Button>
       </div>
     </div>
@@ -1048,7 +1047,7 @@ export function GoalsEditorScreen({
 }
 
 export function openGoalEditor(store: AppStore, goalId?: string): void {
-  openDjpModal(store, "Цели и трекеры", (close) => (
+  openDjpModal(store, t("goalEditor.listTitle"), (close) => (
     <GoalsEditorScreen close={close} initialGoalId={goalId} />
   ));
 }

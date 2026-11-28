@@ -8,6 +8,7 @@ import { useAppSnapshot, useDjpContext } from "../ui/DjpProvider";
 import { GoalCard } from "./GoalCard";
 import { Button, EmptyState } from "../ui/Primitives";
 import { openGoalEditor } from "./GoalsEditorModal";
+import { t } from "../../i18n";
 
 interface GoalExtras {
   streaks: Record<string, number>;
@@ -60,16 +61,16 @@ export function GoalsSection({
     return (
       <EmptyState
         icon="★"
-        title="Цели ещё не настроены"
+        title={t("goalsSection.emptyTitle")}
         description={
           readOnly
-            ? "В этом дне нет настроенных целей."
-            : "Добавьте binary-привычки, счётчики или трекеры, чтобы заполнять день в один касание."
+            ? t("goalsSection.emptyReadOnly")
+            : t("goalsSection.emptyHint")
         }
         action={
           readOnly ? undefined : (
             <Button tone="primary" size="large" onClick={() => openGoalEditor(store)}>
-              Создать цель
+              {t("goalsSection.create")}
             </Button>
           )
         }
@@ -101,7 +102,7 @@ export function GoalsSection({
   if (visible.length === 0) {
     return (
       <div className="djp-goal-all-done">
-        Все цели на этот день выполнены 🎉
+        {t("goalsSection.allDone")}
       </div>
     );
   }

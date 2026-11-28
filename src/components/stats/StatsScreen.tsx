@@ -15,6 +15,7 @@ import { clamp, formatNumber, formatPercent } from "../../utils/numbers";
 import { formatPercentDelta } from "../../stats/delta";
 import { useSortable } from "../../hooks/useSortable";
 
+import { t } from "../../i18n";
 interface ChartCacheEntry {
   loading: boolean;
   error: string | null;
@@ -232,7 +233,7 @@ export function StatsScreen(): ReactNode {
                 chart.id,
                 {
                   loading: false,
-                  error: `Цель ${chart.goalId} не найдена`,
+                  error: t("stats.goalMissing", { id: chart.goalId }),
                   result: null,
                 },
               ];
@@ -502,14 +503,14 @@ export function StatsScreen(): ReactNode {
   if (snapshot.charts.length === 0) {
     return (
       <div className="djp-stats-screen" ref={containerRef}>
-        <ScreenHeader title="Статистика" />
+        <ScreenHeader title={t("stats.title")} />
         <EmptyState
           icon="📈"
-          title="Графиков пока нет"
-          description="Создайте первый график и привяжите его к цели, счётчику или трекеру."
+          title={t("stats.emptyTitle")}
+          description={t("stats.emptyHint")}
           action={
             <Button tone="primary" size="large" onClick={() => openChartEditor(store, null)}>
-              Создать график
+              {t("stats.createChart")}
             </Button>
           }
         />
@@ -519,67 +520,67 @@ export function StatsScreen(): ReactNode {
 
   return (
     <div className="djp-stats-screen" ref={containerRef}>
-      <ScreenHeader title="Статистика" />
+      <ScreenHeader title={t("stats.title")} />
       <header className="djp-stats-header">
         <div>
-          <div className="djp-screen-title">Статистика</div>
+          <div className="djp-screen-title">{t("stats.title")}</div>
           <div className="djp-screen-subtitle">
-            Свободная раскладка и {formatNumber(snapshot.charts.length)} графиков
+            {t("stats.subtitle", { count: formatNumber(snapshot.charts.length) })}
           </div>
         </div>
 
         <div className="djp-stats-toolbar">
           {!isCompact ? (
-            <Button onClick={() => void autoArrange()}>Автораскладка</Button>
+            <Button onClick={() => void autoArrange()}>{t("stats.autoArrange")}</Button>
           ) : null}
 
           {isCompact ? (
-            <IconButton label="Создать график" onClick={() => openChartEditor(store, null)}>
+            <IconButton label={t("stats.createChart")} onClick={() => openChartEditor(store, null)}>
               ＋
             </IconButton>
           ) : (
             <Button tone="primary" size="large" onClick={() => openChartEditor(store, null)}>
-              ＋ Новый график
+              {t("stats.newChart")}
             </Button>
           )}
         </div>
       </header>
 
-      <section className="djp-stats-period-toolbar" aria-label="Быстрый выбор периода">
+      <section className="djp-stats-period-toolbar" aria-label={t("stats.periodAria")}>
         {[7, 14, 30, 90, 365].map((days) => (
           <Chip
             key={days}
             active={periodDaysActive(days)}
             onClick={() => void store.setAllChartPeriods("custom", days)}
           >
-            За {days}
+            {t("stats.forDays", { days })}
           </Chip>
         ))}
         <Chip
           active={periodAllActive}
           onClick={() => void store.setAllChartPeriods("all", null)}
         >
-          Всё время
+          {t("stats.allTime")}
         </Chip>
       </section>
 
-      <section className="djp-overall-summary" aria-label="Сводка периода">
+      <section className="djp-overall-summary" aria-label={t("stats.overallAria")}>
         <div className="djp-summary-card">
           <span>🔥</span>
           <strong>{overall.loading ? "…" : overall.perfectStreak}</strong>
-          <small>идеальные дни подряд</small>
+          <small>{t("stats.perfectStreak")}</small>
         </div>
         <div className="djp-summary-card">
           <span>📝</span>
           <strong>{overall.loading ? "…" : overall.journalStreak}</strong>
-          <small>дней записей подряд</small>
+          <small>{t("stats.journalStreak")}</small>
         </div>
         <div className="djp-summary-card">
           <span>✓</span>
           <strong>
             {overall.loading ? "…" : formatPercent(overall.completionPercent)}
           </strong>
-          <small>выполнение за 30 дней</small>
+          <small>{t("stats.completion30")}</small>
           {!overall.loading && overall.previousCompletionPercent !== null ? (
             <em
               className={cn(
@@ -599,18 +600,16 @@ export function StatsScreen(): ReactNode {
         <div className="djp-summary-card">
           <span>★</span>
           <strong>{activeGoals.length}</strong>
-          <small>активных целей</small>
+          <small>{t("stats.activeGoals")}</small>
         </div>
       </section>
 
       {wellbeing.correlation !== null ? (
-        <div className="djp-wellbeing-card" aria-label="Связь настроения и выполнения">
+        <div className="djp-wellbeing-card" aria-label={t("stats.wellbeingAria")}>
           <span aria-hidden="true">🪞</span>
           <div>
             <strong>
-              Настроение vs выполнение: r ={" "}
-              {wellbeing.correlation >= 0 ? "+" : ""}
-              {wellbeing.correlation.toFixed(2)}
+              {t("stats.wellbeingCard", { r: `${wellbeing.correlation >= 0 ? "+" : ""}${wellbeing.correlation.toFixed(2)}` })}
             </strong>
             <small>{wellbeing.label}</small>
           </div>
@@ -637,7 +636,7 @@ export function StatsScreen(): ReactNode {
                   <span
                     role="button"
                     tabIndex={0}
-                    aria-label={`Переместить график ${index + 1}`}
+                    aria-label={t("stats.moveChartAria", { name: index + 1 })}
                     onPointerDown={(event) => sortable.beginDrag(event, index)}
                   >
                     ⠿
@@ -682,12 +681,12 @@ export function StatsScreen(): ReactNode {
                 <button
                   type="button"
                   className="djp-dashboard-drag-handle"
-                  aria-label={`Переместить график ${chart.title || chart.id}`}
+                  aria-label={t("stats.moveChartAria", { name: chart.title || chart.id })}
                   onPointerDown={(event) =>
                     startDesktopInteraction(event, chart.id, "move")
                   }
                 >
-                  ⠿ перетащить
+                  {t("stats.dragHandle")}
                 </button>
 
                 <div className="djp-dashboard-card__content">
@@ -697,7 +696,7 @@ export function StatsScreen(): ReactNode {
                 <button
                   type="button"
                   className="djp-dashboard-resize-handle"
-                  aria-label={`Изменить размер графика ${chart.title || chart.id}`}
+                  aria-label={t("stats.resizeAria", { name: chart.title || chart.id })}
                   onPointerDown={(event) =>
                     startDesktopInteraction(event, chart.id, "resize")
                   }
@@ -714,7 +713,7 @@ export function StatsScreen(): ReactNode {
       <button
         type="button"
         className="djp-stats-fab"
-        aria-label="Создать график"
+        aria-label={t("stats.createAria")}
         onClick={() => openChartEditor(store, null)}
       >
         ＋

@@ -6,6 +6,7 @@ import type {
   ChartType,
   DesktopRect,
 } from "../types";
+import { compareLocale } from "../i18n";
 import { createId } from "../utils/id";
 import { clamp, hexColor, isFiniteNumber } from "../utils/numbers";
 
@@ -213,7 +214,7 @@ export function sortAndRenumberStats(
     return (
       leftOrder - rightOrder ||
       left.createdAt.localeCompare(right.createdAt) ||
-      left.title.localeCompare(right.title, "ru")
+      left.title.localeCompare(right.title, compareLocale())
     );
   });
 

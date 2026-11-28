@@ -8,8 +8,9 @@ import {
 } from "./markdown";
 import { ensureConfigFiles, getConfigFile } from "./config-files";
 
+import { t } from "../i18n";
 const GOALS_CONFIG_BODY =
-  "# Цели и трекеры\n\nНастройки хранятся во frontmatter этого файла и остаются читаемыми Markdown-документом даже после удаления плагина.\n";
+  t("config.goalsHeader");
 
 export class GoalsRepository {
   constructor(
@@ -29,7 +30,7 @@ export class GoalsRepository {
 
     if (parsed.parseError) {
       throw new Error(
-        `Не удалось прочитать ${file.path}: некорректный YAML frontmatter`,
+        t("config.readFailed", { path: file.path }),
       );
     }
 
@@ -50,7 +51,7 @@ export class GoalsRepository {
 
       if (parsed.parseError) {
         throw new Error(
-          `${file.path} содержит некорректный YAML. Исправьте его вручную перед сохранением.`,
+          t("config.badYamlManual", { path: file.path }),
         );
       }
 

@@ -12,13 +12,14 @@ import {
 } from "./markdown";
 import { ensureConfigFiles, getConfigFile } from "./config-files";
 
+import { t } from "../i18n";
 export interface StatsFileContents {
   charts: Chart[];
   layouts: ChartLayout[];
 }
 
 const STATS_CONFIG_BODY =
-  "# Статистика Markdaily\n\nОписания графиков и их раскладка хранятся во frontmatter этого файла.\n";
+  t("config.statsHeader");
 
 export class StatsRepository {
   constructor(
@@ -38,7 +39,7 @@ export class StatsRepository {
 
     if (parsed.parseError) {
       throw new Error(
-        `Не удалось прочитать ${file.path}: некорректный YAML frontmatter`,
+        t("config.readFailed", { path: file.path }),
       );
     }
 
@@ -66,7 +67,7 @@ export class StatsRepository {
 
       if (parsed.parseError) {
         throw new Error(
-          `${file.path} содержит некорректный YAML. Исправьте его вручную перед сохранением.`,
+          t("config.badYamlManual", { path: file.path }),
         );
       }
 

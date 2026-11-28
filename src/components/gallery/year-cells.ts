@@ -2,6 +2,7 @@
 
 import type { YearDaySummary } from "../../types";
 
+import { t } from "../../i18n";
 export type YearCellState = "photo" | "mood" | "entry" | "empty";
 
 /**
@@ -40,26 +41,26 @@ export function moodCellColor(mood: number | null): string | null {
 /** Accessible label with the full day context for hover/focus/tap. */
 export function yearCellLabel(summary: YearDaySummary | undefined): string {
   if (!summary) {
-    return "Нет записи";
+    return t("yearCell.empty");
   }
 
   const parts: string[] = [summary.date];
 
   if (summary.mood !== null) {
-    parts.push(`настроение ${summary.mood} из 5`);
+    parts.push(t("yearCell.mood", { mood: summary.mood }));
   }
   parts.push(
     summary.photoCount > 0
-      ? `фото: ${summary.photoCount}`
-      : "без фотографий",
+      ? t("yearCell.photosCount", { count: summary.photoCount })
+      : t("yearCell.noPhotos"),
   );
   parts.push(
     summary.goalsTotal > 0
-      ? `цели: ${summary.goalsCompleted} из ${summary.goalsTotal}`
-      : "без активных целей",
+      ? t("yearCell.goalsDone", { done: summary.goalsCompleted, total: summary.goalsTotal })
+      : t("yearCell.noGoals"),
   );
   if (summary.highlight) {
-    parts.push(`момент: ${summary.highlight}`);
+    parts.push(t("yearCell.highlight", { text: summary.highlight }));
   }
 
   return parts.join(", ");

@@ -7,9 +7,17 @@ import type {
 } from "../types";
 import { isValidVaultFolder, normalizeFolder } from "../utils/paths";
 import { hexColor } from "../utils/numbers";
+import { t } from "../i18n";
 
 const EDITOR_SIZES = new Set<EditorSize>(["collapsed", "normal", "expanded"]);
 const EDITOR_MODES = new Set<EditorMode>(["edit", "live", "preview"]);
+const LANGUAGES = new Set(["auto", "ru", "en"]);
+
+function languageFor(value: unknown): JournalSettings["language"] {
+  return typeof value === "string" && LANGUAGES.has(value)
+    ? (value as JournalSettings["language"])
+    : DEFAULT_SETTINGS.language;
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -69,6 +77,7 @@ export function validateSettings(raw: unknown): JournalSettings {
       typeof source.reduceMotion === "boolean"
         ? source.reduceMotion
         : DEFAULT_SETTINGS.reduceMotion,
+    language: languageFor(source.language),
     editorSize: editorSizeFor(source.editorSize),
     editorMode: editorModeFor(source.editorMode),
     daySections: daySectionsFor(source.daySections),
@@ -82,11 +91,11 @@ export function cloneSettings(settings: JournalSettings): JournalSettings {
 
 export function settingsIssue(settings: JournalSettings): string | null {
   if (!isValidVaultFolder(settings.journalFolder)) {
-    return "Некорректная папка дневника — использована Journal";
+    return t("settings.issue.journal");
   }
 
   if (!isValidVaultFolder(settings.attachmentsFolder)) {
-    return "Некорректная папка вложений — использована attachments";
+    return t("settings.issue.attachments");
   }
 
   return null;

@@ -5,6 +5,7 @@ import { vaultResourceUrl } from "../../data/resource";
 import { formatLongDate } from "../../utils/date";
 import type { LightboxPhoto } from "./Lightbox";
 
+import { t } from "../../i18n";
 const MAX_SCALE = 5;
 const DOUBLE_TAP_MS = 300;
 const DOUBLE_TAP_PX = 28;
@@ -287,7 +288,7 @@ export function LightboxView({
       className="djp-lightbox__view"
       role="dialog"
       aria-modal="true"
-      aria-label={`Просмотр фото — ${formatLongDate(photo.date)}`}
+      aria-label={t("lightbox.viewAria", { date: formatLongDate(photo.date) })}
       data-gallery-lightbox="true"
     >
       <div className="djp-lightbox__stage">
@@ -295,7 +296,7 @@ export function LightboxView({
           <img
             key={photo.link}
             src={url}
-            alt={`Фото из дня ${formatLongDate(photo.date)}`}
+            alt={t("lightbox.photoAlt", { date: formatLongDate(photo.date) })}
             className="djp-lightbox__image"
             draggable={false}
             onError={() => setBroken(true)}
@@ -308,7 +309,7 @@ export function LightboxView({
         ) : (
           <div className="djp-lightbox__missing">
             <span aria-hidden="true">🖼</span>
-            <span>Файл недоступен</span>
+            <span>{t("photos.missing")}</span>
           </div>
         )}
       </div>
@@ -319,14 +320,14 @@ export function LightboxView({
           className="djp-lightbox__nav"
           onClick={() => step(-1)}
           disabled={index === 0}
-          aria-label="Предыдущее фото"
+          aria-label={t("lightbox.prevAria")}
         >
           ‹
         </button>
 
         <div className="djp-lightbox__caption">
           <div className="djp-lightbox__counter">
-            {index + 1} из {photos.length}
+            {t("lightbox.counter", { index: index + 1, total: photos.length })}
           </div>
           <div className="djp-lightbox__date">{formatLongDate(photo.date)}</div>
         </div>
@@ -336,7 +337,7 @@ export function LightboxView({
           className="djp-lightbox__nav"
           onClick={() => step(1)}
           disabled={index === photos.length - 1}
-          aria-label="Следующее фото"
+          aria-label={t("lightbox.nextAria")}
         >
           ›
         </button>
@@ -349,7 +350,7 @@ export function LightboxView({
             className="djp-lightbox__action"
             onClick={() => onOpenDay(photo.date)}
           >
-            Открыть день
+            {t("lightbox.openDay")}
           </button>
         ) : null}
         <button
@@ -357,17 +358,17 @@ export function LightboxView({
           className="djp-lightbox__action"
           onClick={() => setZoom({ scale: 1, x: 0, y: 0 })}
           disabled={zoom.scale === 1}
-          aria-label="Сбросить масштаб"
+          aria-label={t("lightbox.resetAria")}
         >
-          Сбросить масштаб
+          {t("lightbox.reset")}
         </button>
         <button
           type="button"
           className="djp-lightbox__action"
           onClick={onClose}
-          aria-label="Закрыть просмотр"
+          aria-label={t("lightbox.closeAria")}
         >
-          Закрыть
+          {t("lightbox.close")}
         </button>
       </div>
     </div>

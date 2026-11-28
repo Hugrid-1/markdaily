@@ -1,6 +1,7 @@
 import type { Goal } from "../types";
 import { RU_WEEKDAYS } from "../constants";
 import { plural } from "../utils/date";
+import { forms, t } from "../i18n";
 
 /** ISO weekday: 1 = Monday … 7 = Sunday. */
 export function isoWeekday(iso: string): number {
@@ -62,7 +63,7 @@ export function scheduleLabel(goal: Goal): string {
   const { schedule } = goal;
 
   if (schedule.kind === "daily") {
-    return "Каждый день";
+    return t("goalEditor.scheduleDaily");
   }
 
   if (schedule.kind === "weekdays") {
@@ -74,9 +75,5 @@ export function scheduleLabel(goal: Goal): string {
       .join(", ");
   }
 
-  return `${schedule.times} ${plural(schedule.times, [
-    "раз в нед.",
-    "раза в нед.",
-    "раз в нед.",
-  ])}`;
+  return `${schedule.times} ${plural(schedule.times, forms("plural.timesWeek"))}`;
 }

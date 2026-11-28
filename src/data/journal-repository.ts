@@ -14,6 +14,7 @@ import {
   serializeMarkdownDocument,
 } from "./markdown";
 
+import { t } from "../i18n";
 export class JournalRepository {
   constructor(
     private readonly app: App,
@@ -48,7 +49,7 @@ export class JournalRepository {
         }
 
         throw new Error(
-          `Не удалось создать папку ${current}: ${errorMessage(error)}`,
+          t("repo.folderCreateFailed", { folder: current, error: errorMessage(error) }),
         );
       }
     }
@@ -57,7 +58,7 @@ export class JournalRepository {
   async ensureFolders(date: string): Promise<void> {
     const settings = this.getSettings();
     if (!isValidIsoDate(date)) {
-      throw new Error("Некорректная дата дня");
+      throw new Error(t("repo.invalidDayDate"));
     }
 
     const root = settings.journalFolder;
@@ -81,7 +82,7 @@ export class JournalRepository {
 
   async resolveFile(date: string, create: boolean): Promise<TFile> {
     if (!isValidIsoDate(date)) {
-      throw new Error(`Некорректная дата: ${date}`);
+      throw new Error(t("repo.invalidDate", { date }));
     }
 
     const settings = this.getSettings();
@@ -93,11 +94,11 @@ export class JournalRepository {
     }
 
     if (existing) {
-      throw new Error(`По пути ${path} находится папка, а не заметка`);
+      throw new Error(t("repo.pathIsFolder", { path }));
     }
 
     if (!create) {
-      throw new Error(`Дневниковая заметка не найдена: ${path}`);
+      throw new Error(t("repo.noteNotFound", { path }));
     }
 
     await this.ensureFolders(date);
@@ -109,7 +110,7 @@ export class JournalRepository {
       if (concurrent instanceof TFile) {
         return concurrent;
       }
-      throw new Error(`Не удалось создать заметку дня: ${errorMessage(error)}`);
+      throw new Error(t("repo.createFailed", { error: errorMessage(error) }));
     }
   }
 
@@ -119,7 +120,7 @@ export class JournalRepository {
 
     if (parsed.parseError) {
       throw new Error(
-        `Не удалось разобрать frontmatter заметки ${file.path}`,
+        t("repo.parseFailed", { path: file.path }),
       );
     }
 
@@ -143,7 +144,7 @@ export class JournalRepository {
       const parsed = parseMarkdownDocument(content);
       if (parsed.parseError) {
         throw new Error(
-          `Нельзя безопасно изменить заметку ${file.path}: некорректный YAML`,
+          t("repo.unsafeUpdate", { path: file.path }),
         );
       }
 
@@ -167,7 +168,7 @@ export class JournalRepository {
     });
 
     if (!updated) {
-      throw new Error("Заметка не была обновлена");
+      throw new Error(t("repo.notUpdated"));
     }
 
     return updated;

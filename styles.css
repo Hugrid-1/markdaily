@@ -3108,6 +3108,7 @@ body.djp-reduced-motion .djp-close-ritual-modal *::after {
 .djp-day-summary__body {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 18px;
 }
 
@@ -4577,7 +4578,10 @@ body.djp-reduced-motion .view-content.djp-nav-enter-back > .djp-root {
 }
 
 .djp-day-summary__highlight {
-  margin: 12px 0 0;
+  /* Own full-width row under the ring/facts — never squeezed against
+     the fact cards, however narrow the leaf is. */
+  flex: 1 1 100%;
+  margin: 0;
   padding: 8px 12px;
   border-left: 3px solid #4cc38a;
   border-radius: var(--djp-radius-xs);

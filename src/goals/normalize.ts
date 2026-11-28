@@ -10,6 +10,7 @@ import type {
   TrackerFormat,
 } from "../types";
 import { GOAL_MILESTONES_MAX } from "../constants";
+import { compareLocale, intlLocale, t } from "../i18n";
 import { createGoalId, isValidGoalId } from "../utils/id";
 import { hexColor, isFiniteNumber } from "../utils/numbers";
 import { todayIso } from "../utils/date";
@@ -322,7 +323,7 @@ export function normalizeGoal(
 
   const typeCandidate = safeText(raw.type, "counter", 32) as GoalType;
   const type = TYPES.has(typeCandidate) ? typeCandidate : "counter";
-  const name = safeText(raw.name, "Цель", 120) || "Цель";
+  const name = safeText(raw.name, t("goals.defaultName"), 120) || t("goals.defaultName");
 
   const rawId = safeText(raw.id, "", 64);
   const used = usedIds ?? new Set<string>();
@@ -407,7 +408,7 @@ export function normalizeGoals(raw: unknown): Goal[] {
     (left, right) =>
       left.order - right.order ||
       left.createdAt.localeCompare(right.createdAt) ||
-      left.name.localeCompare(right.name, "ru"),
+      left.name.localeCompare(right.name, compareLocale()),
   );
 
   return result.map((goal, index) => ({ ...goal, order: index }));
@@ -490,7 +491,7 @@ export function createGoalFromDraft(
 
   return {
     id: createGoalId(draft.name, usedIds),
-    name: draft.name.trim().slice(0, 120) || "Цель",
+    name: draft.name.trim().slice(0, 120) || t("goals.defaultName"),
     type: draft.type,
     input: draft.type === "binary" ? draft.input : "toggle",
     target,
@@ -604,7 +605,7 @@ export function goalValueDisplay(goal: Goal, value: GoalValue | null | undefined
     if (goal.input === "time" && typeof value === "string") {
       return value;
     }
-    return value === true ? "Готово" : "Пропущено";
+    return value === true ? t("goals.value.done") : t("goals.value.skipped");
   }
 
   if (!isFiniteNumber(value)) {
@@ -628,7 +629,7 @@ export function goalValueDisplay(goal: Goal, value: GoalValue | null | undefined
 
 export function formatAmount(value: number): string {
   const rounded = Math.round(value * 100) / 100;
-  return `${rounded.toLocaleString("ru-RU")}`;
+  return rounded.toLocaleString(intlLocale(), { maximumFractionDigits: 2 });
 }
 
 export function formatDuration(totalMinutes: number): string {
@@ -637,12 +638,12 @@ export function formatDuration(totalMinutes: number): string {
   const rest = minutes % 60;
 
   if (hours === 0) {
-    return `${rest} мин`;
+    return t("goals.duration.minutes", { value: rest });
   }
   if (rest === 0) {
-    return `${hours} ч`;
+    return t("goals.duration.hours", { value: hours });
   }
-  return `${hours} ч ${rest} м`;
+  return t("goals.duration.hoursMinutes", { hours, minutes: rest });
 }
 
 export function goalIsCompleted(goal: Goal, value: GoalValue | null | undefined): boolean {

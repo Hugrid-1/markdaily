@@ -1,3 +1,5 @@
+import { intlLocale } from "../i18n";
+
 export function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
@@ -56,11 +58,11 @@ export function formatNumber(value: number): string {
 
   const fractionDigits = Math.abs(value % 1) > 0.000001 ? 2 : 0;
   try {
-    return new Intl.NumberFormat("ru-RU", {
+    return new Intl.NumberFormat(intlLocale(), {
       maximumFractionDigits: fractionDigits,
     }).format(value);
   } catch {
-    return value.toFixed(fractionDigits).replace(".", ",");
+    return value.toFixed(fractionDigits);
   }
 }
 

@@ -112,6 +112,8 @@ export interface ChartLayout {
 }
 
 export interface JournalSettings {
+  /** Interface language: auto follows the Obsidian app language. */
+  language: "auto" | "ru" | "en";
   journalFolder: string;
   attachmentsFolder: string;
   accentColor: string;

@@ -19,6 +19,7 @@ import { errorMessage } from "../../utils/errors";
 import { cn } from "../../utils/classnames";
 import { isFiniteNumber } from "../../utils/numbers";
 
+import { t } from "../../i18n";
 interface GoalCardProps {
   goal: Goal;
   value: GoalValue | null | undefined;
@@ -85,7 +86,7 @@ function GoalValuePanel({
       close();
     } catch (error) {
       new Notice(
-        `Не удалось сохранить значение: ${errorMessage(error)}`,
+        t("goalCard.saveFailed", { error: errorMessage(error) }),
         8_000,
       );
     } finally {
@@ -96,13 +97,13 @@ function GoalValuePanel({
   return (
     <div className="djp-duration-picker">
       <label className="djp-field">
-        <span>Значение</span>
+        <span>{t("goalCard.valueLabel")}</span>
         <input
           ref={inputRef}
           className="djp-input"
           inputMode="decimal"
           value={input}
-          aria-label={`Значение: ${goal.name}`}
+          aria-label={t("goalCard.valueAria", { name: goal.name })}
           onChange={(event) => setInput(event.currentTarget.value)}
           onKeyDown={(event) => {
             if (event.key === "Enter") {
@@ -121,7 +122,7 @@ function GoalValuePanel({
         ))}
         {goal.type === "counter" && goal.target !== null ? (
           <Chip onClick={() => setInput(String(goal.target))}>
-            Цель: {goal.target}
+            {t("goalCard.targetChip", { target: goal.target })}
           </Chip>
         ) : null}
       </div>
@@ -132,10 +133,10 @@ function GoalValuePanel({
         disabled={busy || parsed() === null}
         onClick={() => void save()}
       >
-        Сохранить
+        {t("common.save")}
       </Button>
       <Button tone="ghost" onClick={close} disabled={busy}>
-        Отмена
+        {t("common.cancel")}
       </Button>
     </div>
   );
@@ -172,7 +173,7 @@ function DurationPicker({
     <div className="djp-duration-picker">
       <div className="djp-duration-fields">
         <label className="djp-field">
-          <span>Часы</span>
+          <span>{t("goalCard.hours")}</span>
           <input
             className="djp-input"
             inputMode="numeric"
@@ -181,7 +182,7 @@ function DurationPicker({
           />
         </label>
         <label className="djp-field">
-          <span>Минуты</span>
+          <span>{t("goalCard.minutes")}</span>
           <input
             className="djp-input"
             inputMode="numeric"
@@ -197,10 +198,10 @@ function DurationPicker({
             key={amount}
             onClick={() => setMinutes(String((Number(minutes) || 0) + amount))}
           >
-            +{amount} мин
+            {t("goalCard.addMinutes", { amount })}
           </Chip>
         ))}
-        <Chip onClick={() => setMinutes("0")}>Сброс</Chip>
+        <Chip onClick={() => setMinutes("0")}>{t("goalCard.reset")}</Chip>
       </div>
 
       <Button
@@ -209,10 +210,10 @@ function DurationPicker({
         disabled={busy || total <= 0}
         onClick={() => void save()}
       >
-        Сохранить ({formatDuration(total)})
+        {t("goalCard.saveWithDuration", { duration: formatDuration(total) })}
       </Button>
       <Button tone="ghost" onClick={close} disabled={busy}>
-        Отмена
+        {t("common.cancel")}
       </Button>
     </div>
   );
@@ -274,7 +275,7 @@ export function GoalCard({
   };
 
   const openTimePicker = (): void => {
-    openDjpModal(store, `Время · ${goal.name}`, (close) => (
+    openDjpModal(store, t("goalCard.timeTitle", { name: goal.name }), (close) => (
       <TimePickerPanel
         value={typeof value === "string" ? value : ""}
         close={close}
@@ -289,7 +290,7 @@ export function GoalCard({
   };
 
   const openValuePanel = (): void => {
-    openDjpModal(store, `Значение · ${goal.name}`, (close) => (
+    openDjpModal(store, t("goalCard.valueTitle", { name: goal.name }), (close) => (
       <GoalValuePanel
         initial={numeric ?? 0}
         goal={goal}
@@ -313,7 +314,7 @@ export function GoalCard({
   const unskipAvailable = !readOnly && skipped;
 
   const openDurationPicker = (): void => {
-    openDjpModal(store, `Длительность · ${goal.name}`, (close) => (
+    openDjpModal(store, t("goalCard.durationTitle", { name: goal.name }), (close) => (
       <DurationPicker
         initialMinutes={numeric ?? 0}
         close={close}
@@ -355,7 +356,7 @@ export function GoalCard({
         <div className="djp-goal-name">
           {goal.name}
           {streak !== undefined && streak >= 3 ? (
-            <span className="djp-goal-streak" title="Текущий стрик">
+            <span className="djp-goal-streak" title={t("goalCard.streakTitle")}>
               🔥 {streak}
             </span>
           ) : null}
@@ -365,18 +366,18 @@ export function GoalCard({
             {goalTypeIcon(goal)}
           </span>
           {goalTypeLabel(goal)}
-          {goal.target !== null && !isLongTerm ? ` · цель ${goal.target}` : ""}
-          {goal.step !== null ? ` · шаг ${goal.step}` : ""}
+          {goal.target !== null && !isLongTerm ? t("goalCard.metaTarget", { target: goal.target }) : ""}
+          {goal.step !== null ? t("goalCard.metaStep", { step: goal.step }) : ""}
         </div>
 
         {goal.note ? <div className="djp-goal-note">{goal.note}</div> : null}
         {offSchedule ? (
-          <div className="djp-goal-offschedule">не по расписанию</div>
+          <div className="djp-goal-offschedule">{t("goalCard.offSchedule")}</div>
         ) : null}
         {weekProgress ? (
           <div
             className="djp-goal-week"
-            aria-label={`Выполнено ${weekProgress.done} из ${weekProgress.required} на этой неделе`}
+            aria-label={t("goalCard.weekAria", { done: weekProgress.done, required: weekProgress.required })}
           >
             {Array.from({ length: weekProgress.required }, (_, index) => (
               <span
@@ -402,7 +403,7 @@ export function GoalCard({
             aria-pressed={skipped}
             onClick={onToggleSkip}
           >
-            {skipped ? "Вернуть в план" : "Не сегодня"}
+            {skipped ? t("goalCard.backToPlan") : t("goalCard.skip")}
           </button>
         ) : null}
       </div>
@@ -418,7 +419,7 @@ export function GoalCard({
       {readOnly ? (
         <div className="djp-goal-static">
           {skipped ? (
-            <span className="djp-goal-static__status">пропущено</span>
+            <span className="djp-goal-static__status">{t("goalCard.skippedStatus")}</span>
           ) : isBinary ? (
             <span
               className={cn(
@@ -428,16 +429,16 @@ export function GoalCard({
             >
               {completed
                 ? goal.input === "time" && typeof value === "string"
-                  ? `выполнено в ${value}`
-                  : "выполнено"
-                : "не отмечено"}
+                  ? t("goalCard.timeDone", { value })
+                  : t("goalCard.timeDoneShort")
+                : t("goalCard.timeNotMarked")}
             </span>
           ) : isLongTerm ? (
             <span className="djp-goal-static__value">
               <strong>+{longTermToday}</strong>
               <span className="djp-goal-static__target">
                 {" "}
-                сегодня · всего {longTermTotal ?? 0} из {target ?? 0}
+                {t("goalCard.longTermToday", { total: longTermTotal ?? 0, target: target ?? 0 })}
               </span>
             </span>
           ) : isEnumTracker ? (
@@ -450,7 +451,7 @@ export function GoalCard({
               {goal.target !== null ? (
                 <span className="djp-goal-static__target">
                   {" "}
-                  из {goal.target}
+                  {t("goalCard.longTermOfTarget", { target: goal.target })}
                   {goal.unit ? ` ${goal.unit}` : ""}
                 </span>
               ) : null}
@@ -464,7 +465,7 @@ export function GoalCard({
               type="button"
               className={`djp-check${completed ? " is-on" : ""}`}
               aria-pressed={completed}
-              aria-label={`${completed ? "Отменить" : "Отметить"}: ${goal.name}`}
+              aria-label={t("goalCard.toggleAria", { action: completed ? t("goalCard.toggleUndo") : t("goalCard.toggleMark"), name: goal.name })}
               onClick={goal.input === "time" ? openTimePicker : toggle}
             >
               {goal.input === "time" ? display : "✓"}
@@ -490,7 +491,7 @@ export function GoalCard({
               <button
                 type="button"
                 className="djp-step"
-                aria-label={`Уменьшить ${goal.name}`}
+                aria-label={t("goalCard.decreaseAria", { name: goal.name })}
                 onPointerDown={minus.onPointerDown}
                 onPointerUp={minus.onPointerUp}
                 onPointerCancel={minus.onPointerUp}
@@ -502,7 +503,7 @@ export function GoalCard({
                 <button
                   type="button"
                   className="djp-goal-value djp-goal-value--button"
-                  aria-label={`Изменить длительность: ${goal.name}`}
+                  aria-label={t("goalCard.durationAria", { name: goal.name })}
                   onClick={openDurationPicker}
                 >
                   <strong>{display}</strong>
@@ -511,7 +512,7 @@ export function GoalCard({
                 <button
                   type="button"
                   className="djp-goal-value djp-goal-value--button"
-                  aria-label={`Изменить значение: ${goal.name}`}
+                  aria-label={t("goalCard.valueEditAria", { name: goal.name })}
                   onClick={openValuePanel}
                 >
                   {isLongTerm ? (
@@ -519,7 +520,7 @@ export function GoalCard({
                       <strong>+{longTermToday}</strong>
                       <span className="djp-goal-target">
                         {" "}
-                        сегодня · всего {longTermTotal ?? 0} из {target ?? 0}
+                        {t("goalCard.longTermToday", { total: longTermTotal ?? 0, target: target ?? 0 })}
                         {goal.unit ? ` ${goal.unit}` : ""}
                       </span>
                     </>
@@ -528,7 +529,7 @@ export function GoalCard({
                       <strong>{display}</strong>
                       <span className="djp-goal-target">
                         {" "}
-                        из {target ?? 0}
+                        {t("goalCard.longTermOfTarget", { target: target ?? 0 })}
                         {goal.unit ? ` ${goal.unit}` : ""}
                       </span>
                     </>
@@ -540,7 +541,7 @@ export function GoalCard({
               <button
                 type="button"
                 className="djp-step djp-step--primary"
-                aria-label={`Увеличить ${goal.name}`}
+                aria-label={t("goalCard.increaseAria", { name: goal.name })}
                 style={
                   { "--goal-color": goal.color } as CSSProperties
                 }

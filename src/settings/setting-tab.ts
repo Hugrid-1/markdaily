@@ -16,6 +16,7 @@ import {
 import { validateSettings } from "../settings/settings-utils";
 import { goalsConfigPath } from "../utils/paths";
 import { errorMessage } from "../utils/errors";
+import { t } from "../i18n";
 
 export class JournalSettingTab extends PluginSettingTab {
   constructor(
@@ -32,10 +33,24 @@ export class JournalSettingTab extends PluginSettingTab {
     containerEl.addClass("djp-settings");
 
     new Setting(containerEl)
-      .setName("Папка дневника")
-      .setDesc(
-        "Заметки создаются как Journal/YYYY/MM/YYYY-MM-DD.md. Смена пути не переносит старые файлы автоматически.",
-      )
+      .setName(t("settings.language.name"))
+      .setDesc(t("settings.language.desc"))
+      .addDropdown((dropdown) =>
+        dropdown
+          .addOption("auto", t("settings.language.auto"))
+          .addOption("ru", "Русский")
+          .addOption("en", "English")
+          .setValue(this.store.getSnapshot().settings.language)
+          .onChange(async (value) => {
+            await this.store.saveUiPreferences({
+              language: value as "auto" | "ru" | "en",
+            });
+          }),
+      );
+
+    new Setting(containerEl)
+      .setName(t("settings.journalFolder.name"))
+      .setDesc(t("settings.journalFolder.desc"))
       .addText((text) =>
         text
           .setPlaceholder(DEFAULT_SETTINGS.journalFolder)
@@ -48,7 +63,7 @@ export class JournalSettingTab extends PluginSettingTab {
               });
 
               if (next.journalFolder !== value.trim()) {
-                new Notice("Путь нормализован автоматически", 4_000);
+                new Notice(t("settings.pathNormalized"), 4_000);
               }
 
               await this.store.saveSettings({ journalFolder: value });
@@ -59,10 +74,8 @@ export class JournalSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName("Папка вложений")
-      .setDesc(
-        "Фото и аудио копируются в attachments/YYYY/MM/. Старые ссылки при смене имени не переписываются.",
-      )
+      .setName(t("settings.attachmentsFolder.name"))
+      .setDesc(t("settings.attachmentsFolder.desc"))
       .addText((text) =>
         text
           .setPlaceholder(DEFAULT_SETTINGS.attachmentsFolder)
@@ -77,8 +90,8 @@ export class JournalSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName("Акцентный цвет")
-      .setDesc("Используется интерфейсом плагина и темами Obsidian.")
+      .setName(t("settings.accentColor.name"))
+      .setDesc(t("settings.accentColor.desc"))
       .addColorPicker((color) =>
         color
           .setValue(this.store.getSnapshot().settings.accentColor)
@@ -92,8 +105,8 @@ export class JournalSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName("Виброотклик")
-      .setDesc("Быстрое заполнение целей, если платформа поддерживает вибрацию.")
+      .setName(t("settings.haptics.name"))
+      .setDesc(t("settings.haptics.desc"))
       .addToggle((toggle) =>
         toggle
           .setValue(this.store.getSnapshot().settings.hapticsEnabled)
@@ -103,8 +116,8 @@ export class JournalSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName("Меньше движения")
-      .setDesc("Отключает декоративные переходы для слабой чувствительности к движению.")
+      .setName(t("settings.reduceMotion.name"))
+      .setDesc(t("settings.reduceMotion.desc"))
       .addToggle((toggle) =>
         toggle
           .setValue(this.store.getSnapshot().settings.reduceMotion)
@@ -114,8 +127,8 @@ export class JournalSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName("Скрывать выполненные цели")
-      .setDesc("В редактируемом дне выполненные цели не показываются. Закрытый день всегда показывает весь список.")
+      .setName(t("settings.hideCompleted.name"))
+      .setDesc(t("settings.hideCompleted.desc"))
       .addToggle((toggle) =>
         toggle
           .setValue(this.store.getSnapshot().settings.hideCompletedGoals)
@@ -125,11 +138,11 @@ export class JournalSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName("Обновить конфигурацию")
-      .setDesc("Перечитать goals.md и stats.md после ручной правки.")
+      .setName(t("settings.reloadConfig.name"))
+      .setDesc(t("settings.reloadConfig.desc"))
       .addButton((button) =>
         button
-          .setButtonText("Перезагрузить")
+          .setButtonText(t("settings.reloadConfig.button"))
           .onClick(async () => {
             try {
               await Promise.all([
@@ -138,7 +151,7 @@ export class JournalSettingTab extends PluginSettingTab {
                 this.store.refreshGalleryIndex(),
               ]);
 
-              new Notice("Конфигурация обновлена", 3_000);
+              new Notice(t("settings.configUpdated"), 3_000);
             } catch (error) {
               new Notice(errorMessage(error), 8_000);
             }
@@ -152,7 +165,7 @@ export class JournalSettingTab extends PluginSettingTab {
       const file = this.app.vault.getAbstractFileByPath(path);
 
       if (!(file instanceof TFile)) {
-        new Notice(`Файл не найден: ${path}`);
+        new Notice(t("settings.fileNotFound", { path }));
         return;
       }
 
@@ -161,22 +174,22 @@ export class JournalSettingTab extends PluginSettingTab {
     };
 
     new Setting(containerEl)
-      .setName("Открыть goals.md")
-      .setDesc("Настройки целей и трекеров в читаемом frontmatter.")
+      .setName(t("settings.openGoals.name"))
+      .setDesc(t("settings.openGoals.desc"))
       .addButton((button) =>
         button
-          .setButtonText("Открыть")
+          .setButtonText(t("settings.open.button"))
           .onClick(async () => {
             await openFile(GOALS_FILE_NAME);
           }),
       );
 
     new Setting(containerEl)
-      .setName("Открыть stats.md")
-      .setDesc("Описания графиков и сохранённая раскладка дашборда.")
+      .setName(t("settings.openStats.name"))
+      .setDesc(t("settings.openStats.desc"))
       .addButton((button) =>
         button
-          .setButtonText("Открыть")
+          .setButtonText(t("settings.open.button"))
           .onClick(async () => {
             await openFile(STATS_FILE_NAME);
           }),

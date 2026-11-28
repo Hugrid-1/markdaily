@@ -31,6 +31,7 @@ export const GOALS_HARD_LIMIT = 100;
 export const GOAL_MILESTONES_MAX = 10;
 
 export const DEFAULT_SETTINGS: JournalSettings = {
+  language: "auto",
   journalFolder: "Journal",
   attachmentsFolder: "attachments",
   accentColor: "#8b7cf6",

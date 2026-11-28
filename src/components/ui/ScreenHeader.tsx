@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 import { useNav } from "./DjpProvider";
+import { t } from "../../i18n";
 
 /**
  * Shared sticky header for plugin screens (День, Галерея, Статистика,
@@ -13,17 +14,17 @@ export function ScreenHeader({ title }: { title: string }): ReactNode {
   const snapshot = useSyncExternalStore(nav.subscribe, nav.getSnapshot, nav.getSnapshot);
 
   return (
-    <header className="djp-screen-header" aria-label={`Навигация: ${title}`}>
+    <header className="djp-screen-header" aria-label={t("common.navAria", { title })}>
       {snapshot.canBack ? (
         <button
           type="button"
           className="djp-screen-header__btn djp-screen-header__back"
           onClick={() => void nav.back()}
-          aria-label="Назад к предыдущему экрану"
-          title="Назад"
+          aria-label={t("common.backAria")}
+          title={t("common.back")}
         >
           <span aria-hidden="true">←</span>
-          <span>Назад</span>
+          <span>{t("common.back")}</span>
         </button>
       ) : (
         <span className="djp-screen-header__spacer" aria-hidden="true" />
@@ -37,11 +38,11 @@ export function ScreenHeader({ title }: { title: string }): ReactNode {
         type="button"
         className="djp-screen-header__btn djp-screen-header__home"
         onClick={() => void nav.home()}
-        aria-label="На главную"
-        title="На главную"
+        aria-label={t("common.homeAria")}
+        title={t("common.home")}
       >
         <span aria-hidden="true">🏠</span>
-        <span>На главную</span>
+        <span>{t("common.home")}</span>
       </button>
     </header>
   );

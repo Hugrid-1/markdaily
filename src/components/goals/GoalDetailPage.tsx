@@ -14,6 +14,7 @@ import type { CalendarDay, ChartBucket, DailyPoint } from "../../stats/calculate
 import { openGoalEditor } from "./GoalsEditorModal";
 import type { Goal } from "../../types";
 
+import { t } from "../../i18n";
 interface GoalHistory {
   points: DailyPoint[];
   calendar: CalendarDay[];
@@ -31,11 +32,11 @@ interface GoalHistory {
 
 /** Quick periods for the detail history, mirroring the stats toolbar. */
 const DETAIL_PERIODS: Array<{ days: number | null; label: string }> = [
-  { days: 7, label: "7 дней" },
-  { days: 14, label: "14 дней" },
-  { days: 30, label: "30 дней" },
-  { days: 60, label: "60 дней" },
-  { days: null, label: "Всё время" },
+  { days: 7, label: t("goalDetail.periodDays") },
+  { days: 14, label: t("goalDetail.period14") },
+  { days: 30, label: t("goalDetail.period30") },
+  { days: 60, label: t("goalDetail.period60") },
+  { days: null, label: t("goalDetail.periodAll") },
 ];
 
 function MilestonesProgress({
@@ -67,12 +68,12 @@ function MilestonesProgress({
               {reached ? "✓" : "○"}
             </span>
             <span className="djp-goal-detail__milestone-label">
-              {milestone.label || `Объём ${milestone.target}`}
+              {milestone.label || t("goalDetail.milestoneDefault", { target: milestone.target })}
             </span>
             <span className="djp-goal-detail__milestone-value">
               {reached
-                ? "достигнута"
-                : `осталось ${Math.round(remaining * 100) / 100}`}
+                ? t("goalDetail.milestoneReached")
+                : t("goalDetail.milestoneLeft", { value: Math.round(remaining * 100) / 100 })}
             </span>
           </div>
         );
@@ -151,16 +152,14 @@ export function GoalDetailPage(): ReactNode {
   }, [goal?.id, goal?.updatedAt, store, snapshot.statsVersion, periodDays]);
 
   const confirmDelete = (currentGoal: Goal): void => {
-    openDjpModal(store, "Удалить цель?", (close) => (
+    openDjpModal(store, t("goalDetail.deleteTitle"), (close) => (
       <div className="djp-action-panel">
         <div className="djp-action-panel__hint">
-          Цель исчезнет из конфигурации и интерфейса. Значения в заметках дней
-          останутся как обычный текст frontmatter. Графики, привязанные к
-          цели, будут удалены вместе с ней.
+          {t("goalDetail.deleteHint")}
         </div>
         <div className="djp-confirm__actions">
           <Button tone="ghost" onClick={close}>
-            Отмена
+            {t("common.cancel")}
           </Button>
           <Button
             tone="danger"
@@ -168,7 +167,7 @@ export function GoalDetailPage(): ReactNode {
               void store
                 .deleteGoal(currentGoal.id)
                 .then(() => {
-                  new Notice("Цель удалена; значения в заметках сохранены", 6_000);
+                  new Notice(t("goalDetail.deletedNotice"), 6_000);
                   close();
                   void nav.back();
                 })
@@ -177,7 +176,7 @@ export function GoalDetailPage(): ReactNode {
                 });
             }}
           >
-            Удалить навсегда
+            {t("goalDetail.deleteConfirm")}
           </Button>
         </div>
       </div>
@@ -187,13 +186,13 @@ export function GoalDetailPage(): ReactNode {
   if (goal === null) {
     return (
       <div className="djp-goal-detail">
-        <ScreenHeader title="Цель" />
+        <ScreenHeader title={t("goalDetail.title")} />
         <EmptyState
           icon="★"
-          title="Цель не найдена"
-          description="Возможно, она была удалена или переименована."
+          title={t("goalDetail.notFound")}
+          description={t("goalDetail.notFoundHint")}
           action={
-            <Button onClick={() => void nav.home()}>На главную</Button>
+            <Button onClick={() => void nav.home()}>{t("common.home")}</Button>
           }
         />
       </div>
@@ -202,7 +201,7 @@ export function GoalDetailPage(): ReactNode {
 
   return (
     <div className="djp-goal-detail">
-      <ScreenHeader title="Цель" />
+      <ScreenHeader title={t("goalDetail.title")} />
 
       <header className="djp-goal-detail__header">
         <span
@@ -219,14 +218,14 @@ export function GoalDetailPage(): ReactNode {
           </div>
         </div>
         <div className="djp-goal-detail__actions">
-          <IconButton label="Изменить" onClick={() => openGoalEditor(store, goal.id)}>
+          <IconButton label={t("common.edit")} onClick={() => openGoalEditor(store, goal.id)}>
             ✎
           </IconButton>
           {goal.status === "active" ? (
             <>
               {goal.type === "goal" ? (
                 <IconButton
-                  label="Закрыть как выполненную"
+                  label={t("goalDetail.markDone")}
                   onClick={() => {
                     void store
                       .setGoalStatus(goal.id, "done")
@@ -237,7 +236,7 @@ export function GoalDetailPage(): ReactNode {
                 </IconButton>
               ) : null}
               <IconButton
-                label="Убрать в архив"
+                label={t("goalDetail.archive")}
                 className="djp-icon-button--danger"
                 onClick={() => {
                   void store
@@ -250,7 +249,7 @@ export function GoalDetailPage(): ReactNode {
             </>
           ) : (
             <IconButton
-              label="Возобновить"
+              label={t("goalDetail.resume")}
               onClick={() => {
                 void store
                   .setGoalStatus(goal.id, "active")
@@ -261,7 +260,7 @@ export function GoalDetailPage(): ReactNode {
             </IconButton>
           )}
           <IconButton
-            label="Удалить навсегда"
+            label={t("goalDetail.deleteForever")}
             className="djp-icon-button--danger"
             onClick={() => confirmDelete(goal)}
           >
@@ -274,7 +273,7 @@ export function GoalDetailPage(): ReactNode {
         <Skeleton lines={5} />
       ) : (
         <>
-      <div className="djp-stats-period-toolbar" aria-label="Период истории цели">
+      <div className="djp-stats-period-toolbar" aria-label={t("goalDetail.historyAria")}>
         {DETAIL_PERIODS.map((period) => (
           <Chip
             key={period.days ?? "all"}
@@ -289,7 +288,7 @@ export function GoalDetailPage(): ReactNode {
       <div className="djp-goal-detail__chips">
         <StatusPill>
           {history
-            ? `${Math.round(history.percentPeriod)}% за период${
+            ? `${t("goalDetail.percentPeriod", { percent: Math.round(history.percentPeriod) })}${
                 history.percentPreviousPeriod !== null
                   ? ` · ${formatPercentDelta(
                       history.percentPeriod,
@@ -300,31 +299,31 @@ export function GoalDetailPage(): ReactNode {
             : "—"}
         </StatusPill>
         <StatusPill>
-          {history ? `стрик ${history.currentStreak}` : "—"}
+          {history ? t("goalDetail.streak", { streak: history.currentStreak }) : "—"}
         </StatusPill>
         <StatusPill>
-          {history ? `лучшая серия ${history.longestStreak}` : "—"}
+          {history ? t("goalDetail.bestStreak", { streak: history.longestStreak }) : "—"}
         </StatusPill>
         <StatusPill>
           {history
-            ? `всего ${Math.round(history.total * 100) / 100} · дней ${history.days}`
+            ? t("goalDetail.totalLine", { total: Math.round(history.total * 100) / 100, days: history.days })
             : "—"}
         </StatusPill>
         {progress?.overdueDays != null ? (
           <StatusPill tone="danger">
-            просрочено на {progress.overdueDays} дн.
+            {t("goalDetail.overdue", { days: progress.overdueDays })}
           </StatusPill>
         ) : null}
         {progress?.projectedFinish != null ? (
           <StatusPill tone="success">
-            прогноз: {formatShortDate(progress.projectedFinish)}
+            {t("goalDetail.projection", { date: formatShortDate(progress.projectedFinish) })}
           </StatusPill>
         ) : null}
       </div>
 
           {history && history.points.length > 0 ? (
             <>
-              <SectionTitle>Тепловая карта</SectionTitle>
+              <SectionTitle>{t("goalDetail.heatmapTitle")}</SectionTitle>
               <Heatmap
                 calendar={history.calendar}
                 goal={goal}
@@ -335,7 +334,7 @@ export function GoalDetailPage(): ReactNode {
 
               {history.monthly.length > 0 ? (
                 <>
-                  <SectionTitle>По месяцам</SectionTitle>
+                  <SectionTitle>{t("goalDetail.monthlyTitle")}</SectionTitle>
                   <div className="djp-goal-detail__monthly">
                     <BarChart
                       buckets={history.monthly}
@@ -349,34 +348,34 @@ export function GoalDetailPage(): ReactNode {
           ) : (
             <EmptyState
               icon="📈"
-              title="Пока нет значений"
-              description="Заполните цель в дне — здесь появится история."
+              title={t("goalDetail.noValuesTitle")}
+              description={t("goalDetail.noValuesHint")}
             />
           )}
 
           {goal.milestones.length > 0 ? (
             <>
-              <SectionTitle>Вехи</SectionTitle>
+              <SectionTitle>{t("goalDetail.milestonesTitle")}</SectionTitle>
               <MilestonesProgress goal={goal} total={history?.total ?? 0} />
             </>
           ) : null}
 
           {goal.revisions.length > 1 ? (
             <>
-              <SectionTitle>История нормативов</SectionTitle>
+              <SectionTitle>{t("goalDetail.revisionsTitle")}</SectionTitle>
               <ul className="djp-goal-detail__revisions">
                 {goal.revisions.map((revision, index) => (
                   <li key={revision.from ?? "base"}>
                     {revision.from === null
-                      ? "С начала"
-                      : `С ${formatShortDate(revision.from)}`}
+                      ? t("goalDetail.revisionFromStart")
+                      : t("goalDetail.revisionFrom", { date: formatShortDate(revision.from) })}
                     {": "}
                     {revision.target !== null
                       ? `${revision.target}${goal.unit ? ` ${goal.unit}` : ""}`
-                      : "без норматива"}
+                      : t("goalDetail.revisionNone")}
                     {" · "}
                     {scheduleLabel({ ...goal, schedule: revision.schedule })}
-                    {index === goal.revisions.length - 1 ? " (текущая)" : ""}
+                    {index === goal.revisions.length - 1 ? t("goalDetail.revisionCurrent") : ""}
                   </li>
                 ))}
               </ul>
@@ -385,7 +384,7 @@ export function GoalDetailPage(): ReactNode {
 
           {history && history.values.length > 0 ? (
             <>
-              <SectionTitle>Последние значения</SectionTitle>
+              <SectionTitle>{t("goalDetail.lastValues")}</SectionTitle>
               <ul className="djp-goal-detail__values">
                 {history.values.map((entry) => (
                   <li key={entry.date}>
@@ -406,13 +405,13 @@ export function GoalDetailPage(): ReactNode {
 
 function goalMeta(goal: Goal): string {
   if (goal.type === "binary") {
-    return goal.input === "time" ? "привычка-время" : "привычка";
+    return goal.input === "time" ? t("goalDetail.kindTimeHabit") : t("goalDetail.kindHabit");
   }
   if (goal.type === "counter") {
-    return `счётчик${goal.target !== null ? ` · цель ${goal.target}` : ""}`;
+    return t("goalDetail.kindCounter", { target: goal.target !== null ? t("goalDetail.kindCounterTarget", { target: goal.target }) : "" });
   }
   if (goal.type === "goal") {
-    return `долгосрочная · объём ${goal.target ?? 0}${goal.deadline ? ` · до ${goal.deadline}` : ""}`;
+    return t("goalDetail.kindLongTerm", { target: goal.target ?? 0, until: goal.deadline ? t("goalDetail.kindUntil", { date: goal.deadline }) : "" });
   }
-  return "трекер";
+  return t("goalDetail.kindTracker");
 }

@@ -4,6 +4,7 @@ import { Notice } from "obsidian";
 import { Button } from "./Primitives";
 import { errorMessage } from "../../utils/errors";
 import { normalizeTimeString } from "../../utils/time";
+import { t } from "../../i18n";
 
 export function TimePickerPanel({
   value,
@@ -61,11 +62,11 @@ export function TimePickerPanel({
 
       <div className="djp-time-actions">
         <Button tone="ghost" size="large" disabled={busy} onClick={close}>
-          Отмена
+          {t("common.cancel")}
         </Button>
         {value ? (
           <Button tone="danger" size="large" disabled={busy} onClick={() => void clear()}>
-            Очистить
+            {t("common.clear")}
           </Button>
         ) : null}
         <Button
@@ -74,7 +75,7 @@ export function TimePickerPanel({
           disabled={busy || normalized === null}
           onClick={() => void save()}
         >
-          Готово
+          {t("common.done")}
         </Button>
       </div>
     </div>

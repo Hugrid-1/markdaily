@@ -4,6 +4,7 @@ import { DJP_ICON, GALLERY_VIEW_ID } from "../constants";
 import type { AppStore } from "../data/store";
 import { GalleryScreen } from "../components/gallery/GalleryScreen";
 import { ObsidianReactView } from "./react-view";
+import { t } from "../i18n";
 
 export class GalleryView extends ObsidianReactView {
   constructor(leaf: WorkspaceLeaf, store: AppStore) {
@@ -15,7 +16,7 @@ export class GalleryView extends ObsidianReactView {
   }
 
   override getDisplayText(): string {
-    return "Markdaily — галерея";
+    return t("views.gallery");
   }
 
   override getIcon(): string {

@@ -1,10 +1,11 @@
 import type { ReactNode } from "react";
 import { cn } from "../../utils/classnames";
+import { t } from "../../i18n";
 import {
   ENERGY_FACES,
-  ENERGY_LABELS,
   MOOD_FACES,
-  MOOD_LABELS,
+  energyLabels,
+  moodLabels,
 } from "./day-faces";
 
 interface WellbeingSectionProps {
@@ -134,22 +135,22 @@ export function WellbeingSection({
         {hasAny ? (
           <>
             <StaticRow
-              title="Настроение"
+              title={t("wellbeing.title")}
               value={mood}
               faces={MOOD_FACES}
-              labels={MOOD_LABELS}
+              labels={moodLabels()}
               accent="#e6a23c"
             />
             <StaticRow
-              title="Энергия"
+              title={t("wellbeing.energyTitle")}
               value={energy}
               faces={ENERGY_FACES}
-              labels={ENERGY_LABELS}
+              labels={energyLabels()}
               accent="#3ab0f0"
             />
           </>
         ) : (
-          <div className="djp-wellbeing-static">Самочувствие не отмечено</div>
+          <div className="djp-wellbeing-static">{t("wellbeing.empty")}</div>
         )}
       </div>
     );
@@ -158,19 +159,19 @@ export function WellbeingSection({
   return (
     <div className="djp-wellbeing">
       <ScaleRow
-        title="Настроение"
+        title={t("wellbeing.title")}
         value={mood}
         faces={MOOD_FACES}
-        labels={MOOD_LABELS}
+        labels={moodLabels()}
         accent="#e6a23c"
         locked={locked}
         onSelect={(value) => onSelect("mood", value)}
       />
       <ScaleRow
-        title="Энергия"
+        title={t("wellbeing.energyTitle")}
         value={energy}
         faces={ENERGY_FACES}
-        labels={ENERGY_LABELS}
+        labels={energyLabels()}
         accent="#3ab0f0"
         locked={locked}
         onSelect={(value) => onSelect("energy", value)}

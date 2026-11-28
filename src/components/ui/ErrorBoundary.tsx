@@ -2,6 +2,7 @@ import { Component } from "react";
 import type { ErrorInfo, ReactNode } from "react";
 import { errorMessage } from "../../utils/errors";
 import { Button } from "./Primitives";
+import { t } from "../../i18n";
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -37,13 +38,13 @@ export class ErrorBoundary extends Component<
     return (
       <div className="djp-error-boundary">
         <div className="djp-error-boundary__title">
-          {this.props.title ?? "В интерфейсе произошла ошибка"}
+          {this.props.title ?? t("common.errorTitle")}
         </div>
         <div className="djp-error-boundary__description">
           {errorMessage(this.state.error)}
         </div>
         <Button tone="primary" onClick={() => this.setState({ error: null })}>
-          Повторить
+          {t("common.retry")}
         </Button>
       </div>
     );

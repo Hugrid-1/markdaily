@@ -1,30 +1,31 @@
 import type { Goal } from "../types";
 import { scheduleLabel } from "./schedule";
+import { t } from "../i18n";
 
 export function goalTypeLabel(goal: Goal): string {
   if (goal.type === "binary") {
-    return goal.input === "time" ? "Binary · время" : "Binary · отметка";
+    return goal.input === "time" ? t("goalType.binaryTime") : t("goalType.binaryToggle");
   }
 
   if (goal.type === "counter") {
-    return "Counter";
+    return t("goalType.counter");
   }
 
   if (goal.type === "goal") {
-    return "Долгосрочная";
+    return t("goalType.longTerm");
   }
 
   if (goal.format === "time") {
-    return "Tracker · время";
+    return t("goalType.trackerTime");
   }
   if (goal.format === "money") {
-    return "Tracker · деньги";
+    return t("goalType.trackerMoney");
   }
   if (goal.format === "enum") {
-    return "Tracker · список";
+    return t("goalType.trackerEnum");
   }
 
-  return "Tracker";
+  return t("goalType.tracker");
 }
 
 export function goalTypeIcon(goal: Goal): string {
@@ -43,20 +44,20 @@ export function goalMetaLine(goal: Goal): string {
   const parts: string[] = [goalTypeLabel(goal)];
 
   if (goal.type === "counter" && goal.target !== null) {
-    parts.push(`цель ${goal.target}`);
+    parts.push(t("goalMeta.target", { target: goal.target }));
   }
   if (goal.type === "tracker" && goal.step !== null) {
-    parts.push(`шаг ${goal.step}`);
+    parts.push(t("goalMeta.step", { step: goal.step }));
   }
   if (goal.type === "counter" && goal.step !== null) {
-    parts.push(`шаг ${goal.step}`);
+    parts.push(t("goalMeta.step", { step: goal.step }));
   }
   if (goal.type === "goal" && goal.deadline) {
-    parts.push(`до ${goal.deadline}`);
+    parts.push(t("goalMeta.until", { date: goal.deadline }));
   }
 
   const schedule = scheduleLabel(goal);
-  if (schedule && schedule !== "Каждый день") {
+  if (schedule && schedule !== t("goalEditor.scheduleDaily")) {
     parts.push(schedule);
   }
 

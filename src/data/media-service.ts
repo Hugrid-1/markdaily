@@ -9,6 +9,7 @@ import {
 } from "../utils/wiki";
 import { createSafeUid } from "../utils/id";
 
+import { t } from "../i18n";
 export interface SavedMedia {
   link: string;
   path: string;
@@ -37,7 +38,7 @@ export class MediaService {
   async ensureAttachmentFolder(date: string): Promise<void> {
     const settings = this.getSettings();
     if (!isValidVaultFolder(settings.attachmentsFolder)) {
-      throw new Error("Некорректное имя папки для вложений");
+      throw new Error(t("media.invalidFolder"));
     }
 
     const folder = normalizePath(attachmentFolderForDate(settings, date));
@@ -50,7 +51,7 @@ export class MediaService {
     } catch (error) {
       if (!this.app.vault.getAbstractFileByPath(folder) && !isAlreadyExists(error)) {
         throw new Error(
-          `Не удалось создать папку вложений: ${errorMessage(error)}`,
+          t("media.folderCreateFailed", { error: errorMessage(error) }),
         );
       }
     }
@@ -82,7 +83,7 @@ export class MediaService {
     },
   ): Promise<SavedMedia> {
     if (input.data.byteLength === 0) {
-      throw new Error("Файл пуст или не был получен полностью");
+      throw new Error(t("media.emptyFile"));
     }
 
     await this.ensureAttachmentFolder(date);
@@ -101,19 +102,19 @@ export class MediaService {
       );
 
       if (attempt > 50) {
-        throw new Error("Не удалось создать уникальное имя файла");
+        throw new Error(t("media.uniqueNameFailed"));
       }
     }
 
     try {
       await this.app.vault.createBinary(candidate, input.data);
     } catch (error) {
-      throw new Error(`Не удалось сохранить файл: ${errorMessage(error)}`);
+      throw new Error(t("media.saveFailed", { error: errorMessage(error) }));
     }
 
     const link = normalizeWikiLink(candidate);
     if (!link) {
-      throw new Error("Сохранённый файл имеет некорректный путь");
+      throw new Error(t("media.badLink"));
     }
 
     return { link, path: candidate };

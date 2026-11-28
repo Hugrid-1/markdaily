@@ -1,5 +1,6 @@
 import { parseYaml, stringifyYaml } from "obsidian";
 
+import { t } from "../i18n";
 export type YamlRecord = Record<string, unknown>;
 
 export interface MarkdownDocument {
@@ -143,7 +144,7 @@ export function serializeMarkdownDocument(document: MarkdownDocument): string {
 export function ensureFrontmatterObject(document: MarkdownDocument): YamlRecord {
   if (document.parseError) {
     throw new Error(
-      "Заметка содержит некорректный YAML frontmatter. Исправьте его вручную, чтобы плагин мог безопасно обновлять данные.",
+      t("markdown.badYaml"),
     );
   }
 
