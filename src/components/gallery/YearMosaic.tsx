@@ -4,10 +4,7 @@ import { Platform } from "obsidian";
 import type { YearDaySummary } from "../../types";
 import { useAppSnapshot, useDjpContext, useNav } from "../ui/DjpProvider";
 import { vaultResourceUrl } from "../../data/resource";
-import {
-  RU_LONG_MONTHS,
-  RU_WEEKDAYS,
-} from "../../constants";
+import { monthName, weekdayArrays } from "../../utils/date";
 import {
   formatShortDate,
   monthCalendarMatrix,
@@ -76,15 +73,15 @@ function MonthSection({
     <section
       ref={containerRef}
       className="djp-year-month"
-      aria-label={`${RU_LONG_MONTHS[month - 1]} ${year}`}
+      aria-label={`${monthName(month)} ${year}`}
     >
       <h3 className="djp-year-month__title">
-        {RU_LONG_MONTHS[month - 1]}
+        {monthName(month)}
         <span> {year}</span>
       </h3>
 
       <div className="djp-year-month__weekdays" aria-hidden="true">
-        {RU_WEEKDAYS.map((weekday) => (
+        {weekdayArrays().weekdays.map((weekday) => (
           <span key={weekday}>{weekday}</span>
         ))}
       </div>

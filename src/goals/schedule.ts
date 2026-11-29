@@ -1,6 +1,5 @@
 import type { Goal } from "../types";
-import { RU_WEEKDAYS } from "../constants";
-import { plural } from "../utils/date";
+import { plural, weekdayArrays } from "../utils/date";
 import { forms, t } from "../i18n";
 
 /** ISO weekday: 1 = Monday … 7 = Sunday. */
@@ -70,7 +69,7 @@ export function scheduleLabel(goal: Goal): string {
     return schedule.days
       .slice()
       .sort((left, right) => left - right)
-      .map((day) => RU_WEEKDAYS[day - 1] ?? "")
+      .map((day) => weekdayArrays().weekdays[day - 1] ?? "")
       .filter(Boolean)
       .join(", ");
   }

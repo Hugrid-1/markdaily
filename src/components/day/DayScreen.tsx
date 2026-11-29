@@ -45,7 +45,7 @@ export function DayScreen(): ReactNode {
 
   useEffect(() => {
     if (day?.date !== date) {
-      void store.openDay(date, true).catch((error) => {
+      void store.openDay(date).catch((error) => {
         new Notice(errorMessage(error), 8_000);
       });
     }
@@ -292,7 +292,7 @@ export function DayScreen(): ReactNode {
           <Button
             tone="primary"
             size="large"
-            onClick={() => void store.openDay(date, true).catch((error) => {
+            onClick={() => void store.openDay(date).catch((error) => {
               new Notice(errorMessage(error), 6_000);
             })}
           >

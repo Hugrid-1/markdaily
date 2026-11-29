@@ -186,7 +186,7 @@ export function monthCalendarMatrix(year: number, month: number): CalendarCell[]
   return cells.slice(0, Math.ceil((offset + total) / 7) * 7);
 }
 
-function weekdayArrays(): {
+export function weekdayArrays(): {
   weekdays: readonly string[];
   longWeekdays: readonly string[];
   shortMonths: readonly string[];
@@ -206,6 +206,11 @@ function weekdayArrays(): {
     shortMonths: RU_SHORT_MONTHS,
     longMonths: RU_LONG_MONTHS,
   };
+}
+
+/** Long month name in the current locale, 1-based month. */
+export function monthName(month: number): string {
+  return weekdayArrays().longMonths[Math.max(0, Math.min(11, month - 1))] ?? "";
 }
 
 export function formatLongDate(iso: string): string {

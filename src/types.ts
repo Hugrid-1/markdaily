@@ -114,6 +114,8 @@ export interface ChartLayout {
 export interface JournalSettings {
   /** Interface language: auto follows the Obsidian app language. */
   language: "auto" | "ru" | "en";
+  /** Vault path to the day-note template; empty = no custom template. */
+  dayTemplate: string;
   journalFolder: string;
   attachmentsFolder: string;
   accentColor: string;
@@ -134,6 +136,9 @@ export interface DayState {
   data: DayData | null;
   status: DayStatus;
   error: string | null;
+  /** The day note does not exist yet — the file is created on the first
+   * edit (lazy day). */
+  virtual?: boolean;
 }
 
 export type EditorSize = "collapsed" | "normal" | "expanded";

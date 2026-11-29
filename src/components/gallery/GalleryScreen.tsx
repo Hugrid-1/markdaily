@@ -13,7 +13,7 @@ import {
 } from "./photo-feed";
 import { openLightbox } from "./Lightbox";
 import type { GalleryTab } from "../../navigation/navigation";
-import { RU_LONG_MONTHS } from "../../constants";
+import { monthName } from "../../utils/date";
 import { todayIso, yearOf } from "../../utils/date";
 
 import { t } from "../../i18n";
@@ -279,8 +279,7 @@ export function GalleryScreen({ onOpenDay }: GalleryScreenProps): ReactNode {
                   store.setGalleryFilter(gallery.year, month)
                 }
               >
-                {RU_LONG_MONTHS[month - 1]?.slice(0, 1).toLocaleUpperCase()}
-                {RU_LONG_MONTHS[month - 1]?.slice(1)}
+                {monthName(month)}
               </Chip>
             ))}
 
@@ -372,7 +371,7 @@ export function GalleryScreen({ onOpenDay }: GalleryScreenProps): ReactNode {
               <h3 className="djp-photo-feed-date">
                 <span>
                   {group.date.slice(8, 10)}{" "}
-                  {RU_LONG_MONTHS[Number(group.date.slice(5, 7)) - 1]}
+                  {monthName(Number(group.date.slice(5, 7)))}
                   {Number(group.date.slice(0, 4)) !== yearOf(todayIso()) ? (
                     <span> {group.date.slice(0, 4)}</span>
                   ) : null}

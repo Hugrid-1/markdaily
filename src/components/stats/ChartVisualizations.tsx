@@ -152,7 +152,7 @@ export function Heatmap({
               gridTemplateRows: `repeat(${layout.rows}, var(--djp-heat-cell))`,
             } as CSSProperties
           }
-          role="img"
+          role="group"
           aria-label={t("heatmap.aria", { name: goal.name })}
         >
           {calendar.map((day) => {
@@ -181,6 +181,16 @@ export function Heatmap({
             return (
               <span
                 key={day.date}
+                role="button"
+                tabIndex={0}
+                aria-label={caption}
+                onKeyDown={(event) => {
+                  if (event.key !== "Enter" && event.key !== " ") {
+                    return;
+                  }
+                  event.preventDefault();
+                  setSelected(day.date);
+                }}
                 className={cn(
                   "djp-heatmap-cell",
                   day.state === "point"
@@ -355,9 +365,19 @@ export function LineChart({
             fill={color}
             stroke="var(--djp-surface)"
             strokeWidth="2"
+            tabIndex={0}
+            role="button"
+            aria-label={`${point.bucket.label}: ${point.bucket.display}`}
             className="djp-chart-point"
             style={{
               animationDelay: `${point.index * 12}ms`,
+            }}
+            onKeyDown={(event) => {
+              if (event.key !== "Enter" && event.key !== " ") {
+                return;
+              }
+              event.preventDefault();
+              setSelected((current) => (current === point.index ? null : point.index));
             }}
             onClick={() =>
               setSelected((current) => (current === point.index ? null : point.index))
@@ -461,10 +481,20 @@ export function BarChart({
               height={height}
               rx={Math.min(4, width / 3)}
               fill={color}
+              tabIndex={0}
+              role="button"
+              aria-label={`${bucket.label}: ${bucket.display}`}
               className="djp-bar djp-chart-point"
               opacity={isActive ? 1 : bucket.total === 0 ? 0.2 : 0.85}
               style={{
                 animationDelay: `${index * 12}ms`,
+              }}
+              onKeyDown={(event) => {
+                if (event.key !== "Enter" && event.key !== " ") {
+                  return;
+                }
+                event.preventDefault();
+                setSelected((current) => (current === index ? null : index));
               }}
               onClick={() =>
                 setSelected((current) => (current === index ? null : index))

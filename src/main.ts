@@ -1,4 +1,4 @@
-import { moment, Notice, Plugin } from "obsidian";
+import { moment, Plugin } from "obsidian";
 import {
   DAY_VIEW_ID,
   DASHBOARD_VIEW_ID,
@@ -10,7 +10,6 @@ import {
 } from "./constants";
 import { AppStore } from "./data/store";
 import { PluginNavigator } from "./navigation/navigator";
-import { errorMessage } from "./utils/errors";
 import { validateSettings } from "./settings/settings-utils";
 import { JournalSettingTab } from "./settings/setting-tab";
 import { DashboardView } from "./views/dashboard-view";
@@ -80,11 +79,7 @@ export default class Markdaily extends Plugin {
     this.settingTab = new JournalSettingTab(this.app, this, this.store);
     this.addSettingTab(this.settingTab);
 
-    try {
-      await this.store.initialize();
-    } catch (error) {
-      new Notice(t("main.initError", { error: errorMessage(error) }), 10_000);
-    }
+    await this.store.initialize();
   }
 
   override onunload(): void {

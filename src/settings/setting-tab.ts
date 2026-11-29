@@ -19,12 +19,46 @@ import { errorMessage } from "../utils/errors";
 import { t } from "../i18n";
 
 export class JournalSettingTab extends PluginSettingTab {
+  private pendingSaves = new Map<
+    string,
+    { timer: number; run: () => Promise<void> }
+  >();
+
   constructor(
     app: App,
     plugin: Plugin,
     private readonly store: AppStore,
   ) {
     super(app, plugin);
+  }
+
+  /** Text inputs persist after a short pause instead of on every
+   * keystroke — folder changes otherwise create a directory tree for
+   * each typed prefix. */
+  private queueSave(key: string, run: () => Promise<void>): void {
+    const pending = this.pendingSaves.get(key);
+    if (pending !== undefined) {
+      window.clearTimeout(pending.timer);
+    }
+    const timer = window.setTimeout(() => {
+      this.pendingSaves.delete(key);
+      void run().catch((error) => {
+        new Notice(errorMessage(error), 8_000);
+      });
+    }, 600);
+    this.pendingSaves.set(key, { timer, run });
+  }
+
+  private flushSave(key: string): void {
+    const pending = this.pendingSaves.get(key);
+    if (pending === undefined) {
+      return;
+    }
+    window.clearTimeout(pending.timer);
+    this.pendingSaves.delete(key);
+    void pending.run().catch((error) => {
+      new Notice(errorMessage(error), 8_000);
+    });
   }
 
   override display(): void {
@@ -55,21 +89,28 @@ export class JournalSettingTab extends PluginSettingTab {
         text
           .setPlaceholder(DEFAULT_SETTINGS.journalFolder)
           .setValue(this.store.getSnapshot().settings.journalFolder)
-          .onChange(async (value) => {
-            try {
-              const next = validateSettings({
-                ...this.store.getSnapshot().settings,
-                journalFolder: value,
-              });
+          .onChange((value) => {
+            this.queueSave("journalFolder", async () => {
+              try {
+                const next = validateSettings({
+                  ...this.store.getSnapshot().settings,
+                  journalFolder: value,
+                });
 
-              if (next.journalFolder !== value.trim()) {
-                new Notice(t("settings.pathNormalized"), 4_000);
+                if (next.journalFolder !== value.trim()) {
+                  new Notice(t("settings.pathNormalized"), 4_000);
+                }
+
+                await this.store.saveSettings({ journalFolder: value });
+              } catch (error) {
+                new Notice(errorMessage(error), 8_000);
               }
-
-              await this.store.saveSettings({ journalFolder: value });
-            } catch (error) {
-              new Notice(errorMessage(error), 8_000);
-            }
+            });
+          })
+          .then((component) => {
+            component.inputEl?.addEventListener("blur", () => {
+              this.flushSave("journalFolder");
+            });
           }),
       );
 
@@ -80,12 +121,38 @@ export class JournalSettingTab extends PluginSettingTab {
         text
           .setPlaceholder(DEFAULT_SETTINGS.attachmentsFolder)
           .setValue(this.store.getSnapshot().settings.attachmentsFolder)
-          .onChange(async (value) => {
-            try {
-              await this.store.saveSettings({ attachmentsFolder: value });
-            } catch (error) {
-              new Notice(errorMessage(error), 8_000);
-            }
+          .onChange((value) => {
+            this.queueSave("attachmentsFolder", async () => {
+              try {
+                await this.store.saveSettings({ attachmentsFolder: value });
+              } catch (error) {
+                new Notice(errorMessage(error), 8_000);
+              }
+            });
+          })
+          .then((component) => {
+            component.inputEl?.addEventListener("blur", () => {
+              this.flushSave("attachmentsFolder");
+            });
+          }),
+      );
+
+    new Setting(containerEl)
+      .setName(t("settings.dayTemplate.name"))
+      .setDesc(t("settings.dayTemplate.desc"))
+      .addText((text) =>
+        text
+          .setPlaceholder(t("settings.dayTemplate.placeholder"))
+          .setValue(this.store.getSnapshot().settings.dayTemplate)
+          .onChange((value) => {
+            this.queueSave("dayTemplate", async () => {
+              await this.store.saveSettings({ dayTemplate: value });
+            });
+          })
+          .then((component) => {
+            component.inputEl?.addEventListener("blur", () => {
+              this.flushSave("dayTemplate");
+            });
           }),
       );
 

@@ -73,6 +73,7 @@ export const en: Record<TranslationKey, string> = {
   "settings.issue.journal": "Invalid journal folder — falling back to Journal",
   "settings.issue.attachments": "Invalid attachments folder — falling back to attachments",
 
+  "store.templateNotFound": "Day template not found: {path}",
   "store.saveSettingsFailed": "Failed to save settings",
   "store.savePrefsFailed": "Failed to save interface settings",
   "common.navAria": "Navigation: {title}",
@@ -710,6 +711,10 @@ export const en: Record<TranslationKey, string> = {
   "store.statsRefreshFailed": "Failed to refresh the statistics",
   "store.day.externalBroken": "The external change could not be read (invalid YAML?). The last saved version of the day is shown.",
   "ritual.progressLine": "{completed} of {planned}",
+  "settings.dayTemplate.name": "Day template",
+  "settings.dayTemplate.desc": "Vault path to a template note for new days. Placeholders: {{date}}, {{weekday}}, {{month}}, {{year}}, {{time}}, {{date:YYYY-MM-DD}}. Empty — uses the Daily Notes core plugin template when enabled.",
+  "settings.dayTemplate.placeholder": "Templates/Day",
+  "repo.createFailedUnregistered": "Failed to create the day note: the file was not registered with the vault",
   // __EN_DICT_END__
 };
 

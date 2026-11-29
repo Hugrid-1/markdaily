@@ -13,6 +13,10 @@ const EDITOR_SIZES = new Set<EditorSize>(["collapsed", "normal", "expanded"]);
 const EDITOR_MODES = new Set<EditorMode>(["edit", "live", "preview"]);
 const LANGUAGES = new Set(["auto", "ru", "en"]);
 
+function dayTemplateFor(value: unknown): string {
+  return typeof value === "string" ? value.trim() : DEFAULT_SETTINGS.dayTemplate;
+}
+
 function languageFor(value: unknown): JournalSettings["language"] {
   return typeof value === "string" && LANGUAGES.has(value)
     ? (value as JournalSettings["language"])
@@ -61,7 +65,17 @@ export function validateSettings(raw: unknown): JournalSettings {
       : DEFAULT_SETTINGS.attachmentsFolder,
   );
 
+  // Preserve keys written by newer plugin versions instead of dropping
+  // them on the next save.
+  const unknown: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(source)) {
+    if (!(key in DEFAULT_SETTINGS)) {
+      unknown[key] = value;
+    }
+  }
+
   return {
+    ...unknown,
     journalFolder: isValidVaultFolder(journalFolder)
       ? journalFolder
       : DEFAULT_SETTINGS.journalFolder,
@@ -78,6 +92,7 @@ export function validateSettings(raw: unknown): JournalSettings {
         ? source.reduceMotion
         : DEFAULT_SETTINGS.reduceMotion,
     language: languageFor(source.language),
+    dayTemplate: dayTemplateFor(source.dayTemplate),
     editorSize: editorSizeFor(source.editorSize),
     editorMode: editorModeFor(source.editorMode),
     daySections: daySectionsFor(source.daySections),

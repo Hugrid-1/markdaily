@@ -19,6 +19,7 @@ export class JournalRepository {
   constructor(
     private readonly app: App,
     private readonly getSettings: () => JournalSettings,
+    private readonly getTemplateBody: (date: string) => Promise<string>,
   ) {}
 
   private get vault() {
@@ -68,6 +69,21 @@ export class JournalRepository {
     );
   }
 
+  /** TFile lookup that survives a lazily-populated vault index:
+   * getAbstractFileByPath first, then a scan of the markdown list. */
+  findFile(path: string): TFile | null {
+    const normalized = normalizePath(path);
+    const direct = this.vault.getAbstractFileByPath(normalized);
+    if (direct instanceof TFile) {
+      return direct;
+    }
+    const target = normalized.toLocaleLowerCase();
+    const byList = this.vault
+      .getMarkdownFiles()
+      .find((file) => file.path.toLocaleLowerCase() === target);
+    return byList ?? null;
+  }
+
   isDayFile(path: string): boolean {
     return parseDayPath(path, this.getSettings()) !== null;
   }
@@ -80,35 +96,51 @@ export class JournalRepository {
       .sort((left, right) => right.path.localeCompare(left.path));
   }
 
-  async resolveFile(date: string, create: boolean): Promise<TFile> {
+  /** Resolves the day note file. Returns null when the note does not
+   * exist and `create` is false — days are materialized lazily, on the
+   * first edit, not on open. */
+  async resolveFile(date: string, create: boolean): Promise<TFile | null> {
     if (!isValidIsoDate(date)) {
       throw new Error(t("repo.invalidDate", { date }));
     }
 
     const settings = this.getSettings();
     const path = normalizePath(dayPath(settings, date));
-    const existing = this.vault.getAbstractFileByPath(path);
+    const existing = this.findFile(path);
 
-    if (existing instanceof TFile) {
+    if (existing) {
       return existing;
     }
 
-    if (existing) {
-      throw new Error(t("repo.pathIsFolder", { path }));
-    }
-
     if (!create) {
-      throw new Error(t("repo.noteNotFound", { path }));
+      return null;
     }
 
     await this.ensureFolders(date);
 
     try {
-      return await this.vault.create(path, initialDayMarkdown(date));
+      const body = await this.getTemplateBody(date);
+      const created = await this.vault.create(path, initialDayMarkdown(date, body));
+      if (created instanceof TFile) {
+        return created;
+      }
+      // Some app states resolve the freshly created file lazily; poll
+      // briefly before giving up.
+      for (let attempt = 0; attempt < 10; attempt += 1) {
+        await new Promise((resolve) => window.setTimeout(resolve, 100));
+        const settled = this.findFile(path);
+        if (settled) {
+          return settled;
+        }
+      }
+      throw new Error(t("repo.createFailedUnregistered"));
     } catch (error) {
-      const concurrent = this.vault.getAbstractFileByPath(path);
-      if (concurrent instanceof TFile) {
+      const concurrent = this.findFile(path);
+      if (concurrent) {
         return concurrent;
+      }
+      if (error instanceof Error && error.message === t("repo.createFailedUnregistered")) {
+        throw error;
       }
       throw new Error(t("repo.createFailed", { error: errorMessage(error) }));
     }
@@ -129,6 +161,11 @@ export class JournalRepository {
 
   async getDay(date: string, create = false): Promise<DayData> {
     const file = await this.resolveFile(date, create);
+    if (!file) {
+      throw new Error(
+        t("repo.noteNotFound", { path: dayPath(this.getSettings(), date) }),
+      );
+    }
     return this.readDay(file, date);
   }
 
@@ -138,6 +175,9 @@ export class JournalRepository {
     create = true,
   ): Promise<DayData> {
     const file = await this.resolveFile(date, create);
+    if (!file) {
+      throw new Error(t("repo.noteNotFound", { path: dayPath(this.getSettings(), date) }));
+    }
     let updated: DayData | null = null;
 
     await this.vault.process(file, (content) => {

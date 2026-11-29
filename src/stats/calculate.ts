@@ -22,10 +22,10 @@ import {
   lastDays,
   plural,
 } from "../utils/date";
-import { RU_SHORT_MONTHS } from "../constants";
 import { formatNumber, isFiniteNumber, safeNumber } from "../utils/numbers";
 import { minutesToTime, parseTime } from "../utils/time";
 import { forms, t } from "../i18n";
+import { weekdayArrays } from "../utils/date";
 
 /** date → goal ids skipped that day («Не сегодня»). */
 export type GoalSkips = ReadonlyMap<string, readonly string[]>;
@@ -383,7 +383,7 @@ function bucketLabel(key: string, mode: "day" | "month" | "year"): string {
   if (mode === "month") {
     const month = Number(key.slice(5, 7));
     const year = key.slice(0, 4);
-    return `${RU_SHORT_MONTHS[month - 1]} ${year}`;
+    return `${weekdayArrays().shortMonths[month - 1]} ${year}`;
   }
 
   return key;

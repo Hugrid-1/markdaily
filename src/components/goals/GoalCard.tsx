@@ -496,6 +496,7 @@ export function GoalCard({
                 onPointerUp={minus.onPointerUp}
                 onPointerCancel={minus.onPointerUp}
                 onClick={minus.onClick}
+                onKeyDown={minus.onKeyDown}
               >
                 −
               </button>
@@ -549,6 +550,7 @@ export function GoalCard({
                 onPointerUp={plus.onPointerUp}
                 onPointerCancel={plus.onPointerUp}
                 onClick={plus.onClick}
+                onKeyDown={plus.onKeyDown}
               >
                 +
               </button>

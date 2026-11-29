@@ -318,17 +318,22 @@ export function applyDayToDocument(
   };
 }
 
-export function initialDayMarkdown(date: string): string {
+export function initialDayMarkdown(date: string, body = ""): string {
+  // The serialized body comes from the DayData draft, so the template
+  // text has to land there, not in the source document.
+  const day = emptyDay(date);
+  day.body = body;
+
   const document = applyDayToDocument(
     {
       frontmatter: {},
-      body: "",
+      body,
       rawFrontmatter: null,
       hasFrontmatter: false,
       parseError: null,
     },
     date,
-    emptyDay(date),
+    day,
   );
 
   return serializeMarkdownDocument(document);

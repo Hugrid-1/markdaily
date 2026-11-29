@@ -33,6 +33,43 @@ export function stripMarkdown(body: string): string {
   return collapse(lines.join(" "));
 }
 
+/** The excerpt and the 10-word preview share one stripMarkdown pass. */
+export function bodyCardFields(
+  body: string,
+  maxLength = 180,
+  previewWords = 10,
+): { excerpt: string; preview: string } {
+  const plain = stripMarkdown(body);
+  return {
+    excerpt: truncateWords(plain, maxLength, "…"),
+    preview: firstWordsOf(plain, previewWords),
+  };
+}
+
+function truncateWords(plain: string, maxLength: number, suffix: string): string {
+  if (plain.length <= maxLength) {
+    return plain;
+  }
+
+  const truncated = plain.slice(0, maxLength);
+  const lastSpace = truncated.lastIndexOf(" ");
+  return `${(lastSpace > maxLength * 0.6 ? truncated.slice(0, lastSpace) : truncated).trimEnd()}${suffix}`;
+}
+
+function firstWordsOf(plain: string, count: number): string {
+  const words = plain.split(/\s+/).filter(Boolean);
+
+  if (words.length === 0) {
+    return "";
+  }
+
+  if (words.length <= count) {
+    return words.join(" ");
+  }
+
+  return `${words.slice(0, count).join(" ")}…`;
+}
+
 export function excerptFromBody(
   body: string,
   maxLength = 180,

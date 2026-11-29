@@ -10,8 +10,8 @@ import {
   monthOf,
   shiftIsoMonths,
   yearOf,
+  weekdayArrays,
 } from "../../utils/date";
-import { RU_WEEKDAYS } from "../../constants";
 import { t } from "../../i18n";
 
 function CalendarPanel({
@@ -45,7 +45,7 @@ function CalendarPanel({
       </div>
 
       <div className="djp-calendar__weekdays" aria-hidden="true">
-        {RU_WEEKDAYS.map((weekday) => (
+        {weekdayArrays().weekdays.map((weekday: string) => (
           <span key={weekday}>{weekday}</span>
         ))}
       </div>

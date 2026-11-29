@@ -1,5 +1,8 @@
 import { useEffect, useRef } from "react";
-import type { PointerEvent as ReactPointerEvent } from "react";
+import type {
+  KeyboardEvent as ReactKeyboardEvent,
+  PointerEvent as ReactPointerEvent,
+} from "react";
 
 interface HoldOptions {
   onRepeat: () => void;
@@ -18,6 +21,7 @@ export function useHold({
 }: HoldOptions): {
   onPointerDown: (event: ReactPointerEvent<HTMLButtonElement>) => void;
   onPointerUp: (event: ReactPointerEvent<HTMLButtonElement>) => void;
+  onKeyDown: (event: ReactKeyboardEvent<HTMLButtonElement>) => void;
   onClick: (event: ReactPointerEvent<HTMLButtonElement>) => void;
 } {
   const timeoutRef = useRef<number | null>(null);
@@ -122,5 +126,20 @@ export function useHold({
     }
   };
 
-  return { onPointerDown, onPointerUp, onClick };
+  // Keyboard activation: Enter/Space fire a single step; holding the key
+  // auto-repeats through native keydown events. preventDefault stops the
+  // browser from also synthesizing a click on top of the keyboard path.
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>): void => {
+    if (disabled) {
+      return;
+    }
+    if (event.key !== "Enter" && event.key !== " ") {
+      return;
+    }
+    event.preventDefault();
+    vibrate();
+    onRepeat();
+  };
+
+  return { onPointerDown, onPointerUp, onClick, onKeyDown };
 }

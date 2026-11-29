@@ -29,6 +29,7 @@ import {
   diffInDays,
   lastDays,
   monthOf,
+  parseIsoDate,
   todayIso,
   yearOf,
 } from "../utils/date";
@@ -40,11 +41,7 @@ import {
   isValidVaultFolder,
   parseDayPath,
 } from "../utils/paths";
-import {
-  containsSearch,
-  excerptFromBody,
-  firstWords,
-} from "../utils/markdown-text";
+import { bodyCardFields, containsSearch } from "../utils/markdown-text";
 import type {
   AppSnapshot,
   AudioEntry,
@@ -70,6 +67,7 @@ import { cloneSettings, validateSettings } from "../settings/settings-utils";
 import {
   cloneAudioEntry,
   dayFromFrontmatter,
+  emptyDay,
   normalizeSkips,
 } from "./day-schema";
 import {
@@ -89,6 +87,11 @@ import { MediaService } from "./media-service";
 import { findMarkdownReferences } from "./media-references";
 import { parseMarkdownDocument } from "./markdown";
 import { normalizeGoalValues } from "./day-schema";
+import {
+  formatDateToken,
+  renderDayTemplate,
+  type DayTemplateContext,
+} from "./day-template";
 import { normalizeWikiLink, wikiLinkTarget } from "../utils/wiki";
 import {
   calculateChart,
@@ -106,7 +109,8 @@ import {
   type PeriodDigest,
 } from "../stats/digest";
 import { systemWellbeingGoals } from "../goals/system";
-import { t } from "../i18n";
+import { intlLocale, t } from "../i18n";
+import { monthName, weekdayArrays } from "../utils/date";
 
 export type Flusher = () => Promise<void>;
 
@@ -233,7 +237,9 @@ export class AppStore {
   constructor(private readonly options: StoreInitializationOptions) {
     this.settings = validateSettings(options.rawSettings);
     const today = todayIso();
-    this.journal = new JournalRepository(options.app, () => this.settings);
+    this.journal = new JournalRepository(options.app, () => this.settings, (
+      date,
+    ) => this.resolveTemplateBody(date));
     this.goalsRepository = new GoalsRepository(options.app, () => this.settings);
     this.statsRepository = new StatsRepository(options.app, () => this.settings);
     this.media = new MediaService(options.app, () => this.settings);
@@ -282,6 +288,10 @@ export class AppStore {
     const today = todayIso();
     this.setState({ today, selectedDate: today });
 
+    // Register vault events before anything can throw: a folder failure
+    // must not leave the plugin deaf to file changes.
+    this.registerVaultEvents();
+
     try {
       await this.journal.ensureFolders(today);
       if (isValidVaultFolder(this.settings.attachmentsFolder)) {
@@ -290,7 +300,6 @@ export class AppStore {
 
       await this.loadConfigsWithRetry();
       await this.refreshGalleryIndex();
-      this.registerVaultEvents();
     } catch (error) {
       this.report(t("store.initFailed"), error);
     }
@@ -317,7 +326,10 @@ export class AppStore {
         ]);
       }
       try {
-        await Promise.all([this.reloadGoals(), this.reloadStats()]);
+        await Promise.all([
+          this.reloadGoals({ throwOnError: true }),
+          this.reloadStats({ throwOnError: true }),
+        ]);
         return;
       } catch (error) {
         lastError = error;
@@ -425,14 +437,14 @@ export class AppStore {
     }
 
     this.setState({ selectedDate: date });
-    await this.openDay(date, true);
+    await this.openDay(date);
   }
 
   async openToday(): Promise<void> {
     await this.selectDate(todayIso());
   }
 
-  async openDay(date: string, create = false): Promise<DayData | null> {
+  async openDay(date: string): Promise<DayData | null> {
     if (!isValidIsoDate(date)) {
       throw new Error(t("store.invalidDate", { date }));
     }
@@ -452,7 +464,30 @@ export class AppStore {
     });
 
     try {
-      const file = await this.journal.resolveFile(date, create);
+      const file = await this.journal.resolveFile(date, false);
+
+      if (token !== this.dayLoadToken) {
+        return null;
+      }
+
+      // Lazy day: the note does not exist yet. Show an editable shell
+      // without touching the stats index or the gallery — the file is
+      // created on the first real edit.
+      if (!file) {
+        const empty = emptyDay(date);
+        empty.body = await this.resolveTemplateBody(date);
+        this.setState({
+          day: {
+            date,
+            data: cloneDay(empty),
+            status: "ready",
+            error: null,
+            virtual: true,
+          },
+        });
+        return empty;
+      }
+
       this.touchSelfWrite(file.path);
       const data = await this.journal.readDay(file, date);
 
@@ -482,7 +517,7 @@ export class AppStore {
   }
 
   async reloadSelectedDay(): Promise<void> {
-    await this.openDay(this.snapshot.selectedDate, true);
+    await this.openDay(this.snapshot.selectedDate);
   }
 
   async saveText(body: string): Promise<void> {
@@ -1189,11 +1224,14 @@ export class AppStore {
     }
 
     // Стрик записей: подряд идущие дни, для которых существует заметка.
-    let journalCursor = this.statsEntries.has(this.snapshot.today)
+    let journalCursor = (await this.hasDayContent(this.snapshot.today))
       ? this.snapshot.today
       : addIsoDays(this.snapshot.today, -1);
     let journalStreak = 0;
-    while (this.statsEntries.has(journalCursor) && journalStreak <= 10_000) {
+    while (
+      journalStreak <= 10_000 &&
+      (await this.hasDayContent(journalCursor))
+    ) {
       journalStreak += 1;
       journalCursor = addIsoDays(journalCursor, -1);
     }
@@ -1663,12 +1701,15 @@ export class AppStore {
     return digest;
   }
 
-  async reloadGoals(): Promise<void> {
+  async reloadGoals(options: { throwOnError?: boolean } = {}): Promise<void> {
     try {
       const saved = await this.goalsRepository.load();
       this.setState({ goals: [...saved, ...systemWellbeingGoals(saved)] });
       this.bumpCalculations();
     } catch (error) {
+      if (options.throwOnError) {
+        throw error;
+      }
       this.report(t("store.goalsLoadFailed"), error);
       this.setState({
         goals: [],
@@ -1677,7 +1718,7 @@ export class AppStore {
     }
   }
 
-  async reloadStats(): Promise<void> {
+  async reloadStats(options: { throwOnError?: boolean } = {}): Promise<void> {
     try {
       const contents = await this.statsRepository.load();
       this.setState({
@@ -1686,6 +1727,9 @@ export class AppStore {
       });
       this.bumpCalculations();
     } catch (error) {
+      if (options.throwOnError) {
+        throw error;
+      }
       this.report(t("store.statsLoadFailed"), error);
     }
   }
@@ -1965,32 +2009,33 @@ export class AppStore {
     const results = [...gallery.results];
 
     try {
+      const uncached: string[] = [];
       for (const date of nextDates) {
-        if (token !== this.galleryLoadToken) {
-          return;
-        }
-
         const cached = this.galleryCache.get(date);
         if (cached) {
           results.push(cached);
           continue;
         }
-
-        const file = this.dayFiles.get(date);
-        if (!file) {
-          continue;
+        if (this.dayFiles.has(date)) {
+          uncached.push(date);
         }
-
-        const data = await this.journal.getDay(date, false);
-        const card = this.createCard(date, data);
-        this.galleryCache.set(date, card);
-        results.push(card);
       }
+
+      // Parallel reads, fixed order: Promise.all preserves position.
+      const cards = await Promise.all(
+        uncached.map(async (date) => {
+          const data = await this.journal.getDay(date, false);
+          const card = this.createCard(date, data);
+          this.galleryCache.set(date, card);
+          return card;
+        }),
+      );
 
       if (token !== this.galleryLoadToken) {
         return;
       }
 
+      results.push(...cards);
       this.setGallery({
         results,
         loadedCount: gallery.loadedCount + nextDates.length,
@@ -2040,7 +2085,7 @@ export class AppStore {
           const card = this.createCard(date, data);
           this.galleryCache.set(date, card);
 
-          if (containsSearch(data.body, query)) {
+          if (containsSearch(this.searchHaystack(data), query)) {
             matches.push(card);
           }
         } catch {
@@ -2151,30 +2196,38 @@ export class AppStore {
     const results = [...dashboard.results];
 
     try {
+      const uncached: string[] = [];
       for (const date of nextDates) {
-        if (token !== this.dashboardLoadToken) {
-          return;
-        }
-
         const cached = this.dashboardCache.get(date);
         if (cached) {
           results.push(cached);
           continue;
         }
-
-        if (!this.dayFiles.get(date)) {
-          continue;
+        if (this.dayFiles.has(date)) {
+          uncached.push(date);
         }
-
-        const data = await this.journal.getDay(date, false);
-        const card = this.createCard(date, data);
-        this.dashboardCache.set(date, card);
-        results.push(card);
       }
+
+      const cards = await Promise.all(
+        uncached.map(async (date) => {
+          const data = await this.journal.getDay(date, false);
+          const card = this.createCard(date, data);
+          this.dashboardCache.set(date, card);
+          return card;
+        }),
+      );
 
       if (token !== this.dashboardLoadToken) {
         return;
       }
+
+      results.push(...cards);
+      this.setDashboard({
+        results,
+        loadedCount: dashboard.loadedCount + nextDates.length,
+        loading: false,
+        error: null,
+      });
 
       this.setDashboard({
         results,
@@ -2230,7 +2283,7 @@ export class AppStore {
           const card = this.createCard(date, data);
           this.dashboardCache.set(date, card);
 
-          if (containsSearch(data.body, query)) {
+          if (containsSearch(this.searchHaystack(data), query)) {
             matches.push(card);
           }
         } catch {
@@ -2378,14 +2431,41 @@ export class AppStore {
     );
   }
 
+  /** Searchable text for one day: the body plus the highlight, audio
+   * titles/tags and the names of the goals logged that day. */
+  private searchHaystack(data: DayData): string {
+    const goalsById = new Map(
+      this.snapshot.goals.map((goal) => [goal.id, goal.name] as const),
+    );
+    const parts: string[] = [data.body];
+    if (data.highlight) {
+      parts.push(data.highlight);
+    }
+    for (const entry of data.audio) {
+      if (entry.title) {
+        parts.push(entry.title);
+      }
+      parts.push(...entry.tags);
+    }
+    for (const [goalId, value] of Object.entries(data.goals)) {
+      const name = goalsById.get(goalId);
+      if (name) {
+        parts.push(name);
+        if (typeof value === "string" && value.length > 0) {
+          parts.push(value);
+        }
+      }
+    }
+    return parts.join(" ");
+  }
+
   private createCard(date: string, data: DayData): DayCardData {
     return {
       date,
       path: normalizePath(dayPath(this.settings, date)),
       values: { ...data.goals },
       photos: [...data.photos],
-      excerpt: excerptFromBody(data.body),
-      preview: firstWords(data.body, 10),
+      ...bodyCardFields(data.body),
       updatedAt: data.updatedAt,
       closed: data.closedAt !== null,
     };
@@ -2458,10 +2538,22 @@ export class AppStore {
       return;
     }
 
+    // Journal-text edits must not invalidate every stats cache: the bump
+    // fires only when goal values, skips or the closed flag changed.
+    const before = this.statsEntries.get(data.date);
+    const statsRelevant =
+      before === undefined ||
+      JSON.stringify(before) !== JSON.stringify(data.goals) ||
+      (this.statsSkips.get(data.date) ?? []).join(",") !==
+        data.skips.join(",") ||
+      snapshotDay.data?.closedAt !== data.closedAt;
+
     this.statsEntries.set(data.date, { ...data.goals });
     this.statsSkips.set(data.date, [...data.skips]);
     this.upsertGalleryCard(this.createCard(data.date, data));
-    this.bumpCalculations();
+    if (statsRelevant) {
+      this.bumpCalculations();
+    }
     this.setState({
       day: {
         date: data.date,
@@ -2604,7 +2696,34 @@ export class AppStore {
     return first;
   }
 
+  private dayContentCache = new Map<string, boolean>();
+
+  /** A day counts toward the journal streak only when the note carries
+   * real content — a body, goals, media or a closed flag. Empty notes
+   * created by merely opening a date do not count. */
+  private async hasDayContent(date: string): Promise<boolean> {
+    const cached = this.dayContentCache.get(date);
+    if (cached !== undefined) {
+      return cached;
+    }
+    let has = false;
+    try {
+      const data = await this.journal.getDay(date, false);
+      has =
+        data.body.trim().length > 0 ||
+        data.closedAt !== null ||
+        data.photos.length > 0 ||
+        data.audio.length > 0 ||
+        Object.keys(data.goals).length > 0;
+    } catch {
+      has = false;
+    }
+    this.dayContentCache.set(date, has);
+    return has;
+  }
+
   private bumpCalculations(): void {
+    this.dayContentCache.clear();
     this.calculationVersion += 1;
     this.setState({
       statsVersion: this.snapshot.statsVersion + 1,
@@ -2792,6 +2911,108 @@ export class AppStore {
     if (changed) {
       this.bumpCalculations();
     }
+  }
+
+  /** Body for a newly created day note: the user's template file, the
+   * core Daily Notes template, or an empty string — with the supported
+   * {{placeholder}} set rendered against the day's date. */
+  private async resolveTemplateBody(date: string): Promise<string> {
+    const parsed = parseIsoDate(date);
+    const arrays = weekdayArrays();
+    const context: DayTemplateContext = {
+      date,
+      title: date,
+      year: date.slice(0, 4),
+      weekday:
+        parsed !== null
+          ? (arrays.longWeekdays[(parsed.getDay() + 6) % 7] ?? "")
+          : "",
+      month:
+        parsed !== null
+          ? (arrays.longMonths[parsed.getMonth()] ?? monthName(parsed.getMonth() + 1))
+          : "",
+      time: new Date().toLocaleTimeString(intlLocale(), {
+        hour: "2-digit",
+        minute: "2-digit",
+      }),
+      formatDate: (format: string) => {
+        if (parsed === null) {
+          return format;
+        }
+        return formatDateToken(parsed, format, {
+          longMonths: arrays.longMonths,
+          shortMonths: arrays.shortMonths,
+          longWeekdays: arrays.longWeekdays,
+          shortWeekdays: arrays.weekdays,
+        });
+      },
+    };
+
+    const explicit = this.settings.dayTemplate.trim();
+    if (explicit) {
+      const body = await this.readTemplateFile(explicit);
+      if (body !== null) {
+        return renderDayTemplate(body, context);
+      }
+      new Notice(t("store.templateNotFound", { path: explicit }), 4_000);
+      return "";
+    }
+
+    const dailyNotesPath = this.dailyNotesTemplatePath();
+    if (dailyNotesPath) {
+      const body = await this.readTemplateFile(dailyNotesPath);
+      if (body !== null) {
+        return renderDayTemplate(body, context);
+      }
+    }
+    return "";
+  }
+
+  /** Core Daily Notes template path, when the core plugin is enabled. */
+  private dailyNotesTemplatePath(): string | null {
+    try {
+      const internal = (
+        this.app as unknown as {
+          internalPlugins?: {
+            getPluginById?: (id: string) =>
+              | { instance?: { options?: Record<string, unknown> } | null }
+              | null;
+          };
+        }
+      ).internalPlugins;
+      const options = internal?.getPluginById?.("daily-notes")?.instance?.options;
+      const template = options?.["template"];
+      return typeof template === "string" && template.trim() !== ""
+        ? template
+        : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private async readTemplateFile(path: string): Promise<string | null> {
+    const normalized = normalizePath(path);
+    const candidates = [normalized, `${normalized}.md`];
+    for (const candidate of candidates) {
+      const file = this.journal.findFile(candidate);
+      if (file) {
+        try {
+          return await this.app.vault.cachedRead(file);
+        } catch {
+          break;
+        }
+      }
+    }
+    // The vault index can lag behind the disk (freshly copied vaults,
+    // headless sessions) — the adapter reads the bytes directly.
+    for (const candidate of candidates) {
+      try {
+        return await this.app.vault.adapter.read(candidate);
+      } catch {
+        // next candidate
+      }
+    }
+    return null;
   }
 
   private async reloadExternalDay(date: string): Promise<void> {

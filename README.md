@@ -23,6 +23,12 @@ stored in portable Markdown frontmatter.
 - **Day screen** — free-text journal with a live Markdown editor, photo
   attachments, voice recording, mood and energy, and a «close the day» ritual
   with a summary (goal ring, animated canvas flame, highlight of the day).
+- **Day template** — point Settings → Day template at a note in your vault
+  and every new day starts with its body: `{{date}}`, `{{weekday}}`,
+  `{{month}}`, `{{year}}`, `{{time}}` and `{{date:YYYY-MM-DD}}` placeholders
+  are rendered; falls back to the core Daily Notes template when enabled.
+  Day notes are created lazily — browsing a date never creates an empty
+  file; the note appears with your first edit.
 - **Goals and trackers** — binary check-offs, time/currency/enum trackers,
   counters with targets, and long-term goals with deadlines, pace projection
   and milestones. Schedules: daily, specific weekdays or N times per week.

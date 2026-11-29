@@ -74,6 +74,7 @@ export const ru = {
   "settings.issue.attachments":
     "Некорректная папка вложений — использована attachments",
 
+  "store.templateNotFound": "Шаблон дня не найден: {path}",
   "store.saveSettingsFailed": "Не удалось сохранить настройки",
   "store.savePrefsFailed": "Не удалось сохранить настройки интерфейса",
   "common.navAria": "Навигация: {title}",
@@ -712,6 +713,10 @@ export const ru = {
   "store.statsRefreshFailed": "Не удалось обновить статистику",
   "store.day.externalBroken": "Внешнее изменение не удалось прочитать (некорректный YAML?). Показана последняя сохранённая версия дня.",
   "ritual.progressLine": "выполнено {completed} из {planned}",
+  "settings.dayTemplate.name": "Шаблон дня",
+  "settings.dayTemplate.desc": "Путь к заметке-шаблону для новых дней. Плейсхолдеры: {{date}}, {{weekday}}, {{month}}, {{year}}, {{time}}, {{date:YYYY-MM-DD}}. Пусто — используется шаблон из плагина «Ежедневные заметки», если он включён.",
+  "settings.dayTemplate.placeholder": "Templates/День",
+  "repo.createFailedUnregistered": "Не удалось создать заметку дня: файл не зарегистрирован в хранилище",
   // __RU_DICT_END__
 };
 
