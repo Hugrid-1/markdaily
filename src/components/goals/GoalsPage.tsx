@@ -252,6 +252,7 @@ function GoalPageRow({
             <>
               <IconButton
                 label={t("goalsPage.markDone")}
+                className="djp-icon-button--success"
                 onClick={() => onStatus("done")}
               >
                 ✓
@@ -267,6 +268,7 @@ function GoalPageRow({
           ) : (
             <IconButton
               label={t("goalsPage.resume")}
+              className="djp-icon-button--success"
               onClick={() => onStatus("active")}
             >
               ↺

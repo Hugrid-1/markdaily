@@ -16,11 +16,13 @@ import type { GalleryTab } from "../../navigation/navigation";
 import { monthName } from "../../utils/date";
 import { todayIso, yearOf } from "../../utils/date";
 
-import { t } from "../../i18n";
-const TABS: Array<{ value: GalleryTab; label: string }> = [
-  { value: "days", label: t("gallery.modeDays") },
-  { value: "photos", label: t("gallery.modePhotos") },
-  { value: "year", label: t("gallery.modeYear") },
+import { t, type TranslationKey } from "../../i18n";
+// Labels resolve at render time: baking t() here would freeze the locale
+// at import (same class of bug as the editor size/mode chips had).
+const TABS: Array<{ value: GalleryTab; labelKey: TranslationKey }> = [
+  { value: "days", labelKey: "gallery.modeDays" },
+  { value: "photos", labelKey: "gallery.modePhotos" },
+  { value: "year", labelKey: "gallery.modeYear" },
 ];
 
 interface GalleryScreenProps {
@@ -246,7 +248,7 @@ export function GalleryScreen({ onOpenDay }: GalleryScreenProps): ReactNode {
             className={`djp-gallery-tab${tab === item.value ? " is-active" : ""}`}
             onClick={() => setTab(item.value)}
           >
-            {item.label}
+            {t(item.labelKey)}
           </button>
         ))}
       </div>

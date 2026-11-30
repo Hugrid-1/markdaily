@@ -33,6 +33,7 @@ export const GOAL_MILESTONES_MAX = 10;
 export const DEFAULT_SETTINGS: JournalSettings = {
   language: "auto",
   dayTemplate: "",
+  readableNotes: true,
   journalFolder: "Journal",
   attachmentsFolder: "attachments",
   accentColor: "#8b7cf6",

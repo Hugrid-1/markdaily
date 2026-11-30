@@ -29,7 +29,7 @@ export class StatsRepository {
 
   async load(): Promise<StatsFileContents> {
     await ensureConfigFiles(this.app, this.getSettings);
-    const file = getConfigFile(
+    const file = await getConfigFile(
       this.app,
       this.getSettings,
       STATS_FILE_NAME,
@@ -53,7 +53,7 @@ export class StatsRepository {
     layouts: ChartLayout[],
   ): Promise<StatsFileContents> {
     await ensureConfigFiles(this.app, this.getSettings);
-    const file = getConfigFile(
+    const file = await getConfigFile(
       this.app,
       this.getSettings,
       STATS_FILE_NAME,

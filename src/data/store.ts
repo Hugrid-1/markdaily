@@ -8,6 +8,7 @@ import {
   STATS_FILE_NAME,
 } from "../constants";
 import { normalizeAudioTags, normalizeAudioTitle } from "./audio-meta";
+import { stripReadableBody } from "./day-body";
 import {
   createGoalFromDraft,
   goalIsCompleted,
@@ -237,9 +238,12 @@ export class AppStore {
   constructor(private readonly options: StoreInitializationOptions) {
     this.settings = validateSettings(options.rawSettings);
     const today = todayIso();
-    this.journal = new JournalRepository(options.app, () => this.settings, (
-      date,
-    ) => this.resolveTemplateBody(date));
+    this.journal = new JournalRepository(
+      options.app,
+      () => this.settings,
+      (date) => this.resolveTemplateBody(date),
+      () => this.snapshot.goals,
+    );
     this.goalsRepository = new GoalsRepository(options.app, () => this.settings);
     this.statsRepository = new StatsRepository(options.app, () => this.settings);
     this.media = new MediaService(options.app, () => this.settings);
@@ -2894,6 +2898,7 @@ export class AppStore {
         ? normalizeSkips(rawMeta.skips)
         : [];
     const data = dayFromFrontmatter(date, parsed.frontmatter, parsed.body);
+    data.body = stripReadableBody(parsed.body).userBody;
 
     const prevValues = this.statsEntries.get(date);
     const prevSkips = this.statsSkips.get(date);

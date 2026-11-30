@@ -140,7 +140,7 @@ export function PeriodDigestCard(): ReactNode {
                   className="djp-digest-chip is-down"
                   style={{ color: goal.color, borderColor: goal.color }}
                 >
-                  {goal.icon} {goal.name} · ▼−
+                  {goal.icon} {goal.name} ·{" "}
                   {t("digest.slippingChip", { value: Math.round((goal.previousPercent ?? 0) - goal.percent) })}
                 </span>
               ))}

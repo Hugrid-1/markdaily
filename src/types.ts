@@ -116,6 +116,9 @@ export interface JournalSettings {
   language: "auto" | "ru" | "en";
   /** Vault path to the day-note template; empty = no custom template. */
   dayTemplate: string;
+  /** Generated sections (Медиа/Цели/Самочувствие) in the body of NEW day
+   * notes; existing notes keep their original shape. */
+  readableNotes: boolean;
   journalFolder: string;
   attachmentsFolder: string;
   accentColor: string;

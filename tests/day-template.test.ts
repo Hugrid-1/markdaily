@@ -84,4 +84,13 @@ describe("initialDayMarkdown", () => {
     const markdown = initialDayMarkdown("2027-03-18");
     expect(markdown).not.toContain("Day: 2027-03-18 (Thursday)");
   });
+
+  it("marks readable bodies only when asked", () => {
+    expect(initialDayMarkdown("2027-03-18", "Body")).not.toContain(
+      "markdaily:readable",
+    );
+    const readable = initialDayMarkdown("2027-03-18", "Body", true);
+    expect(readable.trimEnd().endsWith("<!-- markdaily:readable -->")).toBe(true);
+    expect(readable).toContain("Body");
+  });
 });

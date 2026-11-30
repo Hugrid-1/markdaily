@@ -1,5 +1,5 @@
 import { App, TFile, normalizePath } from "obsidian";
-import type { DayData, JournalSettings } from "../types";
+import type { DayData, Goal, JournalSettings } from "../types";
 import { errorMessage, isAlreadyExists } from "../utils/errors";
 import { isValidIsoDate } from "../utils/date";
 import { dayPath, parseDayPath } from "../utils/paths";
@@ -8,11 +8,13 @@ import {
   dayFromFrontmatter,
   cloneDay,
   initialDayMarkdown,
+  refreshDerivedDayFields,
 } from "./day-schema";
 import {
   parseMarkdownDocument,
   serializeMarkdownDocument,
 } from "./markdown";
+import { composeReadableBody, stripReadableBody } from "./day-body";
 
 import { t } from "../i18n";
 export class JournalRepository {
@@ -20,6 +22,7 @@ export class JournalRepository {
     private readonly app: App,
     private readonly getSettings: () => JournalSettings,
     private readonly getTemplateBody: (date: string) => Promise<string>,
+    private readonly getGoals: () => Goal[],
   ) {}
 
   private get vault() {
@@ -96,6 +99,19 @@ export class JournalRepository {
       .sort((left, right) => right.path.localeCompare(left.path));
   }
 
+  /** Waits for the vault tree to expose the file at `path` (the tree can
+   * lag the disk right after a reload or for freshly created files). */
+  private async pollFile(path: string): Promise<TFile | null> {
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      await new Promise((resolve) => window.setTimeout(resolve, 250));
+      const settled = this.findFile(path);
+      if (settled) {
+        return settled;
+      }
+    }
+    return null;
+  }
+
   /** Resolves the day note file. Returns null when the note does not
    * exist and `create` is false — days are materialized lazily, on the
    * first edit, not on open. */
@@ -116,22 +132,40 @@ export class JournalRepository {
       return null;
     }
 
+    // The tree can miss a file that already exists on disk (just after a
+    // reload); vault.create would refuse it with EEXIST, so wait for the
+    // tree to catch up first.
+    try {
+      if (await this.vault.adapter.exists(path)) {
+        const settled = await this.pollFile(path);
+        if (settled) {
+          return settled;
+        }
+        throw new Error(t("repo.createFailedUnregistered"));
+      }
+    } catch (error) {
+      if (error instanceof Error && error.message === t("repo.createFailedUnregistered")) {
+        throw error;
+      }
+      // Adapter failure: fall through to the normal create path.
+    }
+
     await this.ensureFolders(date);
 
     try {
       const body = await this.getTemplateBody(date);
-      const created = await this.vault.create(path, initialDayMarkdown(date, body));
+      const created = await this.vault.create(
+        path,
+        initialDayMarkdown(date, body, this.getSettings().readableNotes),
+      );
       if (created instanceof TFile) {
         return created;
       }
       // Some app states resolve the freshly created file lazily; poll
       // briefly before giving up.
-      for (let attempt = 0; attempt < 10; attempt += 1) {
-        await new Promise((resolve) => window.setTimeout(resolve, 100));
-        const settled = this.findFile(path);
-        if (settled) {
-          return settled;
-        }
+      const settled = await this.pollFile(path);
+      if (settled) {
+        return settled;
       }
       throw new Error(t("repo.createFailedUnregistered"));
     } catch (error) {
@@ -156,7 +190,11 @@ export class JournalRepository {
       );
     }
 
-    return dayFromFrontmatter(date, parsed.frontmatter, parsed.body);
+    const day = dayFromFrontmatter(date, parsed.frontmatter, parsed.body);
+    // A readable note keeps its generated sections on disk only; the
+    // store sees the user zone, so previews and search stay clean.
+    day.body = stripReadableBody(parsed.body).userBody;
+    return day;
   }
 
   async getDay(date: string, create = false): Promise<DayData> {
@@ -189,8 +227,13 @@ export class JournalRepository {
       }
 
       const current = dayFromFrontmatter(date, parsed.frontmatter, parsed.body);
+      const onDisk = stripReadableBody(parsed.body);
+      current.body = onDisk.userBody;
       const draft = cloneDay(current);
       mutate(draft);
+      // The wellbeing fields mirror the goals map; a mutation may have
+      // changed mood/energy values, so re-derive before composing.
+      refreshDerivedDayFields(draft);
 
       draft.date = date;
       draft.photos = Array.from(new Set(draft.photos.filter(Boolean)));
@@ -198,11 +241,25 @@ export class JournalRepository {
 
       draft.updatedAt = new Date().toISOString();
       const nextDocument = applyDayToDocument(parsed, date, draft);
-      updated = dayFromFrontmatter(
+      if (onDisk.readable) {
+        // The note opted into readable bodies (the flag is present);
+        // regenerate the sections from the day data.
+        nextDocument.body = composeReadableBody({
+          userBody: draft.body,
+          highlight: draft.highlight,
+          day: draft,
+          goals: this.getGoals(),
+        });
+      }
+      const stored = dayFromFrontmatter(
         date,
         nextDocument.frontmatter,
         nextDocument.body,
       );
+      // The store view always carries the user zone; the composed body
+      // stays on disk only.
+      stored.body = draft.body;
+      updated = stored;
 
       return serializeMarkdownDocument(nextDocument);
     });

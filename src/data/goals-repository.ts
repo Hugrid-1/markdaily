@@ -20,7 +20,7 @@ export class GoalsRepository {
 
   async load(): Promise<Goal[]> {
     await ensureConfigFiles(this.app, this.getSettings);
-    const file = getConfigFile(
+    const file = await getConfigFile(
       this.app,
       this.getSettings,
       GOALS_FILE_NAME,
@@ -39,7 +39,7 @@ export class GoalsRepository {
 
   async save(goals: Goal[]): Promise<Goal[]> {
     await ensureConfigFiles(this.app, this.getSettings);
-    const file = getConfigFile(
+    const file = await getConfigFile(
       this.app,
       this.getSettings,
       GOALS_FILE_NAME,

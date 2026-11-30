@@ -157,6 +157,17 @@ export class JournalSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
+      .setName(t("settings.readableNotes.name"))
+      .setDesc(t("settings.readableNotes.desc"))
+      .addToggle((toggle) =>
+        toggle
+          .setValue(this.store.getSnapshot().settings.readableNotes)
+          .onChange(async (value) => {
+            await this.store.saveSettings({ readableNotes: value });
+          }),
+      );
+
+    new Setting(containerEl)
       .setName(t("settings.accentColor.name"))
       .setDesc(t("settings.accentColor.desc"))
       .addColorPicker((color) =>

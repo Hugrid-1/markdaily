@@ -29,6 +29,13 @@ stored in portable Markdown frontmatter.
   are rendered; falls back to the core Daily Notes template when enabled.
   Day notes are created lazily — browsing a date never creates an empty
   file; the note appears with your first edit.
+- **Readable notes** — new day notes keep a human-written body: your
+  highlight appears as a quote at the top, your text right below, and
+  Media / Goals / Wellbeing sections are generated from the day's data
+  (native Obsidian checkboxes, wiki-link embeds, mood and energy lines).
+  Disable the plugin and the note is still a perfectly readable journal.
+  Existing notes keep their original shape; the feature can be turned off
+  in Settings.
 - **Goals and trackers** — binary check-offs, time/currency/enum trackers,
   counters with targets, and long-term goals with deadlines, pace projection
   and milestones. Schedules: daily, specific weekdays or N times per week.
@@ -84,6 +91,26 @@ djp_meta:
 ---
 
 Free-form journal text.
+
+New notes (1.0.6+) also carry generated sections in the body, marked with
+invisible HTML comments and regenerated on every save — your own text
+always stays at the top, untouched:
+
+```markdown
+> 💡 «The highlight of the day»
+
+Your journal text.
+
+<!-- markdaily:media -->
+## Media
+![[attachments/2026/11/2026-11-23_080000_photo.jpg]]
+
+<!-- markdaily:goals -->
+## Goals and trackers
+- [x] 💪 Morning workout
+- [x] 💧 Water — 4/4
+
+<!-- markdaily:readable -->
 ```
 
 All plugin state lives in frontmatter and wiki-links. If you disable or
@@ -93,9 +120,11 @@ identifiers, not display names, so renaming a goal never breaks history.
 Mood and energy are stored as system goal values `djp_mood` and `djp_energy`
 (numbers 1–5).
 
-Goal configuration is stored in `Journal/_config/goals.md`, chart
-configuration and dashboard layout in `Journal/_config/stats.md` — both as
-readable frontmatter you can edit by hand.
+Goal configuration is stored in `Journal/config/goals.md`, chart
+configuration and dashboard layout in `Journal/config/stats.md` — both as
+readable frontmatter you can edit by hand. (Versions 1.0.5 and earlier used
+`Journal/_config/`, which sync services often skip; the plugin moves the
+files to `config/` on first run and still reads the old path.)
 
 Photos and audio are copied into `attachments/YYYY/MM/`. Deleting media
 offers «unlink from day» (the file stays) and «delete file» (the plugin

@@ -116,7 +116,7 @@ export function DayCover({
             <div className="djp-day-cover__ring-caption">
               {t("day.summary.ringCaption", { completed: goalsCompleted, planned: goalsTotal })}
               <span className="djp-day-cover__ring-sub">
-                {plural(goalsTotal, forms("plural.goal"))}
+                {plural(goalsTotal, forms("plural.goalGenitive"))}
               </span>
             </div>
           </div>

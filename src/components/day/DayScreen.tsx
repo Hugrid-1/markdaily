@@ -383,7 +383,9 @@ export function DayScreen(): ReactNode {
 
           {!closed ? (
             <div className="djp-day-close-bar">
-              <Button tone="primary" size="large" onClick={closeDay}>
+              {/* Deliberately NOT accent-toned: the close action stays
+                  neutral so the accent setting does not repaint it. */}
+              <Button size="large" onClick={closeDay}>
                 {t("day.close.button")}
               </Button>
             </div>

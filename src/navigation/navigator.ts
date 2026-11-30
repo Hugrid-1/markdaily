@@ -222,7 +222,28 @@ export class PluginNavigator {
     }
 
     if (!leaf) {
-      leaf = workspace.getLeaf(true);
+      // getLeaf(true) throws "No tab group found" when the workspace has
+      // no active tab group (fresh/empty vault, all tabs closed) — fall
+      // back to any leaf that can host the view.
+      try {
+        leaf = workspace.getLeaf(true);
+      } catch {
+        leaf = null;
+      }
+      if (!leaf) {
+        try {
+          leaf = workspace.getLeaf(false);
+        } catch {
+          leaf = null;
+        }
+      }
+      if (!leaf) {
+        leaf = workspace.getMostRecentLeaf() ?? null;
+      }
+      if (!leaf) {
+        new Notice(t("nav.noLeaf"), 6_000);
+        return;
+      }
     }
 
     await leaf.setViewState({ type: viewType, active: true });

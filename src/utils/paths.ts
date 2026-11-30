@@ -100,6 +100,20 @@ export function parseDayPath(
 export function goalsConfigPath(settings: JournalSettings, file: string): string {
   return joinVaultPath(
     normalizeFolder(settings.journalFolder),
+    "config",
+    file,
+  );
+}
+
+// 1.0.5 and earlier stored the config under "_config"; sync plugins treat
+// underscore-prefixed folders as service data and skip them, so the goals
+// never reached other devices. Reading the old path stays supported.
+export function legacyGoalsConfigPath(
+  settings: JournalSettings,
+  file: string,
+): string {
+  return joinVaultPath(
+    normalizeFolder(settings.journalFolder),
     "_config",
     file,
   );

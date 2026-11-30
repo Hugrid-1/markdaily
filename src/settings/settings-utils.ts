@@ -93,6 +93,7 @@ export function validateSettings(raw: unknown): JournalSettings {
         : DEFAULT_SETTINGS.reduceMotion,
     language: languageFor(source.language),
     dayTemplate: dayTemplateFor(source.dayTemplate),
+    readableNotes: source.readableNotes !== false,
     editorSize: editorSizeFor(source.editorSize),
     editorMode: editorModeFor(source.editorMode),
     daySections: daySectionsFor(source.daySections),

@@ -79,7 +79,17 @@ export default class Markdaily extends Plugin {
     this.settingTab = new JournalSettingTab(this.app, this, this.store);
     this.addSettingTab(this.settingTab);
 
-    await this.store.initialize();
+    // Heavy reads (config files, gallery index) need the vault tree,
+    // which is still being built while onload runs — defer to layout
+    // ready. onload must stay fast (Obsidian kills slow plugins), so
+    // initialize runs fire-and-forget with its own error handling.
+    if (this.app.workspace.layoutReady) {
+      void this.store.initialize();
+    } else {
+      this.app.workspace.onLayoutReady(() => {
+        void this.store.initialize();
+      });
+    }
   }
 
   override onunload(): void {

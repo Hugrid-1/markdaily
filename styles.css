@@ -106,7 +106,9 @@ body.theme-light {
   font-family: inherit;
 }
 
-.djp-button {
+/* Doubled class: Obsidian's button:not(.clickable-icon) carries
+   (0,1,1) and would out-rank a single plugin class on background-color. */
+.djp-button.djp-button {
   min-height: 44px;
   min-width: 44px;
   border: 0;
@@ -124,17 +126,17 @@ body.theme-light {
   transition: transform var(--djp-duration-fast) var(--djp-spring), opacity var(--djp-duration-fast);
 }
 
-.djp-button--primary {
+.djp-button--primary.djp-button--primary {
   background: var(--djp-accent);
   color: var(--djp-on-accent);
 }
 
-.djp-button--danger {
+.djp-button--danger.djp-button--danger {
   background: var(--djp-danger);
   color: #fff;
 }
 
-.djp-button--ghost {
+.djp-button--ghost.djp-button--ghost {
   background: transparent;
   color: var(--djp-text-muted);
 }
@@ -154,7 +156,7 @@ body.theme-light {
   pointer-events: none;
 }
 
-.djp-icon-button {
+.djp-icon-button.djp-icon-button {
   width: 44px;
   height: 44px;
   flex: 0 0 44px;
@@ -174,16 +176,21 @@ body.theme-light {
   transform: scale(0.9);
 }
 
-.djp-icon-button--danger {
-  background: var(--djp-danger);
-  color: #fff;
+.djp-icon-button--danger.djp-icon-button--danger {
+  background: var(--djp-danger-soft);
+  color: var(--djp-danger);
+}
+
+.djp-icon-button--success.djp-icon-button--success {
+  background: var(--djp-success-soft);
+  color: var(--djp-success);
 }
 
 .djp-icon-button:disabled {
   opacity: 0.4;
 }
 
-.djp-chip {
+.djp-chip.djp-chip {
   min-height: 44px;
   padding: 0 14px;
   border-radius: var(--djp-radius-md);
@@ -265,9 +272,14 @@ body.theme-light {
 /* ── hover (pointer devices only — never after touch) ───────────────── */
 
 @media (hover: hover) {
-  .djp-button--primary:hover:not(:disabled),
+  /* Accent/status buttons darken on hover (a visible, theme-adaptive
+     darken instead of a brightness lift). */
+  .djp-button--primary:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--djp-accent) 86%, black);
+  }
+
   .djp-button--danger:hover:not(:disabled) {
-    filter: brightness(1.07);
+    background: color-mix(in srgb, var(--djp-danger) 86%, black);
   }
 
   .djp-button:hover:not(:disabled):not(.djp-button--primary):not(.djp-button--danger):not(.djp-button--ghost) {
@@ -281,6 +293,15 @@ body.theme-light {
 
   .djp-icon-button:hover:not(:disabled) {
     background: var(--djp-surface-2);
+  }
+
+  /* Status icon buttons darken their soft status background. */
+  .djp-icon-button--success:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--djp-success) 32%, transparent);
+  }
+
+  .djp-icon-button--danger:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--djp-danger) 30%, transparent);
   }
 
   .djp-chip:hover:not(:disabled):not(.is-active) {
@@ -1239,6 +1260,26 @@ body.theme-light {
   gap: 8px;
 }
 
+.djp-emoji-group {
+  display: grid;
+  gap: 5px;
+}
+
+/* Vertical breathing room between icon groups and before the custom
+   input: the picker used to cram the labels against the rows above. */
+.djp-goal-editor .djp-field > .djp-emoji-group + .djp-emoji-group,
+.djp-goal-editor .djp-field > .djp-emoji-input {
+  margin-top: 14px;
+}
+
+.djp-emoji-group__label {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
 .djp-emoji {
   width: 44px;
   height: 44px;
@@ -1259,6 +1300,16 @@ body.theme-light {
 .djp-emoji-input {
   width: 68px;
   text-align: center;
+}
+
+.djp-emoji-input-group {
+  display: grid;
+  gap: 5px;
+  justify-items: start;
+}
+
+.djp-emoji-input-group .djp-emoji-input {
+  margin-top: 0;
 }
 
 .djp-swatch {
@@ -2408,6 +2459,7 @@ body.theme-light {
    summary). Neutral muted, green when up, red when down. */
 em.djp-metric-delta {
   display: block;
+  white-space: nowrap;
   font-style: normal;
   font-size: 9.5px;
   line-height: 1.25;
@@ -2551,14 +2603,11 @@ em.djp-metric-delta.is-down {
   animation: djp-fade var(--djp-duration-slow) var(--djp-ease) both;
 }
 
-.djp-gallery-date {
+.djp-gallery-thumb.is-empty::after {
+  content: '';
   position: absolute;
   inset: 0;
-  display: grid;
-  place-items: center;
-  font-size: 26px;
-  font-weight: 700;
-  color: rgba(255, 255, 255, 0.92);
+  background: radial-gradient(circle at 30% 25%, rgba(255, 255, 255, 0.14), transparent 62%);
 }
 
 .djp-gallery-meta {
@@ -2666,6 +2715,12 @@ em.djp-metric-delta.is-down {
   transform: scale(0.985);
 }
 
+.djp-hero-primary__label {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .djp-hero-primary__icon {
   width: 44px;
   height: 44px;
@@ -2747,10 +2802,15 @@ em.djp-metric-delta.is-down {
 }
 
 .djp-date-range {
-  display: grid;
-  grid-template-columns: minmax(170px, 1fr) minmax(170px, 1fr) auto;
-  gap: 10px;
+  display: flex;
+  flex-wrap: wrap;
   align-items: end;
+  gap: 10px;
+}
+
+.djp-date-range label {
+  flex: 1 1 170px;
+  min-width: 0;
 }
 
 .djp-date-range label {
@@ -3067,7 +3127,12 @@ body.djp-reduced-motion .djp-close-ritual-modal *::after {
   bottom: 10px;
   display: flex;
   justify-content: center;
-  padding: 12px 0 4px;
+  padding: 10px 14px;
+  border-radius: 22px;
+  background: color-mix(in srgb, var(--djp-surface) 86%, transparent);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  box-shadow: var(--djp-shadow-sm);
   z-index: 4;
 }
 
@@ -3542,8 +3607,10 @@ body.djp-reduced-motion .djp-close-ritual-modal *::after {
 .djp-text-card__tools {
   flex: none;
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
   gap: 6px;
   padding-top: 2px;
 }

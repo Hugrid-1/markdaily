@@ -54,13 +54,9 @@ export function DayCard({
     if (layout.mode === "empty") {
       return (
         <div
-          className="djp-gallery-thumb"
+          className="djp-gallery-thumb is-empty"
           style={{ background: placeholderGradient(card.date) }}
-        >
-          <span className="djp-gallery-date">
-            {Number(card.date.slice(-2))}
-          </span>
-        </div>
+        />
       );
     }
 
@@ -136,11 +132,9 @@ export function DayCard({
       <div className="djp-gallery-frame">
         {renderThumbMedia()}
 
-        {card.photos.length > 0 ? (
-          <span className="djp-gallery-daybadge">
-            {formatShortDate(card.date)}
-          </span>
-        ) : null}
+        <span className="djp-gallery-daybadge">
+          {formatShortDate(card.date)}
+        </span>
 
         {card.photos.length > 1 ? (
           <span className="djp-gallery-count">📷 {card.photos.length}</span>

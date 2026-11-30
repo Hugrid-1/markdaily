@@ -14,7 +14,7 @@ import type { CalendarDay, ChartBucket, DailyPoint } from "../../stats/calculate
 import { openGoalEditor } from "./GoalsEditorModal";
 import type { Goal } from "../../types";
 
-import { t } from "../../i18n";
+import { t, type TranslationKey } from "../../i18n";
 interface GoalHistory {
   points: DailyPoint[];
   calendar: CalendarDay[];
@@ -31,12 +31,14 @@ interface GoalHistory {
 }
 
 /** Quick periods for the detail history, mirroring the stats toolbar. */
-const DETAIL_PERIODS: Array<{ days: number | null; label: string }> = [
-  { days: 7, label: t("goalDetail.periodDays") },
-  { days: 14, label: t("goalDetail.period14") },
-  { days: 30, label: t("goalDetail.period30") },
-  { days: 60, label: t("goalDetail.period60") },
-  { days: null, label: t("goalDetail.periodAll") },
+// labelKey resolves at render time so the locale switch is honored
+// (module-level t() would freeze the import-time locale).
+const DETAIL_PERIODS: Array<{ days: number | null; labelKey: TranslationKey }> = [
+  { days: 7, labelKey: "goalDetail.periodDays" },
+  { days: 14, labelKey: "goalDetail.period14" },
+  { days: 30, labelKey: "goalDetail.period30" },
+  { days: 60, labelKey: "goalDetail.period60" },
+  { days: null, labelKey: "goalDetail.periodAll" },
 ];
 
 function MilestonesProgress({
@@ -280,7 +282,7 @@ export function GoalDetailPage(): ReactNode {
             active={periodDays === period.days}
             onClick={() => setPeriodDays(period.days)}
           >
-            {period.label}
+            {t(period.labelKey)}
           </Chip>
         ))}
       </div>

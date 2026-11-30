@@ -7,6 +7,7 @@ import {
   normalizeAudioTags,
   normalizeAudioTitle,
 } from "./audio-meta";
+import { READABLE_FLAG } from "./day-body";
 import {
   ensureFrontmatterObject,
   serializeMarkdownDocument,
@@ -214,6 +215,13 @@ function scaleValue(value: unknown): number | null {
   return rounded >= 1 && rounded <= 5 ? rounded : null;
 }
 
+/** Mood/energy mirror the system goal values; re-derive them whenever
+ * the goals map is mutated so compose sees the current wellbeing. */
+export function refreshDerivedDayFields(day: DayData): void {
+  day.mood = scaleValue(day.goals.djp_mood);
+  day.energy = scaleValue(day.goals.djp_energy);
+}
+
 export function emptyDay(date: string): DayData {
   const timestamp = new Date().toISOString();
   return {
@@ -318,11 +326,17 @@ export function applyDayToDocument(
   };
 }
 
-export function initialDayMarkdown(date: string, body = ""): string {
+export function initialDayMarkdown(
+  date: string,
+  body = "",
+  readable = false,
+): string {
   // The serialized body comes from the DayData draft, so the template
   // text has to land there, not in the source document.
   const day = emptyDay(date);
-  day.body = body;
+  day.body = readable
+    ? `${body}\n\n${READABLE_FLAG}`
+    : body;
 
   const document = applyDayToDocument(
     {

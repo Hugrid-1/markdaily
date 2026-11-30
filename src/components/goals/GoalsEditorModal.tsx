@@ -18,7 +18,7 @@ import { todayIso } from "../../utils/date";
 import { openGoalsPage } from "./GoalsPage";
 import { useSortable } from "../../hooks/useSortable";
 
-import { getLocale, t } from "../../i18n";
+import { getLocale, t, type TranslationKey } from "../../i18n";
 import { EN_WEEKDAYS } from "../../i18n/en";
 interface GoalForm {
   name: string;
@@ -42,19 +42,35 @@ interface GoalForm {
   milestones: GoalMilestone[];
 }
 
-const EMOJIS = [
-  "💪",
-  "⏰",
-  "🥤",
-  "📚",
-  "🧘",
-  "🚭",
-  "😴",
-  "🏃",
-  "🥗",
-  "🧠",
-  "💻",
-  "🌿",
+const EMOJI_GROUPS: Array<{ labelKey: TranslationKey; emojis: string[] }> = [
+  {
+    labelKey: "iconGroup.sport",
+    emojis: ["💪", "🏃", "🧘", "⚽", "🚴", "🏋️", "🤸", "🏊", "🥊"],
+  },
+  {
+    labelKey: "iconGroup.health",
+    emojis: ["💊", "🦷", "🚭", "🩺", "🧴", "💉", "🌡️"],
+  },
+  {
+    labelKey: "iconGroup.food",
+    emojis: ["💧", "🥤", "🍎", "🥗", "☕", "😴", "🛏️", "🍫", "🥣"],
+  },
+  {
+    labelKey: "iconGroup.work",
+    emojis: ["💼", "💻", "📝", "🧠", "📚", "✏️", "🎓", "📊", "🗂️"],
+  },
+  {
+    labelKey: "iconGroup.home",
+    emojis: ["🏠", "🧹", "🛠️", "🌱", "🐶", "🧺", "🪴"],
+  },
+  {
+    labelKey: "iconGroup.creative",
+    emojis: ["🎨", "🎸", "✍️", "📷", "📞", "❤️", "🎬", "🧶"],
+  },
+  {
+    labelKey: "iconGroup.rituals",
+    emojis: ["⏰", "📵", "🚶", "☀️", "🌙", "🛁"],
+  },
 ];
 
 const COLORS = [
@@ -300,12 +316,12 @@ function GoalEditorForm({
               </span>
               <strong>
                 {type === "binary"
-                  ? "Binary"
+                  ? t("goalType.binaryToggle")
                   : type === "counter"
-                    ? "Counter"
+                    ? t("goalType.counter")
                     : type === "tracker"
-                      ? "Tracker"
-                      : t("goalEditor.typeLongTerm")}
+                      ? t("goalType.tracker")
+                      : t("goalType.longTerm")}
               </strong>
               <small>
                 {type === "binary"
@@ -633,18 +649,26 @@ function GoalEditorForm({
 
       <div className="djp-field">
         <span>{t("goalEditor.iconLabel")}</span>
-        <div className="djp-emoji-row">
-          {EMOJIS.map((emoji) => (
-            <button
-              key={emoji}
-              type="button"
-              aria-label={t("goalEditor.iconAria", { emoji })}
-              className={"djp-emoji" + (form.icon === emoji ? " is-selected" : "")}
-              onClick={() => update({ icon: emoji })}
-            >
-              {emoji}
-            </button>
-          ))}
+        {EMOJI_GROUPS.map((group) => (
+          <div className="djp-emoji-group" key={group.labelKey}>
+            <div className="djp-emoji-group__label">{t(group.labelKey)}</div>
+            <div className="djp-emoji-row">
+              {group.emojis.map((emoji) => (
+                <button
+                  key={emoji}
+                  type="button"
+                  aria-label={t("goalEditor.iconAria", { emoji })}
+                  className={"djp-emoji" + (form.icon === emoji ? " is-selected" : "")}
+                  onClick={() => update({ icon: emoji })}
+                >
+                  {emoji}
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
+        <div className="djp-emoji-input-group">
+          <div className="djp-emoji-group__label">{t("goalEditor.customIconLabel")}</div>
           <input
             className="djp-input djp-emoji-input"
             aria-label={t("goalEditor.customIconAria")}
@@ -1013,7 +1037,7 @@ export function GoalsEditorScreen({
 
                 <IconButton
                   label={goal.status === "archived" ? t("goalEditor.listResume") : t("goalEditor.listArchive")}
-                  className={goal.status === "archived" ? "" : "djp-icon-button--danger"}
+                  className={goal.status === "archived" ? "djp-icon-button--success" : "djp-icon-button--danger"}
                   onClick={() =>
                     void store.setGoalStatus(
                       goal.id,

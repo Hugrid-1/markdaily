@@ -25,6 +25,7 @@ export function DashboardScreen({
   const dashboard = snapshot.dashboard;
   const sentinelRef = useRef<HTMLDivElement>(null);
 
+  const [hideEmpty, setHideEmpty] = useState(false);
   const [searchValue, setSearchValue] = useState(dashboard.query);
   const [fromValue, setFromValue] = useState(dashboard.fromDate ?? "");
   const [toValue, setToValue] = useState(dashboard.toDate ?? "");
@@ -90,6 +91,13 @@ export function DashboardScreen({
     [dashboard.totalDates],
   );
 
+  // Local-only filter: an empty note is already known through its preview,
+  // so hiding them needs no store round-trip.
+  const visibleResults = useMemo(
+    () => (hideEmpty ? dashboard.results.filter((card) => card.preview !== "") : dashboard.results),
+    [dashboard.results, hideEmpty],
+  );
+
   const clearFilters = (): void => {
     setSearchValue("");
     setFromValue("");
@@ -117,7 +125,7 @@ export function DashboardScreen({
           <span className="djp-hero-primary__icon" aria-hidden="true">
             ✎
           </span>
-          <span>{t("dashboard.todayNote")}</span>
+          <span className="djp-hero-primary__label">{t("dashboard.todayNote")}</span>
         </button>
 
         <div className="djp-hero-secondary">
@@ -174,6 +182,13 @@ export function DashboardScreen({
             />
           </label>
           <Chip onClick={clearFilters}>{t("dashboard.reset")}</Chip>
+          <Chip
+            active={hideEmpty}
+            aria-pressed={hideEmpty}
+            onClick={() => setHideEmpty((current) => !current)}
+          >
+            {t("dashboard.hideEmpty")}
+          </Chip>
         </div>
       </section>
 
@@ -182,7 +197,7 @@ export function DashboardScreen({
       ) : null}
 
       <section className="djp-notes-home" aria-label={t("dashboard.notesAria")}>
-        {dashboard.results.length === 0 && !dashboard.loading && !dashboard.scanning ? (
+        {visibleResults.length === 0 && !dashboard.loading && !dashboard.scanning ? (
           <div className="djp-home-empty">
             {dashboard.query || dashboard.fromDate || dashboard.toDate
               ? t("dashboard.nothingFound")
@@ -190,7 +205,7 @@ export function DashboardScreen({
           </div>
         ) : null}
 
-        {dashboard.results.map((card, index) => {
+        {visibleResults.map((card, index) => {
           const heading = formatDateHeading(card.date);
 
           return (

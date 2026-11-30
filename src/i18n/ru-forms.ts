@@ -4,6 +4,7 @@
 
 export type PluralKey =
   | "plural.goal"
+  | "plural.goalGenitive"
   | "plural.day"
   | "plural.timesWeek"
   | "plural.photo"
@@ -11,6 +12,7 @@ export type PluralKey =
 
 export const ruForms: Record<PluralKey, [string, string, string]> = {
   "plural.goal": ["цель", "цели", "целей"],
+  "plural.goalGenitive": ["цели", "целей", "целей"],
   "plural.day": ["день", "дня", "дней"],
   "plural.timesWeek": ["раз в нед.", "раза в нед.", "раз в нед."],
   "plural.photo": ["фото", "фото", "фото"],
