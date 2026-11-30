@@ -49,25 +49,13 @@ export async function ensureConfigFiles(
   getSettings: () => JournalSettings,
 ): Promise<void> {
   const settings = getSettings();
-  await migrateOnce(app, settings);
   const configFolder = normalizePath(`${settings.journalFolder}/config`);
 
-  if (!app.vault.getAbstractFileByPath(configFolder)) {
-    try {
-      await app.vault.createFolder(configFolder);
-    } catch (error) {
-      if (
-        app.vault.getAbstractFileByPath(configFolder) ||
-        isAlreadyExists(error)
-      ) {
-        // The folder appeared concurrently; continue with file creation.
-      } else {
-        throw new Error(
-          t("config.folderCreateFailed", { folder: configFolder, error: errorMessage(error) }),
-        );
-      }
-    }
-  }
+  // The folder MUST exist before both the migration (its adapter-level
+  // copy fails with ENOENT otherwise) and the file creation below.
+  await ensureFolder(app, configFolder);
+
+  await migrateOnce(app, settings);
 
   await createIfMissing(
     app,
@@ -80,6 +68,27 @@ export async function ensureConfigFiles(
     normalizePath(goalsConfigPath(settings, STATS_FILE_NAME)),
     `---\ndjp_version: ${SCHEMA_VERSION}\ndjp_charts: []\ndjp_layout: []\n---\n${STATS_CONFIG_BODY}`,
   );
+}
+
+async function ensureFolder(app: App, folder: string): Promise<void> {
+  if (app.vault.getAbstractFileByPath(folder)) {
+    return;
+  }
+
+  try {
+    await app.vault.createFolder(folder);
+  } catch (error) {
+    if (
+      app.vault.getAbstractFileByPath(folder) ||
+      isAlreadyExists(error)
+    ) {
+      // The folder appeared concurrently; continue.
+      return;
+    }
+    throw new Error(
+      t("config.folderCreateFailed", { folder, error: errorMessage(error) }),
+    );
+  }
 }
 
 export async function getConfigFile(
@@ -216,6 +225,13 @@ async function migrateLegacyConfigFiles(
     // can lag behind the disk, and a rename-based move proved unreliable
     // exactly when the index is stale.
     try {
+      // The destination folder may not exist yet on a vault that never
+      // ran this plugin's newer version (adapter.write does not create
+      // parent folders and fails with ENOENT).
+      await ensureFolder(
+        app,
+        normalizePath(`${settings.journalFolder}/config`),
+      );
       await adapter.write(newPath, legacyContent);
       const written = await adapter.read(newPath);
       if (written === legacyContent) {
