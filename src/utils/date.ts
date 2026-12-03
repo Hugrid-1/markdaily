@@ -82,10 +82,6 @@ export function addIsoDays(value: string, amount: number): string {
   return `${next.getUTCFullYear()}-${pad(next.getUTCMonth() + 1)}-${pad(next.getUTCDate())}`;
 }
 
-export function compareIsoDates(left: string, right: string): number {
-  return left.localeCompare(right);
-}
-
 export function diffInDays(from: string, to: string): number {
   const left = toUtcDate(from);
   const right = toUtcDate(to);

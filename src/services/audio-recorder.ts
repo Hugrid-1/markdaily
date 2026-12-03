@@ -44,6 +44,9 @@ export class AudioRecorder {
   private startedAt = 0;
   private resolveStop: ((blob: Blob) => void) | null = null;
   private rejectStop: ((error: Error) => void) | null = null;
+  /** In-flight stop: a second stop() joins it instead of overwriting the
+   * resolvers, which used to leave the first caller pending forever. */
+  private pendingStop: Promise<AudioRecording | null> | null = null;
 
   get isSupported(): boolean {
     return audioRecordingSupported();
@@ -75,10 +78,20 @@ export class AudioRecorder {
       },
     });
 
-    const recorder = new MediaRecorder(stream, {
-      mimeType: requestedMime,
-      audioBitsPerSecond: 96_000,
-    });
+    let recorder: MediaRecorder;
+    try {
+      recorder = new MediaRecorder(stream, {
+        mimeType: requestedMime,
+        audioBitsPerSecond: 96_000,
+      });
+    } catch (error) {
+      // The mic was granted but the engine refused the recorder options
+      // (some mobile WebViews): stop the tracks or the OS recording
+      // indicator stays on forever.
+      this.stream = stream;
+      this.stopTracks();
+      throw error;
+    }
 
     this.chunks = [];
     this.stream = stream;
@@ -126,9 +139,16 @@ export class AudioRecorder {
       return null;
     }
 
+    // A concurrent stop joins the pending one: both callers observe the
+    // same result instead of the second overwriting the first's
+    // resolvers and hanging it forever.
+    if (this.pendingStop) {
+      return this.pendingStop;
+    }
+
     const duration = Math.max(0, Math.round((Date.now() - this.startedAt) / 1000));
 
-    const blob = await new Promise<Blob>((resolve, reject) => {
+    this.pendingStop = new Promise<Blob>((resolve, reject) => {
       this.resolveStop = resolve;
       this.rejectStop = reject;
 
@@ -137,13 +157,22 @@ export class AudioRecorder {
       } else {
         recorder.stop();
       }
-    });
+    }).then(
+      (blob) => {
+        this.pendingStop = null;
+        return {
+          blob,
+          duration,
+          mimeType: blob.type || recorder.mimeType || "audio/webm",
+        };
+      },
+      (error: unknown) => {
+        this.pendingStop = null;
+        throw error;
+      },
+    );
 
-    return {
-      blob,
-      duration,
-      mimeType: blob.type || recorder.mimeType || "audio/webm",
-    };
+    return this.pendingStop;
   }
 
   cancel(): void {
@@ -153,8 +182,13 @@ export class AudioRecorder {
       recorder.stop();
     }
 
+    // A pending stop can never settle after the onstop handler is gone —
+    // reject it so its caller does not wait forever.
+    const pendingReject = this.rejectStop;
     this.resolveStop = null;
     this.rejectStop = null;
+    this.pendingStop = null;
+    pendingReject?.(new Error(t("recorder.cancelled")));
     this.cleanup();
   }
 

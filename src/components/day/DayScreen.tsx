@@ -7,6 +7,7 @@ import { ScreenHeader } from "../ui/ScreenHeader";
 import { useSwipe } from "../../hooks/useSwipe";
 import { addIsoDays, plural } from "../../utils/date";
 import { errorMessage } from "../../utils/errors";
+import { cn } from "../../utils/classnames";
 import { Button, Skeleton } from "../ui/Primitives";
 import { openCalendarModal } from "../ui/CalendarModal";
 import { openDjpModal } from "../ui/Modal";
@@ -261,7 +262,16 @@ export function DayScreen(): ReactNode {
 
   return (
     <div
-      className="djp-day-screen"
+      className={cn(
+        "djp-day-screen",
+        // While the close bar is mounted the screen must NOT carry a
+        // bottom padding: the sticky bar's constraint rectangle ends at
+        // the screen's padding box, and a padding-bottom would let the
+        // bar stay glued over the wellbeing panel at full scroll. The
+        // clearance below the bar is its own margin instead, which lies
+        // outside the constraint and scrolls normally.
+        !closed && "djp-day-screen--open",
+      )}
       ref={scrollRef}
       data-day-status={day?.status ?? "loading"}
     >
@@ -324,7 +334,11 @@ export function DayScreen(): ReactNode {
             />
           ) : null}
 
+          {/* key by date: all per-day editor state (draft, dirty flag,
+              autosave timer) resets when another day opens — a stale
+              draft must never cross a day boundary. */}
           <TextEditor
+            key={data.date}
             store={store}
             date={data.date}
             body={data.body}

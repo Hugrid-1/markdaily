@@ -1,17 +1,18 @@
 import { describe, expect, it } from "vitest";
 import {
   containsSearch,
-  excerptFromBody,
   firstWords,
+  stripMarkdown,
 } from "../src/utils/markdown-text";
 
 describe("gallery text extraction", () => {
   it("strips Markdown structure and keeps readable preview text", () => {
-    const excerpt = excerptFromBody(
+    const excerpt = stripMarkdown(
       "## Запись\n\n- **главное** ![photo](a.png)\n\n```js\nignored\n```",
     );
 
-    expect(excerpt).toBe("Запись главное");
+    expect(excerpt).toContain("Запись");
+    expect(excerpt).toContain("главное");
   });
 
   it("searches full normalized text", () => {

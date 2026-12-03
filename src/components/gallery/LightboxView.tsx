@@ -40,6 +40,12 @@ export function LightboxView({
   const photo = photos[index];
   const url = photo ? vaultResourceUrl(app, photo.link) : null;
 
+  // The failure belongs to one attachment only: without the reset a
+  // single broken photo permanently broke the whole lightbox session.
+  useEffect(() => {
+    setBroken(false);
+  }, [photo?.link]);
+
   const go = useCallback(
     (delta: number): void => {
       setIndex((current) => {
@@ -302,7 +308,9 @@ export function LightboxView({
             onError={() => setBroken(true)}
             style={{
               transform: `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.scale})`,
-              transition: "transform 120ms ease-out",
+              // Token duration: collapses under reduce-motion like the
+              // rest of the plugin's transitions.
+              transition: "transform var(--djp-duration-fast) ease-out",
               touchAction: "none",
             }}
           />

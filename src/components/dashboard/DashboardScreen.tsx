@@ -208,77 +208,24 @@ export function DashboardScreen({
         {visibleResults.map((card, index) => {
           const heading = formatDateHeading(card.date);
 
+          // Styling lives in styles.css (.djp-note-home-card*); the
+          // inline styles used to shadow those rules with drift-prone
+          // duplicates. 5 accent variants exist: --1…--5.
           return (
             <button
               type="button"
               key={card.date}
               className={cn(
                 "djp-note-home-card",
-                `djp-note-home-card--${index % 6}`,
+                `djp-note-home-card--${(index % 5) + 1}`,
               )}
-              style={{
-                display: "flex",
-                flexDirection: "column",
-                alignItems: "flex-start",
-                gap: 5,
-                width: "100%",
-                minWidth: 0,
-                padding: "16px 17px",
-                overflow: "hidden",
-                background: "var(--djp-surface)",
-                color: "var(--text-normal)",
-                textAlign: "left",
-              }}
               onClick={() => onOpenDay(card.date)}
             >
-              <div
-                className="djp-note-home-card__date"
-                style={{
-                  display: "block",
-                  width: "100%",
-                  fontSize: 18,
-                  fontWeight: 800,
-                  lineHeight: 1.25,
-                  overflowWrap: "anywhere",
-                }}
-              >
-                {heading.date}
-              </div>
-
-              <div
-                className="djp-note-home-card__weekday"
-                style={{
-                  display: "block",
-                  width: "100%",
-                  fontSize: 14,
-                  fontWeight: 700,
-                  fontStyle: "italic",
-                  color: "var(--text-muted)",
-                  lineHeight: 1.2,
-                }}
-              >
+              <div className="djp-note-home-card__date">{heading.date}</div>
+              <div className="djp-note-home-card__weekday">
                 {heading.weekday}
               </div>
-
-              <div
-                className="djp-note-home-card__preview"
-                style={{
-                  display: "block",
-                  width: "100%",
-                  marginTop: 8,
-                  minHeight: 0,
-                  maxHeight: "5.2em",
-                  fontSize: 12,
-                  fontWeight: 400,
-                  lineHeight: 1.45,
-                  color: "var(--text-faint)",
-                  whiteSpace: "normal",
-                  overflow: "hidden",
-                  overflowWrap: "anywhere",
-                  wordBreak: "break-word",
-                  textAlign: "left",
-                }}
-              >
+              <div className="djp-note-home-card__preview">
                 {card.preview || t("dashboard.emptyNote")}
               </div>
             </button>

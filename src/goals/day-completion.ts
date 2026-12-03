@@ -1,4 +1,4 @@
-import type { DayData, Goal, GoalValue, GoalValues } from "../types";
+import type { DayData, Goal, GoalValues } from "../types";
 import { goalIsCompleted } from "./normalize";
 import { resolveGoalOn } from "./revisions";
 import { isGoalScheduledOn } from "./schedule";
@@ -93,26 +93,4 @@ export function dayCompletion(
 
 /** True when the goal counts toward day completion on this date. Pre-start
  * days count only when a value was logged there. */
-export function isGoalCountedOn(
-  goal: Goal,
-  date: string,
-  skips: readonly string[] | null | undefined,
-  value?: GoalValue | null,
-): boolean {
-  if (goal.status !== "active" || goal.system || goal.type === "goal") {
-    return false;
-  }
-  if ((skips ?? []).includes(goal.id)) {
-    return false;
-  }
-  if (
-    goal.start !== null &&
-    date < goal.start &&
-    (value === undefined || value === null)
-  ) {
-    return false;
-  }
-  return isGoalScheduledOn(resolveGoalOn(goal, date), date);
-}
-
 export type DayCompletionData = Pick<DayData, "date" | "goals" | "skips">;

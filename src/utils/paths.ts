@@ -118,7 +118,3 @@ export function legacyGoalsConfigPath(
     file,
   );
 }
-
-export function attachmentTargetFromPath(path: string): string {
-  return path.replace(/^\/+/, "").replace(/\/+/g, "/");
-}

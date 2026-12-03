@@ -227,5 +227,4 @@ export interface AppSnapshot {
   dashboard: DashboardState;
   statsReady: boolean;
   statsVersion: number;
-  issues: string[];
 }

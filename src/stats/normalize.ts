@@ -151,14 +151,6 @@ export function normalizeCharts(raw: unknown): Chart[] {
   return charts;
 }
 
-export function defaultLayoutForCharts(charts: Chart[]): ChartLayout[] {
-  return charts.map((chart, index) => ({
-    chartId: chart.id,
-    desktop: sanitizeDesktopRect({}, index),
-    mobileOrder: index,
-  }));
-}
-
 export function normalizeLayouts(
   raw: unknown,
   charts: Chart[],
@@ -229,21 +221,4 @@ export function sortAndRenumberStats(
       };
     }),
   };
-}
-
-export function sortChartsByMobileLayout(
-  charts: Chart[],
-  layouts: ChartLayout[],
-): Chart[] {
-  const orderByChart = new Map(
-    layouts.map((layout, index) => [
-      layout.chartId,
-      layout.mobileOrder || index,
-    ] as const),
-  );
-
-  return [...charts].sort(
-    (left, right) =>
-      (orderByChart.get(left.id) ?? 0) - (orderByChart.get(right.id) ?? 0),
-  );
 }

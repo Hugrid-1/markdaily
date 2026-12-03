@@ -10,16 +10,13 @@ import {
   parseMarkdownDocument,
   serializeMarkdownDocument,
 } from "./markdown";
-import { ensureConfigFiles, getConfigFile } from "./config-files";
+import { ensureConfigFiles, getConfigFile, statsConfigBody } from "./config-files";
 
 import { t } from "../i18n";
 export interface StatsFileContents {
   charts: Chart[];
   layouts: ChartLayout[];
 }
-
-const STATS_CONFIG_BODY =
-  t("config.statsHeader");
 
 export class StatsRepository {
   constructor(
@@ -73,6 +70,8 @@ export class StatsRepository {
 
       const frontmatter = { ...parsed.frontmatter };
       frontmatter.djp_version = SCHEMA_VERSION;
+      // See GoalsRepository.save: a real save clears the template marker.
+      delete frontmatter.djp_template;
       frontmatter.djp_charts = normalized.charts.map((chart) => ({ ...chart }));
       frontmatter.djp_layout = normalized.layouts.map((layout) => ({
         chartId: layout.chartId,
@@ -82,8 +81,8 @@ export class StatsRepository {
 
       return serializeMarkdownDocument({
         frontmatter,
-        body: parsed.body || STATS_CONFIG_BODY,
-        rawFrontmatter: null,
+        body: parsed.body || statsConfigBody(),
+        rawFrontmatter: parsed.rawFrontmatter,
         hasFrontmatter: true,
         parseError: null,
       });

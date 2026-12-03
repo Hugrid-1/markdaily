@@ -125,14 +125,19 @@ export function TextEditor({
     try {
       await onSave(bodyToSave);
     } catch (error) {
+      // Keep the store-level draft flag: an external modify must not
+      // silently overwrite a body whose save just failed.
+      store.setDraftDirty(date, true);
       dirtyRef.current = true;
       throw error;
     }
 
+    store.setDraftDirty(date, false);
+
     if (draftRef.current === bodyToSave) {
       dirtyRef.current = false;
     }
-  }, [onSave]);
+  }, [date, onSave, store]);
 
   useEffect(() => {
     const unregister = store.registerFlusher(flush);
@@ -184,6 +189,7 @@ export function TextEditor({
   const updateDraft = useCallback((value: string): void => {
     draftRef.current = value;
     dirtyRef.current = true;
+    store.setDraftDirty(date, true);
     setDraft(value);
     cancelTimer();
     timerRef.current = window.setTimeout(
@@ -192,7 +198,7 @@ export function TextEditor({
       }),
       AUTOSAVE_MS,
     );
-  }, [flush]);
+  }, [date, flush, store]);
 
   const previewText = collapsedPreview(draft);
 

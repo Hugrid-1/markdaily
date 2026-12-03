@@ -4,7 +4,6 @@ import {
   DASHBOARD_PAGE_SIZE,
   GALLERY_PAGE_SIZE,
   GOALS_FILE_NAME,
-  SCHEMA_VERSION,
   STATS_FILE_NAME,
 } from "../constants";
 import { normalizeAudioTags, normalizeAudioTitle } from "./audio-meta";
@@ -40,6 +39,7 @@ import {
   dayPath,
   goalsConfigPath,
   isValidVaultFolder,
+  normalizeFolder,
   parseDayPath,
 } from "../utils/paths";
 import { bodyCardFields, containsSearch } from "../utils/markdown-text";
@@ -67,6 +67,7 @@ import type { PluginNavigator } from "../navigation/navigator";
 import { cloneSettings, validateSettings } from "../settings/settings-utils";
 import {
   cloneAudioEntry,
+  cloneDay,
   dayFromFrontmatter,
   emptyDay,
   normalizeSkips,
@@ -146,16 +147,6 @@ export interface StoreInitializationOptions {
   onUiPreferenceChange?: (settings: JournalSettings) => void;
 }
 
-function cloneDay(day: DayData): DayData {
-  return {
-    ...day,
-    goals: { ...day.goals },
-    photos: [...day.photos],
-    audio: day.audio.map(cloneAudioEntry),
-    highlight: day.highlight,
-  };
-}
-
 function createGalleryState(): GalleryState {
   return {
     year: null,
@@ -231,6 +222,14 @@ export class AppStore {
   private dayMutationQueue: Promise<unknown> = Promise.resolve();
   private flushers = new Set<Flusher>();
   private selfWrites = new Map<string, number>();
+  /** Last goals.md load outcome: goal mutations are refused until at
+   * least one load succeeded, so a failed read can never escalate into
+   * a destructive write of a partial list. */
+  private goalsLoadOk = false;
+  /** True while a day editor has an unsaved draft for a date; external
+   * modifies then refresh frontmatter but never silently replace the
+   * body the user is typing over. */
+  private pendingDraftDates = new Set<string>();
   /** Pending per-date refreshes for externally modified day files. */
   private externalDayTimers = new Map<string, number>();
   private midnightTimer: number | null = null;
@@ -260,7 +259,6 @@ export class AppStore {
       dashboard: createDashboardState(),
       statsReady: false,
       statsVersion: 0,
-      issues: [],
     };
 
     if (typeof window === "undefined") {
@@ -425,6 +423,17 @@ export class AppStore {
     return () => this.flushers.delete(flusher);
   }
 
+  /** The day editor reports an unsaved draft for a date: an external
+   * modify arriving meanwhile must not silently replace the body the
+   * user is typing (frontmatter still refreshes). */
+  setDraftDirty(date: string, dirty: boolean): void {
+    if (dirty) {
+      this.pendingDraftDates.add(date);
+    } else {
+      this.pendingDraftDates.delete(date);
+    }
+  }
+
   async selectDate(date: string): Promise<void> {
     if (!isValidIsoDate(date)) {
       this.report(t("store.invalidDateReport"), new Error(date));
@@ -540,9 +549,14 @@ export class AppStore {
       this.markSelfSaved(data.date);
       this.applySavedDay(saved, statusBefore);
     } catch (error) {
-      this.setState({
-        day: { ...this.snapshot.day!, data, status: "error", error: errorMessage(error) },
-      });
+      // The user may have opened another day while the write was in
+      // flight: only the owning day shows the failure, never a foreign
+      // day's data under a new date.
+      if (this.snapshot.day?.date === data.date) {
+        this.setState({
+          day: { ...this.snapshot.day, data, status: "error", error: errorMessage(error) },
+        });
+      }
       throw withContext(t("store.saveTextFailed"), error);
     }
   }
@@ -1708,6 +1722,7 @@ export class AppStore {
   async reloadGoals(options: { throwOnError?: boolean } = {}): Promise<void> {
     try {
       const saved = await this.goalsRepository.load();
+      this.goalsLoadOk = true;
       this.setState({ goals: [...saved, ...systemWellbeingGoals(saved)] });
       this.bumpCalculations();
     } catch (error) {
@@ -1715,11 +1730,19 @@ export class AppStore {
         throw error;
       }
       this.report(t("store.goalsLoadFailed"), error);
-      this.setState({
-        goals: [],
-        issues: [errorMessage(error)],
-      });
+      // Keep the last known goal list: wiping it here used to let the next
+      // createGoal persist a single-goal file over the real goals.md.
+      this.goalsLoadOk = false;
     }
+  }
+
+  /** Mutating the goals config requires one successful load: a failed
+   * read must never escalate into a destructive write. */
+  private requireGoalsLoaded(): void {
+    if (this.goalsLoadOk) {
+      return;
+    }
+    throw new Error(t("store.goalsNotLoaded"));
   }
 
   async reloadStats(options: { throwOnError?: boolean } = {}): Promise<void> {
@@ -1739,6 +1762,7 @@ export class AppStore {
   }
 
   async saveSettings(patch: Partial<JournalSettings>): Promise<void> {
+    const previousFolder = normalizeFolder(this.settings.journalFolder);
     const next = validateSettings({ ...this.settings, ...patch });
     this.settings = next;
 
@@ -1753,6 +1777,12 @@ export class AppStore {
 
       await Promise.all([this.reloadGoals(), this.reloadStats()]);
       await this.refreshGalleryIndex();
+      if (normalizeFolder(next.journalFolder) !== previousFolder) {
+        // The stats index was keyed by dates parsed under the old folder;
+        // without a forced rescan streaks/digests/charts keep mixing
+        // old-folder dates into the new folder's statistics.
+        await this.ensureStatsIndex(true);
+      }
     } catch (error) {
       throw withContext(t("store.saveSettingsFailed"), error);
     }
@@ -1805,6 +1835,10 @@ export class AppStore {
       const dates: string[] = [];
 
       this.dayFiles.clear();
+      // Rebuilt index: cards may reference renamed/conflicted files and
+      // hold stale paths until the day is saved again.
+      this.galleryCache.clear();
+      this.dashboardCache.clear();
 
       for (const file of files) {
         const info = parseDayPath(file.path, this.settings);
@@ -2067,6 +2101,9 @@ export class AppStore {
     this.setGallery({ scanning: true, loading: false, results: [] });
 
     if (!query) {
+      // The flag was set before this branch; leaving it on would wedge
+      // loadGalleryPage's guard forever.
+      this.setGallery({ scanning: false });
       await this.loadGalleryPage();
       return;
     }
@@ -2232,13 +2269,6 @@ export class AppStore {
         loading: false,
         error: null,
       });
-
-      this.setDashboard({
-        results,
-        loadedCount: dashboard.loadedCount + nextDates.length,
-        loading: false,
-        error: null,
-      });
     } catch (error) {
       if (token === this.dashboardLoadToken) {
         this.setDashboard({
@@ -2265,6 +2295,8 @@ export class AppStore {
     this.setDashboard({ scanning: true, loading: false, results: [] });
 
     if (!query) {
+      // Same wedge risk as scanGallery's empty branch.
+      this.setDashboard({ scanning: false });
       await this.loadDashboardPage();
       return;
     }
@@ -2480,9 +2512,22 @@ export class AppStore {
     this.dashboardCache.set(card.date, card);
 
     if (!this.galleryDates.includes(card.date)) {
+      const galleryLoaded = this.snapshot.gallery.loadedCount;
+      const dashboardLoaded = this.snapshot.dashboard.loadedCount;
       this.galleryDates = [...this.galleryDates, card.date].sort(
         (left, right) => right.localeCompare(left),
       );
+
+      // A new date sorted ahead of already-loaded content shifts every
+      // position: without advancing the pagination cursors the next page
+      // re-reads the last shown date and the card renders twice.
+      const newIndex = this.galleryDates.indexOf(card.date);
+      if (!this.snapshot.gallery.query.trim() && newIndex < galleryLoaded) {
+        this.setGallery({ loadedCount: galleryLoaded + 1 });
+      }
+      if (!this.snapshot.dashboard.query.trim() && newIndex < dashboardLoaded) {
+        this.setDashboard({ loadedCount: dashboardLoaded + 1 });
+      }
     }
 
     const gallery = this.snapshot.gallery;
@@ -2542,8 +2587,9 @@ export class AppStore {
       return;
     }
 
-    // Journal-text edits must not invalidate every stats cache: the bump
-    // fires only when goal values, skips or the closed flag changed.
+    // A body-only save must still refresh the journal streak: the
+    // cached hasDayContent answer for this date is now stale.
+    this.dayContentCache.delete(data.date);
     const before = this.statsEntries.get(data.date);
     const statsRelevant =
       before === undefined ||
@@ -2595,17 +2641,21 @@ export class AppStore {
       this.markSelfSaved(date);
       this.applySavedDay(saved, "ready");
     } catch (error) {
-      this.statsEntries.set(date, { ...previous.goals });
-      this.statsSkips.set(date, [...previous.skips]);
-      this.upsertGalleryCard(this.createCard(date, previous));
-      this.setState({
-        day: {
-          date,
-          data: previous,
-          status: "error",
-          error: errorMessage(error),
-        },
-      });
+      // Roll back the optimistic state only when the same day is still
+      // on screen: another day must never inherit this failure.
+      if (this.snapshot.day?.date === date) {
+        this.statsEntries.set(date, { ...previous.goals });
+        this.statsSkips.set(date, [...previous.skips]);
+        this.upsertGalleryCard(this.createCard(date, previous));
+        this.setState({
+          day: {
+            date,
+            data: previous,
+            status: "error",
+            error: errorMessage(error),
+          },
+        });
+      }
       throw withContext(context, error);
     }
   }
@@ -2634,6 +2684,7 @@ export class AppStore {
   }
 
   private async replaceGoals(goals: Goal[]): Promise<Goal[]> {
+    this.requireGoalsLoaded();
     // System goals (mood/energy) are generated at runtime and never
     // persisted into the user's goals.md config.
     const systemGoals = this.snapshot.goals.filter((goal) => goal.system);
@@ -2729,8 +2780,22 @@ export class AppStore {
   private bumpCalculations(): void {
     this.dayContentCache.clear();
     this.calculationVersion += 1;
+    const version = this.snapshot.statsVersion + 1;
+    // Evict stale-version entries instead of growing without bound: old
+    // versions are unreachable (their keys carry the version) but used
+    // to keep the memory alive for the whole session.
+    for (const [key, entry] of this.goalDataCache) {
+      if (entry.statsVersion !== version) {
+        this.goalDataCache.delete(key);
+      }
+    }
+    for (const [key, entry] of this.yearSummaryCache) {
+      if (entry.statsVersion !== version) {
+        this.yearSummaryCache.delete(key);
+      }
+    }
     this.setState({
-      statsVersion: this.snapshot.statsVersion + 1,
+      statsVersion: version,
       statsReady: this.statsEntries.size > 0 || this.snapshot.statsReady,
     });
   }
@@ -3057,8 +3122,14 @@ export class AppStore {
       return;
     }
 
+    // A pending draft means the user is mid-typing: keep their body
+    // (the flush wins as the last writer) and say the note changed
+    // elsewhere instead of silently dropping the external text.
+    if (this.pendingDraftDates.has(date)) {
+      new Notice(t("store.day.externalConflict"), 6_000);
+      return;
+    }
+
     this.applySavedDay(data, "ready");
   }
 }
-
-export const STORE_SCHEMA_VERSION = SCHEMA_VERSION;

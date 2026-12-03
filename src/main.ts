@@ -23,11 +23,10 @@ import { todayIso } from "./utils/date";
 import type { JournalSettings } from "./types";
 import { resolveLocale, setLocale, t } from "./i18n";
 
-/** Obsidian's getLanguage() exists since 1.8.7; the manifest allows
- * older apps, so the export is feature-detected at runtime. */
+/** moment's locale mirrors the app interface language and is available
+ * in every app version the manifest allows (getLanguage is 1.8.7+,
+ * moment.locale() works everywhere). */
 function detectedAppLanguage(): string {
-  // moment's locale mirrors the app interface language and is available
-  // in every app version the manifest allows (getLanguage is 1.8.7+).
   return moment.locale() || "en";
 }
 
@@ -122,12 +121,19 @@ export default class Markdaily extends Plugin {
     // its tooltip from it.
     this.ribbonEl?.setAttribute("aria-label", t("main.ribbon"));
 
+    // Remount owned leaves so their titles come back in the new
+    // language, but keep the user's current tab active: remounting
+    // everything with active: false stole the focus.
+    const mostRecent = this.app.workspace.getMostRecentLeaf();
     for (const type of OWNED_VIEW_TYPES) {
       for (const leaf of this.app.workspace.getLeavesOfType(type)) {
-        void leaf.setViewState({ type, active: false });
+        void leaf.setViewState({ type, active: leaf === mostRecent });
       }
     }
 
+    // Settings labels follow the language too; on 1.13.0+ this also
+    // re-indexes the declarative settings search.
+    this.settingTab?.refresh();
   }
 
   private registerCommands(): void {

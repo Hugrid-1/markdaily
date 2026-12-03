@@ -70,21 +70,6 @@ function firstWordsOf(plain: string, count: number): string {
   return `${words.slice(0, count).join(" ")}…`;
 }
 
-export function excerptFromBody(
-  body: string,
-  maxLength = 180,
-): string {
-  const plain = stripMarkdown(body);
-
-  if (plain.length <= maxLength) {
-    return plain;
-  }
-
-  const truncated = plain.slice(0, maxLength);
-  const lastSpace = truncated.lastIndexOf(" ");
-  return `${(lastSpace > maxLength * 0.6 ? truncated.slice(0, lastSpace) : truncated).trimEnd()}…`;
-}
-
 export function containsSearch(text: string, query: string): boolean {
   const normalizedQuery = query.trim().toLocaleLowerCase();
   if (!normalizedQuery) {

@@ -73,16 +73,6 @@ function AudioPlayer({
       return;
     }
 
-    const stop = (): void => {
-      if (!audio.paused) {
-        audio.pause();
-      }
-    };
-
-    if (!active) {
-      stop();
-    }
-
     const handlePlay = (): void => setPlaying(true);
     const handlePause = (): void => setPlaying(false);
     const handleTime = (): void => setCurrentTime(audio.currentTime);
@@ -104,7 +94,20 @@ function AudioPlayer({
       audio.removeEventListener("ended", handlePause);
       audio.removeEventListener("timeupdate", handleTime);
       audio.removeEventListener("loadedmetadata", handleMeta);
+      // Unmount only (day switch, readOnly re-parent): a detached media
+      // element can keep playing in Chromium until GC — stop it here.
+      // Deliberately NOT on `active` reruns: that would kill the play()
+      // started in the same tick the player becomes active.
+      audio.pause();
     };
+  }, []);
+
+  // Only one player may sound at a time: deactivate pauses this one.
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (audio && !active && !audio.paused) {
+      audio.pause();
+    }
   }, [active]);
 
   const toggle = async (): Promise<void> => {

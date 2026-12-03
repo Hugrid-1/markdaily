@@ -111,4 +111,92 @@ describe("markdown frontmatter: real YAML behaviour", () => {
     expect(parsed.frontmatter.wakeup).toBe("07:30");
     expect(typeof parsed.frontmatter.wakeup).toBe("string");
   });
+
+  it("a day round-trip keeps the user frontmatter comment", () => {
+    const content = [
+      "---",
+      "djp_version: 2",
+      "djp_date: 2026-06-10",
+      "# наша годовщина — не трогать",
+      "anniversary: 2019-06-15",
+      "djp_goals:",
+      "  run: 3",
+      "---",
+      "",
+      "Тело.",
+    ].join("\n");
+    const parsed = parseMarkdownDocument(content);
+    expect(parsed.parseError).toBeNull();
+
+    const day = dayFromFrontmatter(DATE, parsed.frontmatter, parsed.body);
+    day.goals = { run: 4 };
+    const serialized = serializeMarkdownDocument(
+      applyDayToDocument(parsed, DATE, day),
+    );
+
+    expect(serialized).toContain("# наша годовщина — не трогать");
+    // User keys stay byte-identical (no re-quoting or re-formatting).
+    expect(serialized).toContain("anniversary: 2019-06-15");
+    const reparsed = parseMarkdownDocument(serialized);
+    expect(reparsed.parseError).toBeNull();
+    expect(reparsed.frontmatter.djp_goals).toEqual({ run: 4 });
+  });
+
+  it("comments survive several consecutive saves", () => {
+    const content = [
+      "---",
+      "djp_version: 2",
+      "# заметка о структуре",
+      "djp_goals: {}",
+      "---",
+      "",
+    ].join("\n");
+    let document = parseMarkdownDocument(content);
+    expect(document.parseError).toBeNull();
+
+    for (const [goalId, value] of [
+      ["first", 1],
+      ["second", 2],
+    ] as const) {
+      const day = dayFromFrontmatter(DATE, document.frontmatter, document.body);
+      day.goals = { ...day.goals, [goalId]: value };
+      const serialized = serializeMarkdownDocument(
+        applyDayToDocument(document, DATE, day),
+      );
+      expect(serialized).toContain("# заметка о структуре");
+      document = parseMarkdownDocument(serialized);
+      expect(document.parseError).toBeNull();
+    }
+
+    expect(document.frontmatter.djp_goals).toEqual({ first: 1, second: 2 });
+  });
+
+  it("a document the patcher cannot mark up falls back to a valid full dump", () => {
+    // A block scalar under a user key: textually patching around it is
+    // unreliable, so the serializer re-dumps — values stay correct.
+    const content = [
+      "---",
+      "djp_version: 2",
+      "djp_goals:",
+      "  run: 3",
+      "notes: |",
+      "  первая строка",
+      "  вторая строка",
+      "---",
+      "",
+    ].join("\n");
+    const parsed = parseMarkdownDocument(content);
+    expect(parsed.parseError).toBeNull();
+
+    const day = dayFromFrontmatter(DATE, parsed.frontmatter, parsed.body);
+    day.goals = { run: 5 };
+    const serialized = serializeMarkdownDocument(
+      applyDayToDocument(parsed, DATE, day),
+    );
+
+    const reparsed = parseMarkdownDocument(serialized);
+    expect(reparsed.parseError).toBeNull();
+    expect(reparsed.frontmatter.djp_goals).toEqual({ run: 5 });
+    expect(reparsed.frontmatter.notes).toBe("первая строка\nвторая строка\n");
+  });
 });

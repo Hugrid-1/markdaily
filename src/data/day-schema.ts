@@ -320,7 +320,10 @@ export function applyDayToDocument(
   return {
     frontmatter,
     body: day.body,
-    rawFrontmatter: null,
+    // Keep the raw block so serialization can patch only djp_* keys and
+    // preserve user frontmatter comments; null here (no frontmatter
+    // before) means a fresh full dump is fine.
+    rawFrontmatter: document.rawFrontmatter,
     hasFrontmatter: true,
     parseError: null,
   };

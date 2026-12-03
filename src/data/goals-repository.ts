@@ -6,12 +6,9 @@ import {
   parseMarkdownDocument,
   serializeMarkdownDocument,
 } from "./markdown";
-import { ensureConfigFiles, getConfigFile } from "./config-files";
+import { ensureConfigFiles, getConfigFile, goalsConfigBody } from "./config-files";
 
 import { t } from "../i18n";
-const GOALS_CONFIG_BODY =
-  t("config.goalsHeader");
-
 export class GoalsRepository {
   constructor(
     private readonly app: App,
@@ -57,12 +54,16 @@ export class GoalsRepository {
 
       const frontmatter = { ...parsed.frontmatter };
       frontmatter.djp_version = SCHEMA_VERSION;
+      // A real save means the config is no longer a pristine template:
+      // an intentionally emptied config must never be "healed" from the
+      // legacy copy afterwards.
+      delete frontmatter.djp_template;
       frontmatter.djp_goals = normalized.map((goal) => ({ ...goal }));
 
       return serializeMarkdownDocument({
         frontmatter,
-        body: parsed.body || GOALS_CONFIG_BODY,
-        rawFrontmatter: null,
+        body: parsed.body || goalsConfigBody(),
+        rawFrontmatter: parsed.rawFrontmatter,
         hasFrontmatter: true,
         parseError: null,
       });

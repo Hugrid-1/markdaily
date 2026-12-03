@@ -3,13 +3,20 @@ import { GOALS_FILE_NAME, SCHEMA_VERSION, STATS_FILE_NAME } from "../constants";
 import type { JournalSettings } from "../types";
 import { errorMessage, isAlreadyExists } from "../utils/errors";
 import { goalsConfigPath, legacyGoalsConfigPath } from "../utils/paths";
+import { parseMarkdownDocument } from "./markdown";
 
 import { t } from "../i18n";
-const GOALS_CONFIG_BODY =
-  t("config.goalsHeader");
 
-const STATS_CONFIG_BODY =
-  t("config.statsHeader");
+/** Config-file headers are resolved at call time: module-level `t()`
+ * baked the default locale at import (before onload resolves the user's
+ * language), so files created on an English app got Russian headers. */
+export function goalsConfigBody(): string {
+  return t("config.goalsHeader");
+}
+
+export function statsConfigBody(): string {
+  return t("config.statsHeader");
+}
 
 async function createIfMissing(
   app: App,
@@ -60,13 +67,13 @@ export async function ensureConfigFiles(
   await createIfMissing(
     app,
     normalizePath(goalsConfigPath(settings, GOALS_FILE_NAME)),
-    `---\ndjp_version: ${SCHEMA_VERSION}\ndjp_goals: []\n---\n${GOALS_CONFIG_BODY}`,
+    `---\ndjp_version: ${SCHEMA_VERSION}\ndjp_template: true\ndjp_goals: []\n---\n${goalsConfigBody()}`,
   );
 
   await createIfMissing(
     app,
     normalizePath(goalsConfigPath(settings, STATS_FILE_NAME)),
-    `---\ndjp_version: ${SCHEMA_VERSION}\ndjp_charts: []\ndjp_layout: []\n---\n${STATS_CONFIG_BODY}`,
+    `---\ndjp_version: ${SCHEMA_VERSION}\ndjp_template: true\ndjp_charts: []\ndjp_layout: []\n---\n${statsConfigBody()}`,
   );
 }
 
@@ -267,12 +274,41 @@ async function migrateLegacyConfigFiles(
   }
 }
 
-/** The pristine file created by an earlier run of this plugin (empty
- * lists plus the generated header). A legacy file with real data may
- * still need to replace it after a failed earlier migration. */
+/**
+ * The pristine file created by this plugin (empty lists, template
+ * marker, generated header). A legacy file with real data may still need
+ * to replace it after a failed earlier migration. The `djp_template`
+ * marker is removed by the first real repository save, so a config the
+ * user intentionally emptied through the plugin is never "healed" back
+ * to the legacy copy. Pre-marker templates (1.0.6–1.0.7) still match the
+ * exact empty shape below — their narrow resurrection window is the
+ * price of keeping the damaged-state self-heal for them.
+ */
 function isEmptyConfigTemplate(fileName: string, content: string): boolean {
-  if (fileName === GOALS_FILE_NAME) {
-    return content.includes("djp_goals: []");
+  const parsed = parseMarkdownDocument(content);
+  if (parsed.parseError) {
+    return false;
   }
-  return content.includes("djp_charts: []") && content.includes("djp_layout: []");
+  // Post-marker files: only a file the plugin created and never saved
+  // through counts as an empty template.
+  if (parsed.frontmatter.djp_template === true) {
+    return true;
+  }
+  // Pre-marker templates (1.0.6–1.0.7): the exact empty shape AND the
+  // untouched generated header — a hand-edited config (even an
+  // intentionally emptied one) is real data and must not be replaced.
+  const emptyLists =
+    fileName === GOALS_FILE_NAME
+      ? content.includes("djp_goals: []")
+      : content.includes("djp_charts: []") && content.includes("djp_layout: []");
+  if (!emptyLists) {
+    return false;
+  }
+  const body = parsed.body.replace(/^\r?\n/, "");
+  if (body === "") {
+    return true;
+  }
+  const header =
+    fileName === GOALS_FILE_NAME ? goalsConfigBody() : statsConfigBody();
+  return body === header;
 }

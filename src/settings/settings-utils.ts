@@ -7,7 +7,6 @@ import type {
 } from "../types";
 import { isValidVaultFolder, normalizeFolder } from "../utils/paths";
 import { hexColor } from "../utils/numbers";
-import { t } from "../i18n";
 
 const EDITOR_SIZES = new Set<EditorSize>(["collapsed", "normal", "expanded"]);
 const EDITOR_MODES = new Set<EditorMode>(["edit", "live", "preview"]);
@@ -103,16 +102,4 @@ export function validateSettings(raw: unknown): JournalSettings {
 
 export function cloneSettings(settings: JournalSettings): JournalSettings {
   return { ...settings, daySections: { ...settings.daySections } };
-}
-
-export function settingsIssue(settings: JournalSettings): string | null {
-  if (!isValidVaultFolder(settings.journalFolder)) {
-    return t("settings.issue.journal");
-  }
-
-  if (!isValidVaultFolder(settings.attachmentsFolder)) {
-    return t("settings.issue.attachments");
-  }
-
-  return null;
 }

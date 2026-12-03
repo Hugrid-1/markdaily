@@ -68,6 +68,8 @@ body {
   --djp-duration-fast: 160ms;
   --djp-duration: 220ms;
   --djp-duration-slow: 320ms;
+  --djp-duration-nav: 200ms;      /* screen-to-screen transitions */
+  --djp-duration-ambient: 900ms;  /* looping indicators and dot cascades */
 }
 
 body.theme-light {
@@ -423,6 +425,15 @@ body.theme-light {
   max-width: 720px;
   margin: 0 auto;
   width: 100%;
+}
+
+/* Open (non-closed) day with the sticky close bar mounted: the bottom
+   padding must be 0 so the bar's sticky constraint rectangle ends at
+   the screen's edge — otherwise the bar stays glued over the wellbeing
+   panel at full scroll. The air below the bar is its own margin-bottom,
+   which sits outside the constraint and simply scrolls. */
+.djp-day-screen--open {
+  padding-bottom: 0;
 }
 
 /* ── day cover ──────────────────────────────────────────────────────── */
@@ -786,7 +797,7 @@ body.theme-light {
   margin-right: 7px;
   border-radius: 50%;
   background: var(--color-red);
-  animation: djp-pulse 0.9s ease-in-out infinite;
+  animation: djp-pulse var(--djp-duration-ambient) ease-in-out infinite;
 }
 
 .djp-recorder-caption,
@@ -2854,8 +2865,10 @@ em.djp-metric-delta.is-down {
   cursor: pointer;
   overflow: hidden;
   min-width: 0;
+  width: 100%;
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: 5px;
   animation: djp-enter var(--djp-duration-slow) var(--djp-ease) both;
   transition: transform var(--djp-duration) var(--djp-ease), opacity var(--djp-duration);
@@ -2885,6 +2898,8 @@ em.djp-metric-delta.is-down {
 .djp-note-home-card--5::before { background: #e05c5c; }
 
 .djp-note-home-card__date {
+  display: block;
+  width: 100%;
   font-size: 18px;
   font-weight: 800;
   line-height: 1.25;
@@ -2892,6 +2907,8 @@ em.djp-metric-delta.is-down {
 }
 
 .djp-note-home-card__weekday {
+  display: block;
+  width: 100%;
   font-size: 14px;
   font-weight: 700;
   font-style: italic;
@@ -2900,14 +2917,16 @@ em.djp-metric-delta.is-down {
 }
 
 .djp-note-home-card__preview {
+  display: block;
+  width: 100%;
   margin-top: 8px;
   min-width: 0;
+  min-height: 0;
   color: var(--text-faint);
   font-size: 12px;
   font-weight: 400;
   line-height: 1.45;
   flex: 1;
-  display: block;
   max-height: 5.2em;
   overflow: hidden;
   white-space: normal;
@@ -2977,45 +2996,43 @@ em.djp-metric-delta.is-down {
   max-width: 760px;
 }
 
-/* reduced motion — plugin surfaces only: the React root plus plugin
-   modals, which mount outside .djp-root. Never a bare `.djp-reduced-motion *`:
-   when the class sits on body it would freeze the whole app, including
-   other plugins' animations. */
+/* reduced motion — plugin surfaces only. The durations are tokens, so
+   overriding the tokens here cascades into every animation/transition
+   the plugin declares (root and modals alike) without `!important`.
+   Other plugins' motion is untouched: nothing outside `--djp-*` reads
+   these variables. Looping indicators stop entirely instead of spinning
+   at 0.01ms. */
 
 @media (prefers-reduced-motion: reduce) {
-  .djp-root *,
-  .djp-root *::before,
-  .djp-root *::after,
-  body .djp-modal *,
-  body .djp-modal *::before,
-  body .djp-modal *::after,
-  body .djp-lightbox *,
-  body .djp-lightbox *::before,
-  body .djp-lightbox *::after,
-  body .djp-close-ritual-modal *,
-  body .djp-close-ritual-modal *::before,
-  body .djp-close-ritual-modal *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+  body {
+    --djp-duration-instant: 0.01ms;
+    --djp-duration-fast: 0.01ms;
+    --djp-duration: 0.01ms;
+    --djp-duration-slow: 0.01ms;
+    --djp-duration-nav: 0.01ms;
+    --djp-duration-ambient: 0.01ms;
+  }
+
+  body .djp-skeleton,
+  body .djp-rec-dot,
+  body .djp-eq i {
+    animation: none;
   }
 }
 
-.djp-root.djp-reduced-motion *,
-.djp-root.djp-reduced-motion *::before,
-.djp-root.djp-reduced-motion *::after,
-body.djp-reduced-motion .djp-modal *,
-body.djp-reduced-motion .djp-modal *::before,
-body.djp-reduced-motion .djp-modal *::after,
-body.djp-reduced-motion .djp-lightbox *,
-body.djp-reduced-motion .djp-lightbox *::before,
-body.djp-reduced-motion .djp-lightbox *::after,
-body.djp-reduced-motion .djp-close-ritual-modal *,
-body.djp-reduced-motion .djp-close-ritual-modal *::before,
-body.djp-reduced-motion .djp-close-ritual-modal *::after {
-  animation-duration: 0.01ms !important;
-  animation-iteration-count: 1 !important;
-  transition-duration: 0.01ms !important;
+body.djp-reduced-motion {
+  --djp-duration-instant: 0.01ms;
+  --djp-duration-fast: 0.01ms;
+  --djp-duration: 0.01ms;
+  --djp-duration-slow: 0.01ms;
+  --djp-duration-nav: 0.01ms;
+  --djp-duration-ambient: 0.01ms;
+}
+
+body.djp-reduced-motion .djp-skeleton,
+body.djp-reduced-motion .djp-rec-dot,
+body.djp-reduced-motion .djp-eq i {
+  animation: none;
 }
 
 /* very narrow screens */
@@ -3124,15 +3141,31 @@ body.djp-reduced-motion .djp-close-ritual-modal *::after {
 
 .djp-day-close-bar {
   position: sticky;
-  bottom: 10px;
+  bottom: 12px;
   display: flex;
   justify-content: center;
   padding: 10px 14px;
+  /* matches the section rhythm (sections separate via margin-top) */
+  margin-top: 10px;
   border-radius: 22px;
-  background: color-mix(in srgb, var(--djp-surface) 86%, transparent);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
-  box-shadow: var(--djp-shadow-sm);
+  /* liquid glass: translucent tint over a saturated backdrop blur, with
+     an inner top highlight and a soft drop for depth */
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--djp-surface) 40%, transparent),
+    color-mix(in srgb, var(--djp-surface) 24%, transparent)
+  );
+  -webkit-backdrop-filter: blur(16px) saturate(1.6);
+  backdrop-filter: blur(16px) saturate(1.6);
+  border: 1px solid color-mix(in srgb, var(--djp-text) 12%, transparent);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, #ffffff 16%, transparent),
+    0 8px 24px color-mix(in srgb, #000000 22%, transparent);
+  /* guaranteed room below the bar: while it floats stuck at the
+     viewport bottom it must never cover the wellbeing panel, and at
+     full scroll it must settle below it (with the wellbeing section's
+     own bottom margin as the visible gap) */
+  margin-bottom: 96px;
   z-index: 4;
 }
 
@@ -3175,13 +3208,6 @@ body.djp-reduced-motion .djp-close-ritual-modal *::after {
   align-items: center;
   flex-wrap: wrap;
   gap: 18px;
-}
-
-.djp-day-summary__ring {
-  display: grid;
-  justify-items: center;
-  gap: 6px;
-  flex: 0 0 auto;
 }
 
 .djp-day-summary__ring-caption {
@@ -3566,7 +3592,9 @@ body.djp-reduced-motion .djp-close-ritual-modal *::after {
 .djp-text-card__head {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
+  gap: 12px;
+  /* breathing room between the controls row and the text field */
+  margin-bottom: 10px;
 }
 
 .djp-text-card__toggle {
@@ -3584,7 +3612,10 @@ body.djp-reduced-motion .djp-close-ritual-modal *::after {
   font-weight: 700;
   text-align: left;
   padding: 6px 8px;
-  margin: -2px -8px 0 -8px;
+  /* negative left keeps the optical alignment with the card padding;
+     the right side must not eat the head gap — Entry must not touch
+     the size/mode chips */
+  margin: -2px 0 0 -8px;
   border-radius: var(--djp-radius-sm);
   cursor: pointer;
 }
@@ -3734,7 +3765,7 @@ body.djp-reduced-motion .djp-close-ritual-modal *::after {
   border-radius: 2px;
   background: currentColor;
   transform-origin: bottom;
-  animation: djp-eq-bounce 0.9s var(--djp-ease) infinite;
+  animation: djp-eq-bounce var(--djp-duration-ambient) var(--djp-ease) infinite;
 }
 
 .djp-eq i:nth-child(1) {
@@ -3768,11 +3799,12 @@ body.djp-reduced-motion .djp-close-ritual-modal *::after {
   }
 }
 
-/* static indicator for reduced motion (setting or system preference) */
+/* static indicator for the plugin-side «is-static» toggle; the system
+   preference and the reduce-motion setting are handled by the token
+   overrides at the top of the file */
 
-.djp-eq.is-static i,
-body.djp-reduced-motion .djp-eq i {
-  animation: none !important;
+.djp-eq.is-static i {
+  animation: none;
 }
 
 /* audio: title + tags */
@@ -3961,17 +3993,32 @@ body.djp-reduced-motion .djp-eq i {
 
 .djp-screen-header {
   position: sticky;
-  top: 0;
+  /* .view-content (the scroll container) carries a 12px top padding and
+     Chromium pins sticky elements inside that padding — without the
+     negative offset a gap stays visible above the pinned panel. */
+  top: -12px;
   z-index: 30;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--djp-space-2, 8px);
-  margin: -10px -16px 10px;
-  padding: calc(6px + env(safe-area-inset-top, 0px)) 10px 6px;
-  background: var(--djp-surface);
-  border-bottom: 1px solid var(--djp-surface-3);
-  backdrop-filter: blur(8px);
+  /* bleed over the screen's own top padding (10px) AND the scroll
+     container's (12px), so the resting state hugs the edge too */
+  margin: -22px -16px 10px;
+  padding: calc(8px + env(safe-area-inset-top, 0px)) 10px 8px;
+  /* liquid glass, same family as the close bar: translucent gradient
+     over a saturated blur, inner highlight, soft drop */
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--djp-surface) 42%, transparent),
+    color-mix(in srgb, var(--djp-surface) 26%, transparent)
+  );
+  -webkit-backdrop-filter: blur(16px) saturate(1.6);
+  backdrop-filter: blur(16px) saturate(1.6);
+  border-bottom: 1px solid color-mix(in srgb, var(--djp-text) 10%, transparent);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, #ffffff 12%, transparent),
+    0 6px 20px color-mix(in srgb, #000000 18%, transparent);
 }
 
 .djp-screen-header__btn {
@@ -4031,53 +4078,19 @@ body.djp-reduced-motion .djp-eq i {
 }
 
 /* directional screen transitions: forward enters from the right,
-   back enters from the left — transform/opacity only */
-
-@keyframes djp-nav-enter-forward {
-  from {
-    opacity: 0;
-    transform: translateX(16px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
-@keyframes djp-nav-enter-back {
-  from {
-    opacity: 0;
-    transform: translateX(-16px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
+   back enters from the left — transform/opacity only. The keyframes are
+   declared once, in the "Iteration 3 feedback" section further down. */
 
 .view-content.djp-nav-enter-forward > .djp-root {
-  animation: djp-nav-enter-forward 200ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+  animation: djp-nav-enter-forward var(--djp-duration-nav) cubic-bezier(0.22, 0.61, 0.36, 1) both;
 }
 
 .view-content.djp-nav-enter-back > .djp-root {
-  animation: djp-nav-enter-back 200ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+  animation: djp-nav-enter-back var(--djp-duration-nav) cubic-bezier(0.22, 0.61, 0.36, 1) both;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .view-content.djp-nav-enter-forward > .djp-root,
-  .view-content.djp-nav-enter-back > .djp-root {
-    animation: none;
-  }
-}
-
-.djp-reduced-motion .view-content.djp-nav-enter-forward > .djp-root,
-.djp-reduced-motion.view-content.djp-nav-enter-forward > .djp-root,
-.djp-reduced-motion .view-content.djp-nav-enter-back > .djp-root,
-.djp-reduced-motion.view-content.djp-nav-enter-back > .djp-root,
-body.djp-reduced-motion .view-content.djp-nav-enter-forward > .djp-root,
-body.djp-reduced-motion .view-content.djp-nav-enter-back > .djp-root {
-  animation: none;
-}
+/* (Reduced motion needs no separate kill switch for these: the nav
+   durations are tokens, and the tokens collapse to 0.01ms.) */
 
 /* ══════════════════════════════════════════════════════════════════════
    Iteration 3 — gallery: tabs, photo feed, lightbox, year mosaic (3B)
@@ -4123,59 +4136,14 @@ body.djp-reduced-motion .view-content.djp-nav-enter-back > .djp-root {
   outline-offset: 2px;
 }
 
-/* ── masonry photo feed («Фото») ─────────────────────────────────────── */
-
-.djp-photo-feed-group {
-  margin-bottom: 18px;
-}
-
-.djp-photo-feed-date {
-  margin: 0 0 8px;
-  font-size: 13px;
-  font-weight: 800;
-  color: var(--text-muted);
-  text-transform: capitalize;
-}
-
-.djp-photo-tile {
-  position: relative;
-  display: block;
-  width: 100%;
-  min-width: 0;
-  margin: 0 0 8px;
-  padding: 0;
-  border: none;
-  border-radius: var(--djp-radius-xs);
-  overflow: hidden;
-  background: var(--djp-surface-2);
-  cursor: zoom-in;
-  break-inside: avoid;
-}
+/* ── masonry photo feed («Фото») ───────────────────────────────────────
+   The canonical tile/feed rules live in the "Iteration 3 feedback"
+   section further down (the earlier generation here was fully
+   superseded and removed); only the focus ring below has no successor. */
 
 .djp-photo-tile:focus-visible {
   outline: 2px solid var(--djp-accent);
   outline-offset: 2px;
-}
-
-/* placeholder with aspect ratio against layout jumps until loaded */
-.djp-photo-tile.is-placeholder {
-  aspect-ratio: 3 / 4;
-}
-
-.djp-photo-tile img {
-  display: block;
-  width: 100%;
-  height: auto;
-  min-width: 0;
-}
-
-.djp-photo-tile__missing {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  aspect-ratio: 3 / 4;
-  font-size: 22px;
-  opacity: 0.6;
 }
 
 /* ── fullscreen lightbox ─────────────────────────────────────────────── */
@@ -4198,7 +4166,7 @@ body.djp-reduced-motion .view-content.djp-nav-enter-back > .djp-root {
   max-width: 100vw;
   max-height: 100vh;
   padding: 0;
-  animation: djp-lightbox-in 160ms ease-out both;
+  animation: djp-lightbox-in var(--djp-duration-fast) ease-out both;
 }
 
 @keyframes djp-lightbox-in {
@@ -4910,13 +4878,8 @@ body.djp-reduced-motion .djp-day-summary.is-ignite,
   }
 }
 
-/* 2) flame: pedestal beside the ring, never over the percentage */
-
-.djp-day-summary__ring {
-  display: flex;
-  align-items: flex-end;
-  gap: 16px;
-}
+/* 2) flame: pedestal beside the ring, never over the percentage
+   (the ring itself is laid out by the final grid further down) */
 
 .djp-day-summary__flameslot {
   position: relative;
@@ -4937,7 +4900,7 @@ body.djp-reduced-motion .djp-day-summary.is-ignite,
 
 .djp-day-summary__ringwrap .djp-ring__dot,
 .djp-close-ritual__scene .djp-ring__dot {
-  transition-duration: 900ms;
+  transition-duration: var(--djp-duration-ambient);
 }
 
 .djp-day-summary.is-ignite {
@@ -5032,7 +4995,8 @@ body.djp-reduced-motion .djp-day-summary.is-ignite,
   overflow: hidden;
   background: var(--djp-surface-2);
   cursor: zoom-in;
-  break-inside: avoid;
+  /* break-inside is a leftover of the removed multicol layout and is a
+     no-op on the grid feed; Obsidian's style checks flag it. */
   transition: border-color var(--djp-duration) var(--djp-ease),
     box-shadow var(--djp-duration) var(--djp-ease);
 }
@@ -5104,8 +5068,8 @@ body.djp-reduced-motion .djp-day-summary.is-ignite,
     "caption caption";
   align-items: end;
   justify-items: center;
-  column-gap: 16px;
-  row-gap: 6px;
+  gap: 16px 6px;
+  flex: 0 0 auto;
 }
 
 .djp-day-summary__flameslot {
