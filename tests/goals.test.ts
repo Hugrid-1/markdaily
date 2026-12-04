@@ -1,12 +1,62 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import type { Goal } from "../src/types";
 import {
+  goalIsCompleted,
+  goalValueDisplay,
+  isTimeOfDayGoal,
   normalizeGoal,
   normalizeGoals,
   updateGoalFromDraft,
 } from "../src/goals/normalize";
 import { resolveGoalOn } from "../src/goals/revisions";
 import { todayIso } from "../src/utils/date";
+import { setTimeFormat } from "../src/utils/time";
+
+afterEach(() => {
+  setTimeFormat("24h");
+});
+
+describe("time check-off values", () => {
+  const wakeup = normalizeGoal({
+    id: "wakeup",
+    name: "Подъём",
+    type: "binary",
+    input: "time",
+    color: "#8b7cf6",
+  }) as Goal;
+
+  it("is recognised by the shared predicate", () => {
+    expect(isTimeOfDayGoal(wakeup)).toBe(true);
+    expect(
+      isTimeOfDayGoal({ type: "binary", input: "toggle" }),
+    ).toBe(false);
+    expect(isTimeOfDayGoal({ type: "tracker", input: "time" })).toBe(false);
+  });
+
+  it("counts only a real time of day as done", () => {
+    expect(goalIsCompleted(wakeup, "7:30")).toBe(true);
+    expect(goalIsCompleted(wakeup, "07:30")).toBe(true);
+    expect(goalIsCompleted(wakeup, "00:00")).toBe(true);
+    expect(goalIsCompleted(wakeup, "25:99")).toBe(false);
+    expect(goalIsCompleted(wakeup, "24:00")).toBe(false);
+    expect(goalIsCompleted(wakeup, null)).toBe(false);
+    expect(goalIsCompleted(wakeup, true)).toBe(false);
+  });
+
+  it("shows the time in the display format", () => {
+    expect(goalValueDisplay(wakeup, "19:30")).toBe("19:30");
+    expect(goalValueDisplay(wakeup, "7:05")).toBe("07:05");
+    expect(goalValueDisplay(wakeup, null)).toBe("—");
+
+    setTimeFormat("12h");
+    expect(goalValueDisplay(wakeup, "19:30")).toBe("7:30 PM");
+    expect(goalValueDisplay(wakeup, "7:05")).toBe("7:05 AM");
+  });
+
+  it("shows an invalid stored value untouched instead of hiding it", () => {
+    expect(goalValueDisplay(wakeup, "25:99")).toBe("25:99");
+  });
+});
 
 describe("goal configuration normalization", () => {
   it("repairs invalid values and preserves stable ids", () => {

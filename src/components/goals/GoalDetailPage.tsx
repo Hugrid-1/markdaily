@@ -10,7 +10,10 @@ import { ScreenHeader } from "../ui/ScreenHeader";
 import { openDjpModal } from "../ui/Modal";
 import { Button, Chip, EmptyState, IconButton, SectionTitle, Skeleton, StatusPill } from "../ui/Primitives";
 import { Heatmap, BarChart } from "../stats/ChartVisualizations";
+import { clockSummary } from "../../stats/calculate";
 import type { CalendarDay, ChartBucket, DailyPoint } from "../../stats/calculate";
+import { isTimeOfDayGoal } from "../../goals/normalize";
+import { formatClock } from "../../utils/time";
 import { openGoalEditor } from "./GoalsEditorModal";
 import type { Goal } from "../../types";
 
@@ -40,6 +43,24 @@ const DETAIL_PERIODS: Array<{ days: number | null; labelKey: TranslationKey }> =
   { days: 60, labelKey: "goalDetail.period60" },
   { days: null, labelKey: "goalDetail.periodAll" },
 ];
+
+/** The «итог» pill. Times of day do not add up: the time check-off shows
+    the mean over its recorded days instead of «всего 0 · дней 0». */
+function totalLine(goal: Goal, history: GoalHistory): string {
+  if (isTimeOfDayGoal(goal)) {
+    const clock = clockSummary(history.points);
+    return clock
+      ? t("goalDetail.clockLine", {
+          time: formatClock(clock.average),
+          days: clock.days,
+        })
+      : "—";
+  }
+  return t("goalDetail.totalLine", {
+    total: Math.round(history.total * 100) / 100,
+    days: history.days,
+  });
+}
 
 function MilestonesProgress({
   goal,
@@ -306,11 +327,7 @@ export function GoalDetailPage(): ReactNode {
         <StatusPill>
           {history ? t("goalDetail.bestStreak", { streak: history.longestStreak }) : "—"}
         </StatusPill>
-        <StatusPill>
-          {history
-            ? t("goalDetail.totalLine", { total: Math.round(history.total * 100) / 100, days: history.days })
-            : "—"}
-        </StatusPill>
+        <StatusPill>{history ? totalLine(goal, history) : "—"}</StatusPill>
         {progress?.overdueDays != null ? (
           <StatusPill tone="danger">
             {t("goalDetail.overdue", { days: progress.overdueDays })}
@@ -342,6 +359,7 @@ export function GoalDetailPage(): ReactNode {
                       buckets={history.monthly}
                       color={goal.color}
                       target={null}
+                      timeOfDay={isTimeOfDayGoal(goal)}
                     />
                   </div>
                 </>

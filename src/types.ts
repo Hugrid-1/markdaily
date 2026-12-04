@@ -2,6 +2,8 @@ export type GoalType = "binary" | "counter" | "tracker" | "goal";
 export type BinaryInput = "toggle" | "time";
 export type GoalStatus = "active" | "done" | "archived";
 export type TrackerFormat = "number" | "time" | "money" | "enum";
+/** How times of day are shown and entered. Values are always stored as 24-hour `HH:MM`. */
+export type TimeFormat = "24h" | "12h";
 
 export type GoalSchedule =
   | { kind: "daily" }
@@ -114,6 +116,8 @@ export interface ChartLayout {
 export interface JournalSettings {
   /** Interface language: auto follows the Obsidian app language. */
   language: "auto" | "ru" | "en";
+  /** Clock display format for times of day (24-hour or AM/PM). */
+  timeFormat: TimeFormat;
   /** Vault path to the day-note template; empty = no custom template. */
   dayTemplate: string;
   /** Generated sections (Медиа/Цели/Самочувствие) in the body of NEW day

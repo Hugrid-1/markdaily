@@ -13,6 +13,7 @@ import { Button, Chip, IconButton, SectionTitle } from "../ui/Primitives";
 import { openDjpModal } from "../ui/Modal";
 import { errorMessage } from "../../utils/errors";
 import { hexColor } from "../../utils/numbers";
+import { isTimeOfDayGoal } from "../../goals/normalize";
 
 import { t } from "../../i18n";
 interface ChartForm {
@@ -270,8 +271,8 @@ export function ChartEditorScreen({
             ] as const
           ).map(([aggregation, label]) => {
             const disabled =
-              selectedGoal?.type === "binary" &&
-              selectedGoal.input === "time" &&
+              selectedGoal !== null &&
+              isTimeOfDayGoal(selectedGoal) &&
               aggregation === "sum";
 
             return (

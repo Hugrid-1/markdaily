@@ -4,6 +4,7 @@ import type { Goal } from "../../types";
 import {
   heatmapDisplay,
   heatmapIntensity,
+  timeAxisMax,
   type CalendarDay,
   type ChartBucket,
 } from "../../stats/calculate";
@@ -12,6 +13,7 @@ import {
   weekSpan,
 } from "../../stats/heatmap-layout";
 import { diffInDays, formatShortDate } from "../../utils/date";
+import { formatClock } from "../../utils/time";
 import { startOfIsoWeek } from "../../goals/schedule";
 import { useElementSize } from "../../hooks/useElementSize";
 import { cn } from "../../utils/classnames";
@@ -34,18 +36,26 @@ function tickText(value: number): string {
   return String(Math.round(value * 10) / 10);
 }
 
-function YAxisTicks({ max }: { max: number }): ReactNode {
+function YAxisTicks({
+  max,
+  timeOfDay = false,
+}: {
+  max: number;
+  timeOfDay?: boolean;
+}): ReactNode {
   const half = max / 2;
+  const text = (value: number): string =>
+    timeOfDay ? formatClock(value) : tickText(value);
   return (
     <>
       <text className="djp-chart-y-label" x={4} y={PLOT_TOP + 3}>
-        {tickText(max)}
+        {text(max)}
       </text>
       <text className="djp-chart-y-label" x={4} y={(PLOT_TOP + PLOT_BOTTOM) / 2 + 3}>
-        {tickText(half)}
+        {text(half)}
       </text>
       <text className="djp-chart-y-label" x={4} y={PLOT_BOTTOM + 3}>
-        0
+        {text(0)}
       </text>
     </>
   );
@@ -232,6 +242,17 @@ interface SeriesProps {
   buckets: ChartBucket[];
   color: string;
   target: number | null;
+  /** The values are minutes from midnight (the time check-off): the axis
+      ends on a whole hour and is labelled with times, and a period without
+      a recorded time is a gap instead of a point at 00:00. */
+  timeOfDay?: boolean;
+}
+
+/** Top of the Y scale: the widest value, or the whole hour above it for a
+    time-of-day chart. */
+function axisMax(values: number[], target: number | null, timeOfDay: boolean): number {
+  const peak = Math.max(1, ...values, target ?? 0);
+  return timeOfDay ? timeAxisMax(peak) : peak;
 }
 
 interface LabelItem {
@@ -262,11 +283,15 @@ export function LineChart({
   buckets,
   color,
   target,
+  timeOfDay = false,
 }: SeriesProps): ReactNode {
   const [selected, setSelected] = useState<number | null>(null);
 
-  const values = buckets.map((bucket) => bucket.numeric);
-  const max = Math.max(1, ...values, target ?? 0);
+  const max = axisMax(
+    buckets.map((bucket) => bucket.numeric),
+    target,
+    timeOfDay,
+  );
 
   const xAt = (index: number): number =>
     buckets.length === 1
@@ -283,11 +308,37 @@ export function LineChart({
     index,
   }));
 
-  const path = points
-    .map((point, index) =>
-      index === 0 ? `M ${point.x} ${point.y}` : `L ${point.x} ${point.y}`,
-    )
-    .join(" ");
+  // One polyline per run of consecutive plotted points, each closing its
+  // own area, so a gap is really empty and the fill does not bridge it.
+  const segments: Array<{ line: string; area: string }> = [];
+  let run: typeof points = [];
+  const closeRun = (): void => {
+    const first = run[0];
+    const last = run[run.length - 1];
+    if (first && last) {
+      const line = run
+        .map((point, index) => `${index === 0 ? "M" : "L"} ${point.x} ${point.y}`)
+        .join(" ");
+      segments.push({
+        line,
+        area: `${line} L ${last.x} ${PLOT_BOTTOM} L ${first.x} ${PLOT_BOTTOM} Z`,
+      });
+    }
+    run = [];
+  };
+  for (const point of points) {
+    if (timeOfDay && point.bucket.filled === 0) {
+      closeRun();
+    } else {
+      run.push(point);
+    }
+  }
+  closeRun();
+
+  // A gap gets no point: its «—» would sit on the zero line.
+  const plotted = points.filter(
+    (point) => !timeOfDay || point.bucket.filled > 0,
+  );
 
   const targetY = target === null ? null : yAt(target);
   const labels = buildLabels(buckets);
@@ -334,26 +385,32 @@ export function LineChart({
         />
       ) : null}
 
-      <YAxisTicks max={max} />
+      <YAxisTicks max={max} timeOfDay={timeOfDay} />
 
-      <path
-        d={`${path} L ${points.at(-1)?.x ?? PLOT_LEFT} ${PLOT_BOTTOM} L ${points[0]?.x ?? PLOT_LEFT} ${PLOT_BOTTOM} Z`}
-        fill={color}
-        opacity="0.13"
-        className="djp-linepath"
-      />
+      {segments.map((segment, index) => (
+        <path
+          key={`area-${index}`}
+          d={segment.area}
+          fill={color}
+          opacity="0.13"
+          className="djp-linepath"
+        />
+      ))}
 
-      <path
-        d={path}
-        stroke={color}
-        strokeWidth="2.5"
-        fill="none"
-        strokeLinejoin="round"
-        strokeLinecap="round"
-        className="djp-linepath"
-      />
+      {segments.map((segment, index) => (
+        <path
+          key={`line-${index}`}
+          d={segment.line}
+          stroke={color}
+          strokeWidth="2.5"
+          fill="none"
+          strokeLinejoin="round"
+          strokeLinecap="round"
+          className="djp-linepath"
+        />
+      ))}
 
-      {points.map((point) => {
+      {plotted.map((point) => {
         const isActive = selected === point.index;
 
         return (
@@ -361,7 +418,7 @@ export function LineChart({
             key={point.bucket.key}
             cx={point.x}
             cy={point.y}
-            r={isActive ? 5.5 : points.length === 1 ? 5 : 3.5}
+            r={isActive ? 5.5 : plotted.length === 1 ? 5 : 3.5}
             fill={color}
             stroke="var(--djp-surface)"
             strokeWidth="2"
@@ -421,10 +478,15 @@ export function BarChart({
   buckets,
   color,
   target,
+  timeOfDay = false,
 }: SeriesProps): ReactNode {
   const [selected, setSelected] = useState<number | null>(null);
 
-  const max = Math.max(1, ...buckets.map((bucket) => bucket.numeric), target ?? 0);
+  const max = axisMax(
+    buckets.map((bucket) => bucket.numeric),
+    target,
+    timeOfDay,
+  );
   const gap = buckets.length > 18 ? 2 : 5;
   const plotWidth = PLOT_RIGHT - PLOT_LEFT;
   const totalGap = gap * (buckets.length + 1);
@@ -465,9 +527,13 @@ export function BarChart({
         />
       ) : null}
 
-      <YAxisTicks max={max} />
+      <YAxisTicks max={max} timeOfDay={timeOfDay} />
 
       {buckets.map((bucket, index) => {
+        // A period without a recorded time has no bar, not a stub.
+        if (timeOfDay && bucket.filled === 0) {
+          return null;
+        }
         const height = Math.max(2, (bucket.numeric / max) * (PLOT_BOTTOM - PLOT_TOP));
         const x = PLOT_LEFT + gap + index * (width + gap);
         const isActive = selected === index;

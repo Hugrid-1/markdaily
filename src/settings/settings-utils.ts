@@ -4,6 +4,7 @@ import type {
   EditorMode,
   EditorSize,
   JournalSettings,
+  TimeFormat,
 } from "../types";
 import { isValidVaultFolder, normalizeFolder } from "../utils/paths";
 import { hexColor } from "../utils/numbers";
@@ -24,6 +25,10 @@ function languageFor(value: unknown): JournalSettings["language"] {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function timeFormatFor(value: unknown): TimeFormat {
+  return value === "12h" ? "12h" : DEFAULT_SETTINGS.timeFormat;
 }
 
 function editorSizeFor(value: unknown): EditorSize {
@@ -91,6 +96,7 @@ export function validateSettings(raw: unknown): JournalSettings {
         ? source.reduceMotion
         : DEFAULT_SETTINGS.reduceMotion,
     language: languageFor(source.language),
+    timeFormat: timeFormatFor(source.timeFormat),
     dayTemplate: dayTemplateFor(source.dayTemplate),
     readableNotes: source.readableNotes !== false,
     editorSize: editorSizeFor(source.editorSize),

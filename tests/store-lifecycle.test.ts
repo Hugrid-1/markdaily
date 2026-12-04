@@ -1,11 +1,19 @@
 // Store lifecycle on an in-memory fake vault: the persistence, race and
 // error-path behaviors the pure-logic suite cannot cover.
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AppStore } from "../src/data/store";
+import type { Chart } from "../src/types";
 import { SCHEMA_VERSION } from "../src/constants";
 import { todayIso } from "../src/utils/date";
+import { clockSummary } from "../src/stats/calculate";
+import { formatClock, getTimeFormat, setTimeFormat } from "../src/utils/time";
+import { t } from "../src/i18n";
 import type { GoalDraft } from "../src/goals/normalize";
 import { createTestApp, FakeVault, notices, TFile } from "./mocks/obsidian";
+
+afterEach(() => {
+  setTimeFormat("24h");
+});
 
 export const GOALS_TEMPLATE = `---
 djp_version: ${SCHEMA_VERSION}
@@ -46,13 +54,14 @@ export interface StoreHarness {
 export function createHarness(
   initialFiles: Record<string, string> = {},
   existing?: FakeVault,
+  rawSettings: unknown = {},
 ): StoreHarness {
   const vault = existing ?? new FakeVault(initialFiles);
   const app = createTestApp(vault);
   let persisted: unknown = null;
   const store = new AppStore({
     app,
-    rawSettings: {},
+    rawSettings,
     persistSettings: async (settings) => {
       persisted = settings;
     },
@@ -475,6 +484,254 @@ djp_meta:
     expect(store.getSnapshot().day?.data?.body).toContain(
       "Текст с другого устройства",
     );
+    store.dispose();
+  });
+});
+
+describe("time format preference", () => {
+  it("is persisted, pushed to pure modules and expires cached displays once", async () => {
+    const { store, getPersisted } = createHarness({
+      "Journal/config/goals.md": GOALS_TEMPLATE,
+      "Journal/config/stats.md": STATS_TEMPLATE,
+    });
+    await store.initialize();
+    await settle();
+    expect(getTimeFormat()).toBe("24h");
+
+    const versionBefore = store.getSnapshot().statsVersion;
+    await store.saveUiPreferences({ timeFormat: "12h" });
+
+    expect(store.getSnapshot().settings.timeFormat).toBe("12h");
+    expect(getTimeFormat()).toBe("12h");
+    expect(getPersisted()).toMatchObject({ timeFormat: "12h" });
+    // Cached chart/detail data carries ready-made time strings.
+    expect(store.getSnapshot().statsVersion).toBe(versionBefore + 1);
+
+    // Saving the same value again is a no-op for the caches.
+    await store.saveUiPreferences({ timeFormat: "12h" });
+    expect(store.getSnapshot().statsVersion).toBe(versionBefore + 1);
+
+    // Other UI preferences do not touch the format.
+    await store.saveUiPreferences({ editorMode: "preview" });
+    expect(getTimeFormat()).toBe("12h");
+    store.dispose();
+  });
+
+  it("survives a restart: a new store reads the saved format", async () => {
+    createHarness({}, undefined, { timeFormat: "12h" });
+    expect(getTimeFormat()).toBe("12h");
+
+    createHarness({}, undefined, { timeFormat: "bananas" });
+    expect(getTimeFormat()).toBe("24h");
+  });
+});
+
+describe("time check-off history", () => {
+  const wakeupGoals = `---
+djp_version: ${SCHEMA_VERSION}
+djp_goals:
+  - id: wakeup
+    name: Подъём
+    type: binary
+    input: time
+    target:
+    step:
+    unit: ""
+    icon: "⏰"
+    color: "#8b7cf6"
+    note: ""
+    status: active
+    schedule:
+      kind: daily
+    format: number
+    enumValues: []
+    currency: ""
+    deadline:
+    start: 2026-01-01
+    revisions:
+      - from:
+        target:
+        schedule:
+          kind: daily
+    milestones: []
+    system: false
+    createdAt: 2026-01-01T00:00:00.000Z
+    updatedAt: 2026-01-01T00:00:00.000Z
+---
+
+# Цели
+`;
+
+  const timeDay = (date: string, time: string): string =>
+    `---\ndjp_version: ${SCHEMA_VERSION}\ndjp_date: ${date}\ndjp_goals:\n  wakeup: "${time}"\ndjp_meta:\n  createdAt: ${date}T00:00:00.000Z\n  updatedAt: ${date}T00:00:00.000Z\n---\n\nдень\n`;
+
+  const createWakeupHarness = (): StoreHarness =>
+    createHarness({
+      "Journal/config/goals.md": wakeupGoals,
+      "Journal/config/stats.md": STATS_TEMPLATE,
+      "Journal/2026/01/2026-01-15.md": timeDay("2026-01-15", "07:00"),
+      "Journal/2026/01/2026-01-20.md": timeDay("2026-01-20", "08:00"),
+      "Journal/2026/02/2026-02-03.md": timeDay("2026-02-03", "06:45"),
+    });
+
+  it("labels the monthly bars with each month's mean time, not «Пропущено»", async () => {
+    const { store } = createWakeupHarness();
+    await store.initialize();
+    await settle();
+
+    const history = await store.goalHistory("wakeup", null);
+    expect(history).not.toBeNull();
+    const byKey = new Map((history?.monthly ?? []).map((bucket) => [bucket.key, bucket]));
+
+    expect(byKey.get("2026-01")).toMatchObject({ display: "07:30", numeric: 450, filled: 2 });
+    expect(byKey.get("2026-02")).toMatchObject({ display: "06:45", numeric: 405, filled: 1 });
+    // Months without a record are «—», never «Пропущено».
+    expect(byKey.get("2026-03")?.display).toBe("—");
+    expect((history?.monthly ?? []).some((bucket) => bucket.display === "Пропущено")).toBe(false);
+    store.dispose();
+  });
+
+  it("feeds the «итог» line from the recorded points where the numeric total is empty", async () => {
+    const { store } = createWakeupHarness();
+    await store.initialize();
+    await settle();
+
+    // The progress total counts numeric values only, so a time check-off
+    // stays at zero — which used to read «всего 0 · дней 0» over three
+    // recorded days. The page summarises the recorded points instead.
+    const progress = await store.goalProgress("wakeup");
+    expect([progress.total, progress.days]).toEqual([0, 0]);
+
+    const history = await store.goalHistory("wakeup", null);
+    const summary = clockSummary(history?.points ?? []);
+    expect(summary).toEqual({ average: 435, days: 3 });
+    expect(
+      t("goalDetail.clockLine", {
+        time: formatClock(summary?.average ?? -1),
+        days: summary?.days ?? 0,
+      }),
+    ).toBe("в среднем 07:15 · дней 3");
+    store.dispose();
+  });
+});
+
+describe("statistics follow a value edit", () => {
+  const dayPath = (date: string): string =>
+    `Journal/${date.slice(0, 4)}/${date.slice(5, 7)}/${date}.md`;
+
+  const historyChart = async (store: AppStore): Promise<Chart> =>
+    store.createChart({
+      goalId: "g1",
+      title: "История",
+      type: "line",
+      period: "all",
+      periodDays: 30,
+      aggregation: "sum",
+      color: "",
+    });
+
+  const minimalDay = (date: string): string =>
+    `---\ndjp_version: ${SCHEMA_VERSION}\ndjp_date: ${date}\ndjp_goals: {}\ndjp_meta:\n  createdAt: ${date}T00:00:00.000Z\n  updatedAt: ${date}T00:00:00.000Z\n---\n\nдень\n`;
+
+  it("expires computed charts when a day value changes", async () => {
+    const today = todayIso();
+    // The note already exists, as it does for every edit after the first
+    // one: the save is then a modify of the plugin's own file, which the
+    // vault handlers ignore — nothing but the save itself can expire the
+    // computed charts.
+    const { store } = createHarness({
+      "Journal/config/goals.md": GOALS_TEMPLATE,
+      "Journal/config/stats.md": STATS_TEMPLATE,
+      [dayPath(today)]: minimalDay(today),
+    });
+    await store.initialize();
+    await settle();
+    const chart = await historyChart(store);
+    await store.selectDate(today);
+    await settle();
+
+    // Computed before the edit: this result is what a later visit would
+    // otherwise be served from the chart cache.
+    const before = await store.calculateChart(chart);
+    const version = store.getSnapshot().statsVersion;
+
+    await store.setGoalValue(today, "g1", 3);
+    await settle();
+
+    const after = await store.calculateChart(chart);
+    expect(after?.summary.totalNumeric).toBe(
+      (before?.summary.totalNumeric ?? 0) + 3,
+    );
+    expect(store.getSnapshot().statsVersion).toBe(version + 1);
+
+    // A body-only save changes nothing the statistics read.
+    const settledVersion = store.getSnapshot().statsVersion;
+    await store.saveText("Текст дня");
+    await settle();
+    expect(store.getSnapshot().statsVersion).toBe(settledVersion);
+    store.dispose();
+  });
+
+  it("gives the charts their previous values back after a failed mutation", async () => {
+    const date = "2026-01-15";
+    const { store, vault } = createHarness({
+      "Journal/config/goals.md": GOALS_TEMPLATE,
+      "Journal/config/stats.md": STATS_TEMPLATE,
+      [dayPath(date)]: `---\ndjp_version: ${SCHEMA_VERSION}\ndjp_date: ${date}\ndjp_goals:\n  g1: 1\n---\n\nдень\n`,
+    });
+    await store.initialize();
+    await settle();
+    const chart = await historyChart(store);
+    await store.selectDate(date);
+    await settle();
+
+    const before = await store.calculateChart(chart);
+    const version = store.getSnapshot().statsVersion;
+
+    // Corrupt the note the way a mid-sync write would: the save fails and
+    // the optimistic value is rolled back.
+    vault.putFile(dayPath(date), "---\ndjp_goals: [unclosed\n---\nbroken\n");
+    await expect(store.setGoalValue(date, "g1", 5)).rejects.toThrow();
+    await settle();
+    expect(store.getSnapshot().day?.data?.goals.g1).toBe(1);
+
+    // A chart asked for during the failed save saw the optimistic value;
+    // the rollback has to expire it again.
+    const after = await store.calculateChart(chart);
+    expect(after?.summary.totalNumeric).toBe(before?.summary.totalNumeric);
+    expect(store.getSnapshot().statsVersion).toBe(version + 2);
+    store.dispose();
+  });
+
+  it("keeps an unsaved value out of the statistics when another day was opened meanwhile", async () => {
+    const date = "2026-01-15";
+    const other = "2026-01-16";
+    const { store, vault } = createHarness({
+      "Journal/config/goals.md": GOALS_TEMPLATE,
+      "Journal/config/stats.md": STATS_TEMPLATE,
+      [dayPath(date)]: `---\ndjp_version: ${SCHEMA_VERSION}\ndjp_date: ${date}\ndjp_goals:\n  g1: 1\n---\n\nдень\n`,
+      [dayPath(other)]: `---\ndjp_version: ${SCHEMA_VERSION}\ndjp_date: ${other}\ndjp_goals: {}\n---\n\nдругой день\n`,
+    });
+    await store.initialize();
+    await settle();
+    const chart = await historyChart(store);
+    await store.selectDate(date);
+    await settle();
+    const before = await store.calculateChart(chart);
+
+    vault.putFile(dayPath(date), "---\ndjp_goals: [unclosed\n---\nbroken\n");
+    const pending = store.setGoalValue(date, "g1", 5);
+    await store.selectDate(other);
+    await settle();
+    await expect(pending).rejects.toThrow();
+
+    // The other day inherits neither the failure…
+    expect(store.getSnapshot().day?.date).toBe(other);
+    expect(store.getSnapshot().day?.status).toBe("ready");
+
+    // …and the statistics do not keep the value that was never saved.
+    const after = await store.calculateChart(chart);
+    expect(after?.summary.totalNumeric).toBe(before?.summary.totalNumeric);
     store.dispose();
   });
 });

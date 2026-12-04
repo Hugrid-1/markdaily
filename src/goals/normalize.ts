@@ -14,6 +14,7 @@ import { compareLocale, intlLocale, t } from "../i18n";
 import { createGoalId, isValidGoalId } from "../utils/id";
 import { hexColor, isFiniteNumber } from "../utils/numbers";
 import { todayIso } from "../utils/date";
+import { formatClockValue, parseTime } from "../utils/time";
 
 const TYPES = new Set<GoalType>(["binary", "counter", "tracker", "goal"]);
 const BINARY_INPUTS = new Set<BinaryInput>(["toggle", "time"]);
@@ -596,6 +597,11 @@ export function updateGoalFromDraft(
   ) ?? original;
 }
 
+/** A check-off that records the time of day it happened («Отметка · время»). */
+export function isTimeOfDayGoal(goal: Pick<Goal, "type" | "input">): boolean {
+  return goal.type === "binary" && goal.input === "time";
+}
+
 export function goalValueDisplay(goal: Goal, value: GoalValue | null | undefined): string {
   if (value === undefined || value === null) {
     return "—";
@@ -603,7 +609,7 @@ export function goalValueDisplay(goal: Goal, value: GoalValue | null | undefined
 
   if (goal.type === "binary") {
     if (goal.input === "time" && typeof value === "string") {
-      return value;
+      return formatClockValue(value);
     }
     return value === true ? t("goals.value.done") : t("goals.value.skipped");
   }
@@ -652,9 +658,8 @@ export function goalIsCompleted(goal: Goal, value: GoalValue | null | undefined)
   }
 
   if (goal.type === "binary") {
-    return goal.input === "time"
-      ? typeof value === "string" && /^\d{1,2}:\d{2}$/.test(value)
-      : value === true;
+    // A time is only complete when it is a real time of day (00:00–23:59).
+    return goal.input === "time" ? parseTime(value) !== null : value === true;
   }
 
   if (goal.type === "tracker" && goal.format === "enum") {

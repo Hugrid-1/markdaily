@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import type { DayData, Goal } from "../../types";
-import { intlLocale } from "../../i18n";
 import { dayCompletion } from "../../goals/day-completion";
+import { clockLabelFromDate } from "../../utils/time";
 import { Button } from "../ui/Primitives";
 import { ProgressRing } from "../ui/ProgressRing";
 import { energyFace, moodFace } from "./day-faces";
@@ -154,12 +154,10 @@ export function DaySummary({
   const planned = completion.planned;
 
   const closedAt = data.closedAt ? new Date(data.closedAt) : null;
+  // Wall-clock time in the plugin's time format, not the OS locale format.
   const closedLabel =
     closedAt && !Number.isNaN(closedAt.getTime())
-      ? closedAt.toLocaleTimeString(intlLocale(), {
-          hour: "2-digit",
-          minute: "2-digit",
-        })
+      ? clockLabelFromDate(closedAt)
       : "";
 
   return (

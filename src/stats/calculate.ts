@@ -1,6 +1,7 @@
 import {
   goalIsCompleted,
   goalValueDisplay,
+  isTimeOfDayGoal,
 } from "../goals/normalize";
 import { resolveGoalOn } from "../goals/revisions";
 import {
@@ -23,7 +24,7 @@ import {
   plural,
 } from "../utils/date";
 import { formatNumber, isFiniteNumber, safeNumber } from "../utils/numbers";
-import { minutesToTime, parseTime } from "../utils/time";
+import { formatClock, parseTime } from "../utils/time";
 import { forms, t } from "../i18n";
 import { weekdayArrays } from "../utils/date";
 
@@ -80,6 +81,9 @@ export interface ChartBucket {
   points: DailyPoint[];
   completed: number;
   total: number;
+  /** Points the chart can plot: a recorded time for the time check-off,
+   * any recorded value otherwise. A time-of-day chart leaves 0 as a gap. */
+  filled: number;
   numeric: number;
   display: string;
 }
@@ -92,16 +96,18 @@ export interface ChartSummary {
   totalDisplay: string;
   bestDayLabel: string;
   bestValueDisplay: string;
-  /** Numeric totals behind the delta chips (see delta.ts). */
+  /** Numeric totals behind the delta chips (see delta.ts). The average is
+      null for a time check-off without a single recorded time: there is
+      nothing to compare against, least of all against 00:00. */
   totalNumeric: number;
-  averageNumeric: number;
+  averageNumeric: number | null;
 }
 
 /** Same-length window right before the chart window, for delta display. */
 export interface ChartPrevious {
   completionPercent: number;
   totalNumeric: number;
-  averageNumeric: number;
+  averageNumeric: number | null;
 }
 
 /** A calendar day inside a chart window, whether or not it is a plot point. */
@@ -138,7 +144,7 @@ function numericGoalValue(goal: Goal, value: GoalValue | null): number {
     return 0;
   }
 
-  if (goal.type === "binary" && goal.input === "time") {
+  if (isTimeOfDayGoal(goal)) {
     return parseTime(value)?.totalMinutes ?? 0;
   }
 
@@ -175,8 +181,7 @@ export function sanitizeAggregation(
   aggregation: ChartAggregation,
 ): { aggregation: ChartAggregation; warning: string | null } {
   const isTimeLike =
-    (goal.type === "binary" && goal.input === "time") ||
-    (goal.type === "tracker" && goal.format === "enum");
+    isTimeOfDayGoal(goal) || (goal.type === "tracker" && goal.format === "enum");
 
   if (isTimeLike && aggregation === "sum") {
     return {
@@ -192,11 +197,15 @@ function numericDisplay(
   goal: Goal,
   aggregation: ChartAggregation,
   numeric: number,
+  filled: number,
 ): string {
-  if (goal.type === "binary" && goal.input === "time") {
-    return aggregation === "max" || aggregation === "avg"
-      ? minutesToTime(numeric)
-      : goalValueDisplay(goal, numeric);
+  if (isTimeOfDayGoal(goal)) {
+    // «Подряд» stays a count of days; a period without a recorded time
+    // has no time to show.
+    if (aggregation === "streak") {
+      return `${numeric} ${plural(numeric, forms("plural.day"))}`;
+    }
+    return filled > 0 ? formatClock(numeric) : "—";
   }
 
   if (goal.type === "binary") {
@@ -428,9 +437,21 @@ export function makeBuckets(
 
     const completed = bucketPoints.filter((point) => point.completed).length;
     const total = bucketPoints.length;
+    // An invalid time («25:99») is a recorded value the chart cannot plot.
+    const filled = isTimeOfDayGoal(goal)
+      ? completed
+      : bucketPoints.filter((point) => point.raw !== null).length;
     let numeric = 0;
 
-    if (aggregation === "sum") {
+    if (isTimeOfDayGoal(goal) && aggregation !== "streak" && filled > 0) {
+      // Minutes of the day do not add up: the period is the mean (also for
+      // a direct «сумма» call) or the latest of its recorded times.
+      const recorded = bucketPoints.filter((point) => point.completed);
+      numeric =
+        aggregation === "max"
+          ? Math.max(...recorded.map((point) => point.numeric))
+          : recorded.reduce((sum, point) => sum + point.numeric, 0) / filled;
+    } else if (aggregation === "sum") {
       numeric = bucketPoints.reduce((sum, point) => sum + point.numeric, 0);
     } else if (aggregation === "avg") {
       if (goal.type === "binary") {
@@ -462,10 +483,37 @@ export function makeBuckets(
       points: bucketPoints,
       completed,
       total,
+      filled,
       numeric,
-      display: numericDisplay(goal, aggregation, numeric),
+      display: numericDisplay(goal, aggregation, numeric, filled),
     };
   }).filter((bucket): bucket is ChartBucket => bucket !== null);
+}
+
+/** Top of the Y axis for a time-of-day chart: the whole hour above the
+    latest time, at least one hour so an empty chart keeps a scale, and
+    never past the end of the day. */
+export function timeAxisMax(minutes: number): number {
+  if (!Number.isFinite(minutes) || minutes <= 0) {
+    return 60;
+  }
+  return Math.min(1_440, Math.ceil(minutes / 60) * 60);
+}
+
+/** Mean time over the days with a recorded time — the «итог» line of the
+    time check-off, where a sum of times of day would mean nothing.
+    Null without a single recorded time. */
+export function clockSummary(
+  points: DailyPoint[],
+): { average: number; days: number } | null {
+  const recorded = points.filter((point) => point.completed);
+  if (recorded.length === 0) {
+    return null;
+  }
+  return {
+    average: recorded.reduce((sum, point) => sum + point.numeric, 0) / recorded.length,
+    days: recorded.length,
+  };
 }
 
 function bestCompletedDay(
@@ -477,7 +525,7 @@ function bestCompletedDay(
     return null;
   }
 
-  if (goal.type === "binary" && goal.input === "time") {
+  if (isTimeOfDayGoal(goal)) {
     return completed.reduce((best, point) =>
       point.numeric < best.numeric ? point : best,
     );
@@ -497,18 +545,18 @@ function totalOf(goal: Goal, daily: DailyPoint[]): number {
   return daily.reduce((sum, point) => sum + point.numeric, 0);
 }
 
-/** Numeric average behind the «среднее» chip, matching averageDisplay. */
-function averageOf(goal: Goal, daily: DailyPoint[]): number {
-  if (daily.length === 0) {
-    return 0;
+/** Numeric average behind the «среднее» chip, matching averageDisplay. For
+    the time check-off it is null without a single recorded time. */
+function averageOf(goal: Goal, daily: DailyPoint[]): number | null {
+  if (isTimeOfDayGoal(goal)) {
+    const completed = daily.filter((point) => point.completed);
+    return completed.length === 0
+      ? null
+      : completed.reduce((sum, point) => sum + point.numeric, 0) / completed.length;
   }
 
-  if (goal.type === "binary" && goal.input === "time") {
-    const completed = daily.filter((point) => point.completed);
-    return (
-      completed.reduce((sum, point) => sum + point.numeric, 0) /
-      Math.max(1, completed.length)
-    );
+  if (daily.length === 0) {
+    return 0;
   }
 
   if (goal.type === "binary") {
@@ -592,16 +640,18 @@ export function calculateChart(
   let averageDisplay = "—";
 
   if (daily.length > 0) {
-    if (goal.type === "binary" && goal.input === "time") {
-      averageDisplay = minutesToTime(averageNumeric);
+    if (isTimeOfDayGoal(goal)) {
+      // The mean exists only over days with a recorded time.
+      averageDisplay =
+        averageNumeric === null ? "—" : formatClock(averageNumeric);
     } else if (goal.type === "binary") {
       averageDisplay = `${Math.round(
         (completedCount / Math.max(1, daily.length)) * 100,
       )}%`;
     } else {
       averageDisplay = goal.unit
-        ? `${formatNumber(averageNumeric)} ${goal.unit}`
-        : formatNumber(averageNumeric);
+        ? `${formatNumber(averageNumeric ?? 0)} ${goal.unit}`
+        : formatNumber(averageNumeric ?? 0);
     }
   }
 

@@ -43,6 +43,11 @@ export const en: Record<TranslationKey, string> = {
   "settings.language.desc":
     "Switches screens, modals, settings and commands immediately, without a restart.",
   "settings.language.auto": "Match app language",
+  "settings.timeFormat.name": "Time format",
+  "settings.timeFormat.desc":
+    "How times of day are shown: time check-offs, the day summary, charts and readable notes. Notes always store time in 24-hour form.",
+  "settings.timeFormat.24h": "24-hour",
+  "settings.timeFormat.12h": "AM / PM",
   "settings.journalFolder.name": "Journal folder",
   "settings.journalFolder.desc":
     "Notes are created as Journal/YYYY/MM/YYYY-MM-DD.md. Changing the path does not move existing files.",
@@ -241,6 +246,7 @@ export const en: Record<TranslationKey, string> = {
   "goalDetail.streak": "streak {streak}",
   "goalDetail.bestStreak": "best streak {streak}",
   "goalDetail.totalLine": "total {total} · {days} days",
+  "goalDetail.clockLine": "on average {time} · {days} days",
   "goalDetail.overdue": "overdue by {days} d",
   "goalDetail.projection": "projection: {date}",
   "goalDetail.heatmapTitle": "Heatmap",
@@ -737,6 +743,11 @@ export const en: Record<TranslationKey, string> = {
   "settings.dayTemplate.desc": "Vault path to a template note for new days. Placeholders: {{date}}, {{weekday}}, {{month}}, {{year}}, {{time}}, {{date:YYYY-MM-DD}}. Empty — uses the Daily Notes core plugin template when enabled.",
   "settings.dayTemplate.placeholder": "Templates/Day",
   "repo.createFailedUnregistered": "Failed to create the day note: the file was not registered with the vault",
+  "timePicker.partOfDay": "Part of the day",
+  "timePicker.now": "Now",
+  "timePicker.inputMode": "Type the time",
+  "timePicker.dialMode": "Back to the dial",
+  "timePicker.dialAria": "Dial: {step}",
   // __EN_DICT_END__
 };
 

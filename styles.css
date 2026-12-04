@@ -213,6 +213,11 @@ body.theme-light {
   color: var(--djp-on-accent);
 }
 
+.djp-chip--danger.djp-chip--danger {
+  background: var(--djp-danger-soft);
+  color: var(--djp-danger);
+}
+
 .djp-chip:active:not(:disabled) {
   transform: scale(0.94);
 }
@@ -259,12 +264,15 @@ body.theme-light {
 .djp-text-card__toggle:focus-visible,
 .djp-live-block:focus-visible,
 .djp-textarea:focus-visible,
+.djp-clock__label:focus-visible,
+.djp-clock__part:focus-visible,
 .djp-input:focus-visible {
   outline: 2px solid var(--djp-accent);
   outline-offset: 2px;
 }
 
 .djp-textarea:focus-visible,
+.djp-clock__input:focus-visible,
 .djp-input:focus-visible {
   box-shadow: 0 0 0 1px var(--djp-accent), 0 0 0 4px var(--djp-accent-soft);
   outline-offset: 0;
@@ -309,6 +317,11 @@ body.theme-light {
   .djp-chip:hover:not(:disabled):not(.is-active) {
     background: var(--djp-surface-2);
     color: var(--djp-text);
+  }
+
+  .djp-chip--danger:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--djp-danger) 30%, transparent);
+    color: var(--djp-danger);
   }
 
   .djp-step:hover:not(:disabled):not(.djp-step--primary),
@@ -1047,6 +1060,17 @@ body.theme-light {
   animation: djp-pop var(--djp-duration) var(--djp-spring);
 }
 
+/* Time check-off: the label is a clock time («07:00» / «7:00 AM»), so the
+   button grows with its text instead of the fixed 44×44 check square. */
+.djp-check.djp-check--time {
+  width: auto;
+  min-width: 44px;
+  padding: 0 10px;
+  font-size: var(--djp-fs-md);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .djp-goal-value {
   min-width: 58px;
   text-align: center;
@@ -1150,7 +1174,7 @@ body.theme-light {
 .djp-chart-editor,
 .djp-goals-list,
 .djp-action-panel,
-.djp-time-panel,
+.djp-clock,
 .djp-confirm {
   padding: 4px 2px 8px;
 }
@@ -1198,8 +1222,7 @@ body.theme-light {
 }
 
 .djp-input,
-.djp-textarea,
-.djp-time-input {
+.djp-textarea {
   width: 100%;
   min-height: 46px;
   padding: 11px 12px;
@@ -1371,21 +1394,274 @@ body.theme-light {
 }
 
 .djp-action-panel,
-.djp-time-panel,
+.djp-clock,
 .djp-confirm {
   display: grid;
   gap: 10px;
 }
 
-.djp-time-actions,
+.djp-clock__actions,
 .djp-confirm__actions {
   display: flex;
   gap: 10px;
 }
 
-.djp-time-actions .djp-button,
+.djp-clock__actions .djp-button,
 .djp-confirm__actions .djp-button {
   flex: 1;
+}
+
+/* ── clock picker (time check-off) ─────────────────────────────────────
+   One ring of twelve real buttons over a dial disc. The hand and the
+   selection move on transform/opacity through the duration variables, so
+   «Меньше движения» needs no extra rules here. Every target is ≥ 44 px. */
+
+/* A narrow column in the middle of the wide modal (as the calendar), so the
+   half toggle and the keyboard button stay close to the dial. The track may
+   not grow past the column: long labels then overflow visibly instead of
+   pushing the rows out of the modal. */
+.djp-clock {
+  width: min(360px, 100%);
+  margin: 0 auto;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+}
+
+.djp-clock__top {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--djp-sp-2);
+}
+
+.djp-clock__halves {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.djp-clock__tablo {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  min-height: 76px;
+  padding-top: var(--djp-sp-1);
+  font-variant-numeric: tabular-nums;
+}
+
+.djp-clock__part.djp-clock__part {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  min-width: 72px;
+  min-height: 56px;
+  padding: 2px 8px 4px;
+  border: 0;
+  box-shadow: none;
+  border-radius: var(--djp-radius-md);
+  background: transparent;
+  color: var(--djp-text-faint);
+  font-family: inherit;
+  cursor: pointer;
+  transition:
+    background var(--djp-duration-fast),
+    color var(--djp-duration-fast),
+    transform var(--djp-duration-fast) var(--djp-spring);
+}
+
+.djp-clock__part.djp-clock__part.is-active {
+  background: var(--djp-accent-soft);
+  color: var(--djp-accent);
+}
+
+.djp-clock__part:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+/* The typed fields keep the tablo's shape; a wider gap leaves room for the
+   focus ring without it touching the caption. */
+.djp-clock__part.djp-clock__part--field {
+  cursor: text;
+  gap: 6px;
+}
+
+.djp-clock__digits {
+  font-size: var(--djp-fs-3xl);
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.djp-clock__caption {
+  font-size: var(--djp-fs-xs);
+  font-weight: 600;
+}
+
+.djp-clock__colon {
+  padding-top: 2px;
+  font-size: var(--djp-fs-3xl);
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--djp-text-faint);
+}
+
+.djp-clock__period {
+  align-self: center;
+  margin-left: 6px;
+  padding: 4px 10px;
+  border-radius: var(--djp-radius-full);
+  background: var(--djp-accent-soft);
+  color: var(--djp-accent);
+  font-size: var(--djp-fs-sm);
+  font-weight: 700;
+}
+
+/* The typed-time fields keep the tablo's shape. */
+.djp-clock__input.djp-clock__input {
+  width: 72px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-bottom: 2px solid var(--djp-border);
+  border-radius: var(--djp-radius-xs) var(--djp-radius-xs) 0 0;
+  background: transparent;
+  color: var(--djp-text);
+  font-family: inherit;
+  font-size: var(--djp-fs-3xl);
+  font-weight: 700;
+  line-height: 1.15;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  transition: border-color var(--djp-duration-fast);
+}
+
+.djp-clock__input:focus {
+  border-bottom-color: var(--djp-accent);
+}
+
+.djp-clock__input[aria-invalid="true"] {
+  border-bottom-color: var(--djp-danger);
+}
+
+.djp-clock__dial {
+  position: relative;
+  width: min(288px, 100%);
+  margin: 4px auto 0;
+  border-radius: var(--djp-radius-full);
+  background: var(--djp-accent-soft);
+  touch-action: none; /* a finger on the dial selects, it never scrolls the modal */
+  user-select: none;
+}
+
+/* A square box: the padding-top trick keeps height equal to width. */
+.djp-clock__dial::before {
+  content: "";
+  display: block;
+  padding-top: 100%;
+}
+
+/* Inner circle under the hand, like a clock face. */
+.djp-clock__dial::after {
+  content: "";
+  position: absolute;
+  inset: 27%;
+  border: 1px solid var(--djp-border);
+  border-radius: var(--djp-radius-full);
+  pointer-events: none;
+}
+
+/* The hand pivots at the centre and stops short of the label ring. */
+.djp-clock__hand {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 2px;
+  height: calc(38.19% - 24px);
+  margin-left: -1px;
+  border-radius: 2px;
+  background: var(--djp-accent);
+  transform-origin: 50% 100%;
+  transform: translateY(-100%);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    transform var(--djp-duration) var(--djp-ease),
+    opacity var(--djp-duration-fast);
+}
+
+.djp-clock__hand.is-visible {
+  opacity: 1;
+}
+
+.djp-clock__pin {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
+  border-radius: var(--djp-radius-full);
+  background: var(--djp-accent);
+  pointer-events: none;
+}
+
+/* Doubled class: Obsidian's button:not(.clickable-icon) carries (0,1,1)
+   and would out-rank a single plugin class on background-color. */
+.djp-clock__label.djp-clock__label {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px; /* centred on the position set inline */
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  border-radius: var(--djp-radius-full);
+  background: transparent;
+  color: var(--djp-text-muted);
+  font-family: inherit;
+  font-size: var(--djp-fs-md);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  transition:
+    background var(--djp-duration-fast),
+    color var(--djp-duration-fast),
+    transform var(--djp-duration-fast) var(--djp-spring);
+}
+
+.djp-clock__label.djp-clock__label.is-selected {
+  background: var(--djp-accent);
+  color: var(--djp-on-accent);
+  animation: djp-pop var(--djp-duration) var(--djp-spring);
+}
+
+.djp-clock__label:active:not(:disabled) {
+  transform: scale(0.9);
+}
+
+.djp-clock__label:disabled {
+  opacity: 0.45;
+}
+
+.djp-clock__helpers {
+  display: flex;
+  justify-content: center;
+  gap: var(--djp-sp-2);
+}
+
+@media (hover: hover) {
+  .djp-clock__part:hover:not(:disabled):not(.is-active) {
+    color: var(--djp-text-muted);
+  }
+
+  .djp-clock__label:hover:not(:disabled):not(.is-selected) {
+    background: var(--djp-surface-3);
+    color: var(--djp-text);
+  }
 }
 
 .djp-color-field {

@@ -11,6 +11,7 @@ import { stripReadableBody } from "./day-body";
 import {
   createGoalFromDraft,
   goalIsCompleted,
+  isTimeOfDayGoal,
   normalizeGoal,
   updateGoalFromDraft,
   withoutGoal,
@@ -43,6 +44,7 @@ import {
   parseDayPath,
 } from "../utils/paths";
 import { bodyCardFields, containsSearch } from "../utils/markdown-text";
+import { setTimeFormat } from "../utils/time";
 import type {
   AppSnapshot,
   AudioEntry,
@@ -236,6 +238,8 @@ export class AppStore {
 
   constructor(private readonly options: StoreInitializationOptions) {
     this.settings = validateSettings(options.rawSettings);
+    // Pure modules format clock values from the singleton, not from the store.
+    setTimeFormat(this.settings.timeFormat);
     const today = todayIso();
     this.journal = new JournalRepository(
       options.app,
@@ -1615,7 +1619,14 @@ export class AppStore {
       points: result.daily,
       calendar: result.calendar,
       calendarTruncated: result.calendarTruncated,
-      monthly: makeBuckets(goal, result.daily, "sum", "month"),
+      // Times of day do not add up: the time check-off gets each month's
+      // mean, everything else the monthly sum.
+      monthly: makeBuckets(
+        goal,
+        result.daily,
+        isTimeOfDayGoal(goal) ? "avg" : "sum",
+        "month",
+      ),
       currentStreak: stats.streak,
       longestStreak: Math.max(result.summary.longestStreak, stats.streak),
       percent30: stats.percent30,
@@ -1765,6 +1776,7 @@ export class AppStore {
     const previousFolder = normalizeFolder(this.settings.journalFolder);
     const next = validateSettings({ ...this.settings, ...patch });
     this.settings = next;
+    setTimeFormat(next.timeFormat);
 
     try {
       await this.options.persistSettings(cloneSettings(next));
@@ -1789,23 +1801,30 @@ export class AppStore {
   }
 
   /** Lightweight persistence for UI preferences (interface language,
-   * editor size/mode, collapsed day sections): no goals/stats reload,
-   * unlike saveSettings. */
+   * time format, editor size/mode, collapsed day sections): no goals/stats
+   * reload, unlike saveSettings. */
   async saveUiPreferences(
     patch: Partial<
       Pick<
         JournalSettings,
-        "editorSize" | "editorMode" | "daySections" | "language"
+        "editorSize" | "editorMode" | "daySections" | "language" | "timeFormat"
       >
     >,
   ): Promise<void> {
     const next = validateSettings({ ...this.settings, ...patch });
     const languageChanged = next.language !== this.settings.language;
+    // Cached statistics carry ready-made time strings: a format change has
+    // to expire them, exactly like a day mutation does.
+    const timeFormatChanged = next.timeFormat !== this.settings.timeFormat;
     this.settings = next;
+    setTimeFormat(next.timeFormat);
 
     try {
       await this.options.persistSettings(cloneSettings(next));
       this.setState({ settings: cloneSettings(next) });
+      if (timeFormatChanged) {
+        this.bumpCalculations();
+      }
       if (languageChanged) {
         this.options.onUiPreferenceChange?.(cloneSettings(next));
       }
@@ -2629,24 +2648,44 @@ export class AppStore {
     const draft = cloneDay(previous);
     mutate(draft);
 
+    // The optimistic index write below is what applySavedDay later compares
+    // against, so it always finds «nothing changed». The calculated data
+    // is expired here instead, while the change is still known: a save of
+    // an existing note is the plugin's own modify, which the vault handlers
+    // ignore, so nothing else would expire it.
+    const statsChanged =
+      JSON.stringify(previous.goals) !== JSON.stringify(draft.goals) ||
+      previous.skips.join(",") !== draft.skips.join(",") ||
+      previous.closedAt !== draft.closedAt;
+
     this.setState({
       day: { date, data: cloneDay(draft), status: "saving", error: null },
     });
     this.statsEntries.set(date, { ...draft.goals });
     this.statsSkips.set(date, [...draft.skips]);
     this.upsertGalleryCard(this.createCard(date, draft));
+    if (statsChanged) {
+      this.bumpCalculations();
+    }
 
     try {
       const saved = await this.queueDay(() => persist(draft));
       this.markSelfSaved(date);
       this.applySavedDay(saved, "ready");
     } catch (error) {
-      // Roll back the optimistic state only when the same day is still
-      // on screen: another day must never inherit this failure.
+      // The index follows the file whatever day is on screen: an unsaved
+      // value must not count in the statistics.
+      this.statsEntries.set(date, { ...previous.goals });
+      this.statsSkips.set(date, [...previous.skips]);
+      this.upsertGalleryCard(this.createCard(date, previous));
+      // A chart asked for during the failed save saw the optimistic value.
+      if (statsChanged) {
+        this.bumpCalculations();
+      }
+
+      // Roll back the on-screen day only when it is still the same one:
+      // another day must never inherit this failure.
       if (this.snapshot.day?.date === date) {
-        this.statsEntries.set(date, { ...previous.goals });
-        this.statsSkips.set(date, [...previous.skips]);
-        this.upsertGalleryCard(this.createCard(date, previous));
         this.setState({
           day: {
             date,

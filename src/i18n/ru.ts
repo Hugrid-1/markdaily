@@ -40,6 +40,11 @@ export const ru = {
   "settings.language.desc":
     "Меняет язык экранов, модалок, настроек и команд сразу, без перезагрузки.",
   "settings.language.auto": "Как в системе",
+  "settings.timeFormat.name": "Формат времени",
+  "settings.timeFormat.desc":
+    "Как показывать время суток: в отметках времени, сводке дня, графиках и читаемой заметке. В заметках время всегда хранится в 24-часовом виде.",
+  "settings.timeFormat.24h": "24 часа",
+  "settings.timeFormat.12h": "AM / PM",
   "settings.journalFolder.name": "Папка дневника",
   "settings.journalFolder.desc":
     "Заметки создаются как Journal/YYYY/MM/YYYY-MM-DD.md. Смена пути не переносит старые файлы автоматически.",
@@ -243,6 +248,7 @@ export const ru = {
   "goalDetail.streak": "стрик {streak}",
   "goalDetail.bestStreak": "лучшая серия {streak}",
   "goalDetail.totalLine": "всего {total} · дней {days}",
+  "goalDetail.clockLine": "в среднем {time} · дней {days}",
   "goalDetail.overdue": "просрочено на {days} дн.",
   "goalDetail.projection": "прогноз: {date}",
   "goalDetail.heatmapTitle": "Тепловая карта",
@@ -739,6 +745,11 @@ export const ru = {
   "settings.dayTemplate.desc": "Путь к заметке-шаблону для новых дней. Плейсхолдеры: {{date}}, {{weekday}}, {{month}}, {{year}}, {{time}}, {{date:YYYY-MM-DD}}. Пусто — используется шаблон из плагина «Ежедневные заметки», если он включён.",
   "settings.dayTemplate.placeholder": "Templates/День",
   "repo.createFailedUnregistered": "Не удалось создать заметку дня: файл не зарегистрирован в хранилище",
+  "timePicker.partOfDay": "Часть дня",
+  "timePicker.now": "Сейчас",
+  "timePicker.inputMode": "Ввести время с клавиатуры",
+  "timePicker.dialMode": "Вернуться к циферблату",
+  "timePicker.dialAria": "Циферблат: {step}",
   // __RU_DICT_END__
 };
 

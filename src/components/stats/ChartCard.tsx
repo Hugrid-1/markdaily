@@ -3,8 +3,13 @@ import type { Chart, Goal } from "../../types";
 import type { ChartCalculationResult } from "../../stats/calculate";
 import { forms, t } from "../../i18n";
 import { plural, formatShortDate } from "../../utils/date";
-import { formatNumber } from "../../utils/numbers";
-import { formatPercentDelta, formatValueDelta } from "../../stats/delta";
+import { isTimeOfDayGoal } from "../../goals/normalize";
+import {
+  chartAverageFormat,
+  chartTotalFormat,
+  formatPercentDelta,
+  formatValueDelta,
+} from "../../stats/delta";
 import { useAppSnapshot, useDjpContext } from "../ui/DjpProvider";
 import { Button, EmptyState, IconButton, Skeleton, StatusPill } from "../ui/Primitives";
 import { ProgressRing } from "../ui/ProgressRing";
@@ -21,7 +26,15 @@ interface ChartCardProps {
   error: string | null;
 }
 
-function MetricDelta({ value }: { value: string }): ReactNode {
+/** The arrow under a metric. A time check-off's averages are neutral:
+    a later time is neither better nor worse. */
+function MetricDelta({
+  value,
+  neutral = false,
+}: {
+  value: string;
+  neutral?: boolean;
+}): ReactNode {
   if (!value) {
     return null;
   }
@@ -29,8 +42,8 @@ function MetricDelta({ value }: { value: string }): ReactNode {
     <em
       className={cn(
         "djp-metric-delta",
-        value.startsWith("▲") && "is-up",
-        value.startsWith("▼") && "is-down",
+        !neutral && value.startsWith("▲") && "is-up",
+        !neutral && value.startsWith("▼") && "is-down",
       )}
     >
       {value}
@@ -67,24 +80,6 @@ function aggregationLabel(aggregation: Chart["aggregation"]): string {
     return t("chartCard.aggregation.max");
   }
   return t("chartCard.aggregation.streak");
-}
-
-function totalDeltaFormat(goal: Goal): (value: number) => string {
-  return (value) =>
-    goal.type === "binary"
-      ? plural(Math.round(value), forms("plural.day"))
-      : goal.unit
-        ? `${formatNumber(value)} ${goal.unit}`
-        : formatNumber(value);
-}
-
-function averageDeltaFormat(goal: Goal): (value: number) => string {
-  return (value) =>
-    goal.type === "binary"
-      ? t("chartCard.avgPointsUnit", { value: Math.round(value * 100) })
-      : goal.unit
-        ? `${formatNumber(value)} ${goal.unit}`
-        : formatNumber(value);
 }
 
 export function ChartCard({
@@ -131,6 +126,11 @@ export function ChartCard({
     goal?.start && result && goal.start > result.windowStart
       ? t("chartCard.startHint", { date: formatShortDate(goal.start) })
       : "";
+
+  // «Сумма» is turned into «среднее» for the time check-off before the
+  // buckets are built, so its axis is a time axis too.
+  const timeOfDay =
+    goal !== null && isTimeOfDayGoal(goal) && chart.aggregation !== "streak";
 
   return (
     <section className="djp-chart-card" aria-label={title}>
@@ -205,6 +205,7 @@ export function ChartCard({
               buckets={Array.isArray(result.buckets) ? result.buckets : []}
               color={color}
               target={goal.target}
+              timeOfDay={timeOfDay}
             />
           ) : null}
 
@@ -213,6 +214,7 @@ export function ChartCard({
               buckets={Array.isArray(result.buckets) ? result.buckets : []}
               color={color}
               target={goal.target}
+              timeOfDay={timeOfDay}
             />
           ) : null}
 
@@ -263,7 +265,7 @@ export function ChartCard({
                 value={formatValueDelta(
                   result.summary.totalNumeric,
                   result.previous?.totalNumeric ?? null,
-                  totalDeltaFormat(goal),
+                  chartTotalFormat(goal),
                 )}
               />
             </div>
@@ -275,8 +277,9 @@ export function ChartCard({
                 value={formatValueDelta(
                   result.summary.averageNumeric,
                   result.previous?.averageNumeric ?? null,
-                  averageDeltaFormat(goal),
+                  chartAverageFormat(goal),
                 )}
+                neutral={timeOfDay}
               />
             </div>
             <div className="djp-summary-metric">

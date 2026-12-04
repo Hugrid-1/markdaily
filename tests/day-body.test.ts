@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
   composeReadableBody,
   READABLE_FLAG,
@@ -6,7 +6,12 @@ import {
 } from "../src/data/day-body";
 import { emptyDay, refreshDerivedDayFields } from "../src/data/day-schema";
 import { normalizeGoal } from "../src/goals/normalize";
+import { setTimeFormat } from "../src/utils/time";
 import type { Goal } from "../src/types";
+
+afterEach(() => {
+  setTimeFormat("24h");
+});
 
 function goal(overrides: Partial<Goal>): Goal {
   return normalizeGoal(
@@ -159,6 +164,22 @@ describe("composeReadableBody", () => {
     expect(body).toContain("- [x] ⏳ Дело — Работа");
     expect(body).toContain("- ⊘ 🏃 Бег — не сегодня");
     expect(body).toContain("- [x] ⏰ Подъём — 07:30");
+  });
+
+  it("shows a time check-off in the chosen time format", () => {
+    const day = emptyDay("2026-11-30");
+    day.goals = { alarm: "07:00" };
+    const goals: Goal[] = [
+      goal({ id: "alarm", name: "Подъём", type: "binary", input: "time", icon: "⏰" }),
+    ];
+
+    const compose = (): string =>
+      composeReadableBody({ userBody: "", highlight: null, day, goals });
+
+    expect(compose()).toContain("- [x] ⏰ Подъём — 07:00");
+
+    setTimeFormat("12h");
+    expect(compose()).toContain("- [x] ⏰ Подъём — 7:00 AM");
   });
 
   it("ignores system goals and goals without data", () => {

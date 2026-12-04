@@ -41,7 +41,9 @@ stored in portable Markdown frontmatter.
   and milestones. Schedules: daily, specific weekdays or N times per week.
   «Not today» skips and goal revisions (a target change applies from a date)
   keep history and streaks honest. Values logged before a goal's start date
-  (backfill) count toward charts, streaks and the day ring.
+  (backfill) count toward charts, streaks and the day ring. Time check-offs
+  are picked on a clock dial or typed, and every time follows the plugin-wide
+  «Time format» setting: 24-hour or AM/PM.
 - **Statistics** — line, bar, heatmap and ring charts over 7/14/30/90/365 days
   or all time, with per-day, monthly or yearly buckets. Heatmap cells size
   themselves from the card so the grid fills it instead of hugging the left

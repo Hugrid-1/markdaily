@@ -114,6 +114,27 @@ export class JournalSettingTab extends PluginSettingTab {
         },
       },
       {
+        name: t("settings.timeFormat.name"),
+        desc: t("settings.timeFormat.desc"),
+        render: (setting) => {
+          setting.addDropdown((dropdown) =>
+            dropdown
+              .addOption("24h", t("settings.timeFormat.24h"))
+              .addOption("12h", t("settings.timeFormat.12h"))
+              .setValue(settings.timeFormat)
+              .onChange(async (value) => {
+                try {
+                  await this.store.saveUiPreferences({
+                    timeFormat: value === "12h" ? "12h" : "24h",
+                  });
+                } catch (error) {
+                  new Notice(errorMessage(error), 8_000);
+                }
+              }),
+          );
+        },
+      },
+      {
         name: t("settings.journalFolder.name"),
         desc: t("settings.journalFolder.desc"),
         render: (setting) => {

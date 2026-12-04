@@ -13,7 +13,7 @@ import { useDjpContext } from "../ui/DjpProvider";
 import { ProgressRing } from "../ui/ProgressRing";
 import { useHold } from "../../hooks/useHold";
 import { openDjpModal } from "../ui/Modal";
-import { TimePickerPanel } from "../ui/TimePickerPanel";
+import { ClockPickerPanel } from "../ui/ClockPickerPanel";
 import { Button, Chip } from "../ui/Primitives";
 import { errorMessage } from "../../utils/errors";
 import { cn } from "../../utils/classnames";
@@ -276,7 +276,7 @@ export function GoalCard({
 
   const openTimePicker = (): void => {
     openDjpModal(store, t("goalCard.timeTitle", { name: goal.name }), (close) => (
-      <TimePickerPanel
+      <ClockPickerPanel
         value={typeof value === "string" ? value : ""}
         close={close}
         onSave={async (next) => {
@@ -429,7 +429,7 @@ export function GoalCard({
             >
               {completed
                 ? goal.input === "time" && typeof value === "string"
-                  ? t("goalCard.timeDone", { value })
+                  ? t("goalCard.timeDone", { value: display })
                   : t("goalCard.timeDoneShort")
                 : t("goalCard.timeNotMarked")}
             </span>
@@ -463,7 +463,11 @@ export function GoalCard({
           {isBinary ? (
             <button
               type="button"
-              className={`djp-check${completed ? " is-on" : ""}`}
+              className={cn(
+                "djp-check",
+                completed && "is-on",
+                goal.input === "time" && "djp-check--time",
+              )}
               aria-pressed={completed}
               aria-label={t("goalCard.toggleAria", { action: completed ? t("goalCard.toggleUndo") : t("goalCard.toggleMark"), name: goal.name })}
               onClick={goal.input === "time" ? openTimePicker : toggle}
