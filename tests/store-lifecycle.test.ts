@@ -633,6 +633,22 @@ describe("statistics follow a value edit", () => {
   const minimalDay = (date: string): string =>
     `---\ndjp_version: ${SCHEMA_VERSION}\ndjp_date: ${date}\ndjp_goals: {}\ndjp_meta:\n  createdAt: ${date}T00:00:00.000Z\n  updatedAt: ${date}T00:00:00.000Z\n---\n\nдень\n`;
 
+  // Saves the listed paths slowly, so another day can be opened while the
+  // first one is still being written.
+  class SlowSaveVault extends FakeVault {
+    slowPaths = new Set<string>();
+
+    override async process(
+      file: TFile,
+      fn: (content: string) => string | Promise<string>,
+    ): Promise<string> {
+      if (this.slowPaths.has(file.path)) {
+        await new Promise((resolve) => setTimeout(resolve, 30));
+      }
+      return super.process(file, fn);
+    }
+  }
+
   it("expires computed charts when a day value changes", async () => {
     const today = todayIso();
     // The note already exists, as it does for every edit after the first
@@ -706,12 +722,13 @@ describe("statistics follow a value edit", () => {
   it("keeps an unsaved value out of the statistics when another day was opened meanwhile", async () => {
     const date = "2026-01-15";
     const other = "2026-01-16";
-    const { store, vault } = createHarness({
+    const vault = new SlowSaveVault({
       "Journal/config/goals.md": GOALS_TEMPLATE,
       "Journal/config/stats.md": STATS_TEMPLATE,
       [dayPath(date)]: `---\ndjp_version: ${SCHEMA_VERSION}\ndjp_date: ${date}\ndjp_goals:\n  g1: 1\n---\n\nдень\n`,
       [dayPath(other)]: `---\ndjp_version: ${SCHEMA_VERSION}\ndjp_date: ${other}\ndjp_goals: {}\n---\n\nдругой день\n`,
     });
+    const { store } = createHarness({}, vault);
     await store.initialize();
     await settle();
     const chart = await historyChart(store);
@@ -720,10 +737,16 @@ describe("statistics follow a value edit", () => {
     const before = await store.calculateChart(chart);
 
     vault.putFile(dayPath(date), "---\ndjp_goals: [unclosed\n---\nbroken\n");
+    // The save is slow, so the other day really opens while it is pending.
+    vault.slowPaths.add(dayPath(date));
     const pending = store.setGoalValue(date, "g1", 5);
+    // The expectation is attached at once: a handler added later leaves the
+    // rejection unhandled for a moment, and vitest fails the whole run for it.
+    const failed = expect(pending).rejects.toThrow();
     await store.selectDate(other);
     await settle();
-    await expect(pending).rejects.toThrow();
+    await failed;
+    await settle();
 
     // The other day inherits neither the failure…
     expect(store.getSnapshot().day?.date).toBe(other);
