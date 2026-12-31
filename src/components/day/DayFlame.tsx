@@ -1,120 +1,99 @@
-import { useEffect, useMemo, useRef } from "react";
-import type { ReactNode } from "react";
-import { cn } from "../../utils/classnames";
-import { flameTier } from "./flame";
-import { FlameRenderer } from "./flame-renderer";
+import { useEffect, useRef, useState } from "react";
+import { forms, t } from "../../i18n";
+import { plural } from "../../utils/date";
+import { useAppSnapshot } from "../ui/DjpProvider";
+import { drawStreak, seconds } from "./streak-painter.mjs";
 
-interface DayFlameProps {
-  /** Same completed/total/ratio the ring shows. */
-  total: number;
-  ratio: number;
-  /** Ignition (right after a successful close): spark fan on bright/gold. */
-  ignite?: boolean;
+export function streakLabel(n: number) {
+  if (!n) return t("streak.start");
+  return n === 1
+    ? t("streak.first")
+    : t("streak.days", { count: n, days: plural(n, forms("plural.day")) });
 }
 
-/**
- * «Огонь дня» — canvas flame inside the summary flameslot, painted from
- * pure geometry (flame-shape.ts). Decorative only: aria-hidden, paused
- * when off-screen or the document is hidden, one static frame under
- * reduced motion.
- */
-export function DayFlame({ total, ratio, ignite = false }: DayFlameProps): ReactNode {
-  const tier = flameTier(total, ratio);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const rendererRef = useRef<FlameRenderer | null>(null);
-  const ignitedRef = useRef(false);
+export function DayFlame({
+  days,
+  animate = false,
+  compact = false,
+  onEnd,
+}: {
+  days: number;
+  compact?: boolean;
+  animate?: boolean;
+  onEnd?: () => void;
+}) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [arrived, setArrived] = useState(false);
+  const reduce = useAppSnapshot().settings.reduceMotion;
+  const finished = useRef(onEnd);
+  finished.current = onEnd;
 
-  // Reduced motion: the plugin setting adds a body class; the system
-  // preference covers everything else. Checked on mount — the summary is
-  // short-lived, mid-scene toggles are not a real scenario.
-  const reduced = useMemo(() => {
-    if (
-      activeDocument.body?.classList.contains("djp-reduced-motion") ||
-      activeDocument.defaultView?.matchMedia("(prefers-reduced-motion: reduce)")
-        .matches === true
-    ) {
-      return true;
-    }
-    return false;
-  }, []);
-
-  // One renderer per mount; start/stop follows visibility.
   useEffect(() => {
-    const canvas = canvasRef.current;
-    const container = containerRef.current;
-    if (!canvas || !container) {
-      return;
-    }
-
-    const renderer = new FlameRenderer(canvas);
-    rendererRef.current = renderer;
-    renderer.setReducedMotion(reduced);
-    renderer.resize();
-    renderer.start();
-
-    let inView = true;
-    let pageVisible = !activeDocument.hidden;
-
-    const apply = (): void => {
-      if (inView && pageVisible) {
-        renderer.start();
-      } else {
-        renderer.stop();
+    const el = canvas.current;
+    if (!el || days < 1) return;
+    const doc = el.ownerDocument;
+    const win = doc.defaultView ?? window;
+    const motion = win.matchMedia("(prefers-reduced-motion: reduce)");
+    let frame = 0,
+      elapsed = 0,
+      previous = 0;
+    let visible = true;
+    const duration = seconds(days) * 1000;
+    let done = !animate;
+    function draw(now: number) {
+      win.cancelAnimationFrame(frame);
+      if (doc.hidden || !visible || !el) {
+        previous = 0;
+        return;
       }
-    };
-
-    const observer = new IntersectionObserver((entries) => {
-      inView = entries[0]?.isIntersecting ?? true;
-      apply();
+      if (previous) elapsed += Math.min(100, now - previous);
+      previous = now;
+      const progress = done || reduce || motion.matches ? 1 : Math.min(1, elapsed / duration);
+      const fade = drawStreak(
+        el,
+        days,
+        progress,
+        0,
+        doc.body.classList.contains("theme-dark"),
+        compact,
+      );
+      if (fade >= 0.5 && !done) setArrived(true);
+      if (progress < 1) {
+        frame = win.requestAnimationFrame(draw);
+      } else if (!done) {
+        done = true;
+        finished.current?.();
+      }
+    }
+    const update = () => draw(win.performance.now());
+    const bounds = new ResizeObserver(update);
+    bounds.observe(el);
+    const visibility = new IntersectionObserver((entries) => {
+      visible = !!entries[0]?.isIntersecting;
+      update();
     });
-    observer.observe(container);
-
-    const resizeObserver = new ResizeObserver(() => renderer.resize());
-    resizeObserver.observe(container);
-
-    const onVisibility = (): void => {
-      pageVisible = !activeDocument.hidden;
-      apply();
-    };
-    activeDocument.addEventListener("visibilitychange", onVisibility);
-
-    apply();
-
+    visibility.observe(el);
+    const theme = new MutationObserver(update);
+    theme.observe(doc.body, { attributes: true, attributeFilter: ["class"] });
+    doc.addEventListener("visibilitychange", update);
+    motion.addEventListener("change", update);
+    update();
     return () => {
-      observer.disconnect();
-      resizeObserver.disconnect();
-      activeDocument.removeEventListener("visibilitychange", onVisibility);
-      renderer.stop();
-      rendererRef.current = null;
+      win.cancelAnimationFrame(frame);
+      doc.removeEventListener("visibilitychange", update);
+      motion.removeEventListener("change", update);
+      bounds.disconnect();
+      visibility.disconnect();
+      theme.disconnect();
     };
-  }, [reduced]);
-
-  useEffect(() => {
-    rendererRef.current?.setTier(tier);
-  }, [tier]);
-
-  // Ignite exactly once per mount while the prop is up.
-  useEffect(() => {
-    if (!ignite) {
-      ignitedRef.current = false;
-      return;
-    }
-    if (ignitedRef.current) {
-      return;
-    }
-    ignitedRef.current = true;
-    rendererRef.current?.ignite(performance.now());
-  }, [ignite]);
-
+  }, [days, animate, compact, reduce]);
+  const current = !animate || arrived || reduce ? days : days - 1;
   return (
-    <div
-      ref={containerRef}
-      className={cn("djp-flame", `djp-flame--${tier}`)}
-      data-tier={tier}
-      aria-hidden="true"
-    >
-      <canvas ref={canvasRef} className="djp-flame__canvas" />
+    <div className={compact ? "djp-fire is-mini" : "djp-fire"}>
+      <canvas ref={canvas} aria-hidden="true" />
+      <strong key={current} className={animate && arrived && !reduce ? "is-arriving" : ""}>
+        {streakLabel(current)}
+      </strong>
     </div>
   );
 }

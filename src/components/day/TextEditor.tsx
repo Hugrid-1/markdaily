@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { normalizePath } from "obsidian";
 import { AUTOSAVE_MS } from "../../constants";
+import { BodyConflict } from "../../data/journal-repository";
 import { errorMessage } from "../../utils/errors";
 import { cn } from "../../utils/classnames";
 import { dayPath } from "../../utils/paths";
@@ -23,16 +24,22 @@ interface TextEditorProps {
   editorMode?: EditorMode;
   onEditorSizeChange?: (size: EditorSize) => void;
   onEditorModeChange?: (mode: EditorMode) => void;
-  onSave: (body: string) => Promise<void>;
+  onSave: (body: string, expected: string) => Promise<string>;
 }
 
-const EDITOR_SIZES: Array<{ value: EditorSize; labelKey: "editor.size.compact" | "editor.size.normal" | "editor.size.tall" }> = [
+const EDITOR_SIZES: Array<{
+  value: EditorSize;
+  labelKey: "editor.size.compact" | "editor.size.normal" | "editor.size.tall";
+}> = [
   { value: "collapsed", labelKey: "editor.size.compact" },
   { value: "normal", labelKey: "editor.size.normal" },
   { value: "expanded", labelKey: "editor.size.tall" },
 ];
 
-const EDITOR_MODES: Array<{ value: EditorMode; labelKey: "editor.mode.edit" | "editor.mode.live" | "editor.mode.preview" }> = [
+const EDITOR_MODES: Array<{
+  value: EditorMode;
+  labelKey: "editor.mode.edit" | "editor.mode.live" | "editor.mode.preview";
+}> = [
   { value: "edit", labelKey: "editor.mode.edit" },
   { value: "live", labelKey: "editor.mode.live" },
   { value: "preview", labelKey: "editor.mode.preview" },
@@ -64,6 +71,9 @@ export function TextEditor({
   const snapshot = useAppSnapshot();
   const [draft, setDraft] = useState(body);
   const draftRef = useRef(body);
+  const base = useRef(body);
+  const pending = useRef<Promise<void>>(Promise.resolve());
+  const [external, setExternal] = useState<string | null>(null);
   const dirtyRef = useRef(false);
   const timerRef = useRef<number | null>(null);
   // Closed days always read preview; editable days follow the saved mode.
@@ -77,6 +87,7 @@ export function TextEditor({
 
   useEffect(() => {
     if (!dirtyRef.current) {
+      base.current = body;
       draftRef.current = body;
       setDraft(body);
     }
@@ -113,9 +124,7 @@ export function TextEditor({
     }
   };
 
-  const flush = useCallback(async (): Promise<void> => {
-    cancelTimer();
-
+  const persist = useCallback(async (): Promise<void> => {
     if (!dirtyRef.current) {
       return;
     }
@@ -123,8 +132,10 @@ export function TextEditor({
     const bodyToSave = draftRef.current;
 
     try {
-      await onSave(bodyToSave);
+      base.current = await onSave(bodyToSave, base.current);
+      setExternal(null);
     } catch (error) {
+      if (error instanceof BodyConflict) setExternal(error.external);
       // Keep the store-level draft flag: an external modify must not
       // silently overwrite a body whose save just failed.
       store.setDraftDirty(date, true);
@@ -132,12 +143,38 @@ export function TextEditor({
       throw error;
     }
 
-    store.setDraftDirty(date, false);
-
     if (draftRef.current === bodyToSave) {
       dirtyRef.current = false;
+      store.setDraftDirty(date, false);
     }
   }, [date, onSave, store]);
+
+  const flush = useCallback((): Promise<void> => {
+    cancelTimer();
+    const task = pending.current.then(persist);
+    pending.current = task.catch(() => undefined);
+    return task;
+  }, [persist]);
+
+  const resolveConflict = (choice: "file" | "draft" | "both") => {
+    if (external === null) return;
+    cancelTimer();
+    if (choice === "file") {
+      dirtyRef.current = false;
+      store.setDraftDirty(date, false);
+      base.current = draftRef.current = external;
+      setDraft(external);
+      setExternal(null);
+      void store.reloadSelectedDay().catch(console.error);
+      return;
+    }
+    base.current = external;
+    if (choice === "both") {
+      draftRef.current = [external, draftRef.current].filter(Boolean).join("\n\n");
+      setDraft(draftRef.current);
+    }
+    void flush().catch(console.error);
+  };
 
   useEffect(() => {
     const unregister = store.registerFlusher(flush);
@@ -145,7 +182,7 @@ export function TextEditor({
     const onVisibilityChange = (): void => {
       if (activeDocument.visibilityState === "hidden") {
         void flush().catch((error) => {
-          console.error("Journal autosave failed", error);
+          if (!(error instanceof BodyConflict)) console.error("Journal autosave failed", error);
         });
       }
     };
@@ -161,10 +198,7 @@ export function TextEditor({
 
     return () => {
       unregister();
-      activeDocument.removeEventListener(
-        "visibilitychange",
-        onVisibilityChange,
-      );
+      activeDocument.removeEventListener("visibilitychange", onVisibilityChange);
       window.removeEventListener("beforeunload", onBeforeUnload);
     };
   }, [flush, store]);
@@ -186,24 +220,44 @@ export function TextEditor({
     setSize(collapsed ? "normal" : "collapsed");
   };
 
-  const updateDraft = useCallback((value: string): void => {
-    draftRef.current = value;
-    dirtyRef.current = true;
-    store.setDraftDirty(date, true);
-    setDraft(value);
-    cancelTimer();
-    timerRef.current = window.setTimeout(
-      () => void flush().catch((error) => {
-        console.error(errorMessage(error));
-      }),
-      AUTOSAVE_MS,
-    );
-  }, [date, flush, store]);
+  const updateDraft = useCallback(
+    (value: string): void => {
+      draftRef.current = value;
+      dirtyRef.current = true;
+      store.setDraftDirty(date, true);
+      setDraft(value);
+      cancelTimer();
+      timerRef.current = window.setTimeout(
+        () =>
+          void flush().catch((error) => {
+            if (!(error instanceof BodyConflict)) console.error(errorMessage(error));
+          }),
+        AUTOSAVE_MS,
+      );
+    },
+    [date, flush, store],
+  );
 
   const previewText = collapsedPreview(draft);
 
   return (
     <div className={cn("djp-text-card", collapsed ? "is-collapsed" : "")}>
+      {external !== null && (
+        <div className="djp-day-error is-warning" role="alert">
+          <p>{t("day.conflict")}</p>
+          <textarea
+            className="djp-textarea"
+            readOnly
+            aria-label={t("day.fileText")}
+            value={external}
+          />
+          <div className="djp-text-card__tools">
+            <button onClick={() => resolveConflict("both")}>{t("day.merge")}</button>
+            <button onClick={() => resolveConflict("file")}>{t("day.useFile")}</button>
+            <button onClick={() => resolveConflict("draft")}>{t("day.keepDraft")}</button>
+          </div>
+        </div>
+      )}
       <div className="djp-text-card__head">
         <button
           type="button"
@@ -231,18 +285,16 @@ export function TextEditor({
                 role="group"
                 aria-label={t("day.editor.sizeAria")}
               >
-                {EDITOR_SIZES.filter((size) => size.value !== "collapsed").map(
-                  (size) => (
-                    <Chip
-                      key={size.value}
-                      active={editorSize === size.value}
-                      aria-label={t("day.editor.sizeAriaItem", { label: t(size.labelKey) })}
-                      onClick={() => setSize(size.value)}
-                    >
-                      {t(size.labelKey)}
-                    </Chip>
-                  ),
-                )}
+                {EDITOR_SIZES.filter((size) => size.value !== "collapsed").map((size) => (
+                  <Chip
+                    key={size.value}
+                    active={editorSize === size.value}
+                    aria-label={t("day.editor.sizeAriaItem", { label: t(size.labelKey) })}
+                    onClick={() => setSize(size.value)}
+                  >
+                    {t(size.labelKey)}
+                  </Chip>
+                ))}
               </div>
             ) : null}
 
@@ -266,28 +318,22 @@ export function TextEditor({
         ) : null}
       </div>
 
-      <div
-        ref={bodyRef}
-        id="djp-text-editor-body"
-        className="djp-text-card__body"
-      >
+      <div ref={bodyRef} id="djp-text-editor-body" className="djp-text-card__body">
         <div className="djp-text-card__content">
           {mode === "edit" ? (
             <textarea
-              className={cn(
-                "djp-textarea",
-                "djp-journal-textarea",
-                `djp-textarea--${editorSize}`,
-              )}
+              className={cn("djp-textarea", "djp-journal-textarea", `djp-textarea--${editorSize}`)}
               value={draft}
               placeholder={t("day.editor.placeholder")}
               spellCheck
               readOnly={readOnly}
               aria-label={t("day.editor.textAria")}
               onChange={(event) => updateDraft(event.currentTarget.value)}
-              onBlur={() => void flush().catch((error) => {
-                console.error(errorMessage(error));
-              })}
+              onBlur={() =>
+                void flush().catch((error) => {
+                  if (!(error instanceof BodyConflict)) console.error(errorMessage(error));
+                })
+              }
             />
           ) : mode === "live" ? (
             <LiveEditor
@@ -298,11 +344,7 @@ export function TextEditor({
               placeholder={t("day.editor.placeholder")}
             />
           ) : (
-            <MarkdownPreview
-              app={app}
-              markdown={draft}
-              sourcePath={sourcePath}
-            />
+            <MarkdownPreview app={app} markdown={draft} sourcePath={sourcePath} />
           )}
         </div>
       </div>

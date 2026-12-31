@@ -1,723 +1,452 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { PointerEvent as ReactPointerEvent, ReactNode } from "react";
-import { Platform } from "obsidian";
-import type { ChartCalculationResult } from "../../stats/calculate";
-import type { Chart, ChartLayout, DesktopRect, Goal } from "../../types";
-import { useAppSnapshot, useDjpContext } from "../ui/DjpProvider";
-import { ScreenHeader } from "../ui/ScreenHeader";
-import { Button, Chip, EmptyState, IconButton } from "../ui/Primitives";
-import { openChartEditor } from "./ChartEditor";
-import { ChartCard } from "./ChartCard";
-import { PeriodDigestCard } from "./PeriodDigestCard";
-import { cn } from "../../utils/classnames";
-import { errorMessage } from "../../utils/errors";
-import { clamp, formatNumber, formatPercent } from "../../utils/numbers";
-import { formatPercentDelta } from "../../stats/delta";
-import { useSortable } from "../../hooks/useSortable";
-
+import { requireApiVersion } from "obsidian";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { Chart, Goal } from "../../types";
 import { t } from "../../i18n";
-interface ChartCacheEntry {
-  loading: boolean;
-  error: string | null;
-  result: ChartCalculationResult | null;
+import { addIsoDays, formatLongDate } from "../../utils/date";
+import { errorMessage } from "../../utils/errors";
+import type { History } from "../../stats/history";
+import { buildOverview, chartFor, periods } from "../../stats/overview";
+import { useAppSnapshot, useDjpContext, useNav } from "../ui/DjpProvider";
+import { ScreenHeader } from "../ui/ScreenHeader";
+import { BoardEditor } from "./BoardEditor";
+import { DayInfo, DayMap } from "./DayMap";
+import { ChartCard, chartName } from "./ChartCard";
+import { PeriodDigestCard } from "./PeriodDigestCard";
+import { rangeLabel, typeName, Sheet, tr, useSwipe, DateNav, type Selection } from "./shared";
+
+interface Session {
+  days: number;
+  end: string | null;
+  selected: string | null;
+  detail: Chart | null;
+  from: Chart | null;
+  collapsed: boolean;
+  scroll: number;
+  overviewScroll: number;
+  origin?: string;
+  last: Record<string, string>;
+  muted: Record<string, string[]>;
 }
 
-interface LayoutInteraction {
-  chartId: string;
-  pointerId: number;
-  mode: "move" | "resize";
-  startX: number;
-  startY: number;
-  original: DesktopRect;
-  containerWidth: number;
-}
-
-function cloneLayout(layout: ChartLayout): ChartLayout {
+const sessions = new WeakMap<object, Session>();
+const pref = "markdaily-1.1-period";
+function initial(saved: unknown): Session {
   return {
-    ...layout,
-    desktop: { ...layout.desktop },
+    days: typeof saved === "number" && periods.includes(saved) ? saved : 30,
+    end: null,
+    selected: null,
+    detail: null,
+    from: null,
+    collapsed: false,
+    scroll: 0,
+    overviewScroll: 0,
+    last: {},
+    muted: {},
   };
 }
 
-function defaultLayouts(
-  charts: Chart[],
-  containerWidth: number,
-): Record<string, ChartLayout> {
-  const columns = containerWidth > 1_300 ? 3 : 2;
-  const width = Math.min(440, Math.max(300, Math.floor(containerWidth / columns) - 34));
-  // Heatmaps need vertical room: their cells are sized from the card area.
-  const heights = charts.map((chart) => (chart.type === "heatmap" ? 400 : 292));
-
-  const rowMax: number[] = [];
-  for (let index = 0; index < charts.length; index += 1) {
-    const row = Math.floor(index / columns);
-    rowMax[row] = Math.max(rowMax[row] ?? 0, heights[index] ?? 292);
-  }
-
-  const rowTop: number[] = [];
-  let cursor = 16;
-  for (let row = 0; row < rowMax.length; row += 1) {
-    rowTop[row] = cursor;
-    cursor += (rowMax[row] ?? 292) + 20;
-  }
-
-  const map: Record<string, ChartLayout> = {};
-  charts.forEach((chart, index) => {
-    const row = Math.floor(index / columns);
-    map[chart.id] = {
-      chartId: chart.id,
-      desktop: {
-        x: 16 + (index % columns) * (width + 20),
-        y: rowTop[row] ?? 16,
-        width,
-        height: heights[index] ?? 292,
-      },
-      mobileOrder: index,
-    };
-  });
-  return map;
-}
-
-function clampRect(
-  rect: DesktopRect,
-  containerWidth: number,
-): DesktopRect {
-  const safeWidth = clamp(rect.width, 280, Math.max(280, containerWidth - 32));
-  const safeHeight = clamp(rect.height, 180, 1_200);
-
-  return {
-    width: safeWidth,
-    height: safeHeight,
-    x: clamp(rect.x, 0, Math.max(0, containerWidth - safeWidth - 16)),
-    y: clamp(rect.y, 0, 6_000),
-  };
-}
-
-function canvasHeight(layouts: ChartLayout[]): number {
-  return Math.max(
-    360,
-    ...layouts.map((layout) => layout.desktop.y + layout.desktop.height + 32),
-  );
-}
-
-export function StatsScreen(): ReactNode {
-  const { store } = useDjpContext();
-  const snapshot = useAppSnapshot();
-  const containerRef = useRef<HTMLDivElement>(null);
-  const interactionRef = useRef<LayoutInteraction | null>(null);
-  const layoutRef = useRef<Record<string, ChartLayout>>({});
-  const [containerWidth, setContainerWidth] = useState(960);
-  const [layouts, setLayouts] = useState<Record<string, ChartLayout>>({});
-  const [cache, setCache] = useState<Record<string, ChartCacheEntry>>({});
-  const [overall, setOverall] = useState<{
-    loading: boolean;
-    perfectStreak: number;
-    journalStreak: number;
-    completionPercent: number;
-    previousCompletionPercent: number | null;
-  }>({
-    loading: true,
-    perfectStreak: 0,
-    journalStreak: 0,
-    completionPercent: 0,
-    previousCompletionPercent: null,
-  });
-  const [wellbeing, setWellbeing] = useState<{
-    points: number;
-    correlation: number | null;
-    label: string;
-  }>({ points: 0, correlation: null, label: "" });
-  const [activeChartId, setActiveChartId] = useState<string | null>(null);
-
-  const goalById = useMemo(
-    () => new Map(snapshot.goals.map((goal) => [goal.id, goal] as const)),
-    [snapshot.goals],
-  );
-
-  const layoutById = useMemo(
+export function StatsScreen() {
+  const { app, store, leaf } = useDjpContext();
+  const key = leaf ?? store;
+  const { charts, statsVersion, today, goals } = useAppSnapshot();
+  const nav = useNav();
+  const root = useRef<HTMLDivElement>(null);
+  const [state, record] = useState<Session>(
     () =>
-      new Map(
-        snapshot.layouts.map((layout) => [layout.chartId, cloneLayout(layout)] as const),
-      ),
-    [snapshot.layouts],
+      sessions.get(key) ??
+      initial(requireApiVersion("1.8.7") ? (app.loadLocalStorage(pref) as unknown) : undefined),
   );
-
-  const layoutKey = useMemo(
-    () =>
-      snapshot.layouts
-        .map(
-          (layout) =>
-            `${layout.chartId}:${layout.desktop.x}:${layout.desktop.y}:${layout.desktop.width}:${layout.desktop.height}:${layout.mobileOrder}`,
-        )
-        .join("|"),
-    [snapshot.layouts],
+  const patch = (next: Partial<Session>) => record((s) => ({ ...s, ...next }));
+  const { days, detail, selected, from } = state;
+  const [history, setHistory] = useState<History>();
+  const [error, report] = useState("");
+  const [hover, preview] = useState<string | null>(null);
+  const [sheet, show] = useState(false);
+  const [picker, pickPeriod] = useState(false);
+  const [draft, setDraft] = useState<Chart[] | null>(null);
+  const [add, create] = useState(false);
+  const [busy, lock] = useState(false);
+  const [undo, revert] = useState<Chart | null>(null);
+  const savedBase = useRef("");
+  const end = days && state.end && state.end < today ? state.end : today;
+  useEffect(() => {
+    let active = true;
+    void store
+      .statisticsDays()
+      .then((days) => {
+        if (active) setHistory(days);
+      })
+      .catch((e) => {
+        if (active) report(errorMessage(e));
+      });
+    return () => {
+      active = false;
+    };
+  }, [store, statsVersion]);
+  const data = useMemo(
+    () => buildOverview(goals, history ?? new Map(), end, days),
+    [history, goals, end, days],
   );
-
+  const getScroll = () => root.current?.closest<HTMLElement>(".view-content") ?? root.current;
+  const ready = !!history;
+  const restore = useRef(true);
+  useLayoutEffect(() => {
+    if (!ready || !restore.current) return;
+    restore.current = false;
+    const el = getScroll();
+    if (el) el.scrollTop = state.scroll;
+    if (!detail && state.origin)
+      Array.from(root.current?.querySelectorAll<HTMLElement>("[data-goal],[data-card]") ?? [])
+        .find((el) => (el.dataset.goal ?? el.dataset.card) === state.origin)
+        ?.focus({ preventScroll: true });
+  }, [ready, state.scroll, state.origin, detail, draft]);
   useEffect(() => {
-    const next: Record<string, ChartLayout> = {};
-    const defaults = defaultLayouts(snapshot.charts, containerWidth);
-
-    snapshot.charts.forEach((chart) => {
-      const existing = layoutById.get(chart.id);
-      next[chart.id] = existing
-        ? cloneLayout(existing)
-        : defaults[chart.id] ?? {
-            chartId: chart.id,
-            desktop: { x: 16, y: 16, width: 300, height: 292 },
-            mobileOrder: 0,
-          };
-    });
-
-    layoutRef.current = next;
-    setLayouts(next);
-  }, [containerWidth, layoutById, layoutKey, snapshot.charts]);
-
-  useEffect(() => {
-    const element = containerRef.current;
-    if (!element) {
-      return;
-    }
-
-    const observer = new ResizeObserver(([entry]) => {
-      const width = entry?.contentRect.width ?? 960;
-      setContainerWidth(width);
-
-      const next: Record<string, ChartLayout> = {};
-      for (const chart of snapshot.charts) {
-        const layout = layoutRef.current[chart.id];
-        if (!layout) {
-          continue;
-        }
-
-        const clamped = clampRect(layout.desktop, width);
-        next[chart.id] = {
-          ...layout,
-          desktop: clamped,
-        };
-      }
-
-      layoutRef.current = next;
-      setLayouts(next);
-    });
-
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [snapshot.charts]);
-
-  useEffect(() => {
-    let active = true;
-
-    const load = async (): Promise<void> => {
-      const charts = snapshot.charts;
-
-      if (charts.length === 0) {
-        setCache({});
-        return;
-      }
-
-      setCache(
-        Object.fromEntries(
-          charts.map((chart) => [
-            chart.id,
-            { loading: true, error: null, result: null },
-          ] as const),
-        ),
-      );
-
-      const results = await Promise.all(
-        charts.map(async (chart): Promise<[string, ChartCacheEntry]> => {
-          try {
-            const result = await store.calculateChart(chart);
-            if (!result) {
-              return [
-                chart.id,
-                {
-                  loading: false,
-                  error: t("stats.goalMissing", { id: chart.goalId }),
-                  result: null,
-                },
-              ];
-            }
-
-            return [
-              chart.id,
-              { loading: false, error: null, result },
-            ];
-          } catch (error) {
-            return [
-              chart.id,
-              { loading: false, error: errorMessage(error), result: null },
-            ];
-          }
-        }),
-      );
-
-      if (active) {
-        setCache(Object.fromEntries(results));
-      }
-    };
-
-    void load();
-
-    return () => {
-      active = false;
-    };
-  }, [snapshot.charts, snapshot.statsVersion, store]);
-
-  useEffect(() => {
-    let active = true;
-
-    setOverall((current) => ({ ...current, loading: true }));
-
-    void store
-      .overallSummary()
-      .then((result) => {
-        if (active) {
-          setOverall({
-            loading: false,
-            perfectStreak: result.perfectStreak,
-            journalStreak: result.journalStreak,
-            completionPercent: result.completionPercent,
-            previousCompletionPercent: result.previousCompletionPercent,
-          });
-        }
-      })
-      .catch((error) => {
-        if (active) {
-          setOverall({
-            loading: false,
-            perfectStreak: 0,
-            journalStreak: 0,
-            completionPercent: 0,
-            previousCompletionPercent: null,
-          });
-          console.error(error);
-        }
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [snapshot.goals, snapshot.statsVersion, store, snapshot.today]);
-
-  useEffect(() => {
-    let active = true;
-
-    void store
-      .wellbeingSummary()
-      .then((result) => {
-        if (active) {
-          setWellbeing(result);
-        }
-      })
-      .catch((error) => {
-        if (active) {
-          setWellbeing({ points: 0, correlation: null, label: "" });
-          console.error(error);
-        }
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [snapshot.goals, snapshot.statsVersion, store, snapshot.today]);
-
-  const isCompact = Platform.isMobile || containerWidth < 640;
-
-  const startDesktopInteraction = (
-    event: ReactPointerEvent<HTMLButtonElement>,
-    chartId: string,
-    mode: LayoutInteraction["mode"],
-  ): void => {
-    const layout = layouts[chartId];
-    if (!layout) {
-      return;
-    }
-
-    event.preventDefault();
-    event.currentTarget.setPointerCapture(event.pointerId);
-    interactionRef.current = {
-      chartId,
-      pointerId: event.pointerId,
-      mode,
-      startX: event.clientX,
-      startY: event.clientY,
-      original: { ...layout.desktop },
-      containerWidth,
-    };
-    setActiveChartId(chartId);
+    sessions.set(key, state);
+  }, [key, state]);
+  const select = (date: string | null) => {
+    preview(null);
+    patch({ selected: date });
   };
-
-  useEffect(() => {
-    const handleMove = (event: PointerEvent): void => {
-      const interaction = interactionRef.current;
-      const layout = interaction
-        ? layouts[interaction.chartId]
-        : null;
-
-      if (!interaction || !layout || event.pointerId !== interaction.pointerId) {
-        return;
-      }
-
-      event.preventDefault();
-      const dx = event.clientX - interaction.startX;
-      const dy = event.clientY - interaction.startY;
-      const next: DesktopRect =
-        interaction.mode === "move"
-          ? {
-              ...interaction.original,
-              x: interaction.original.x + dx,
-              y: interaction.original.y + dy,
-            }
-          : {
-              ...interaction.original,
-              width: interaction.original.width + dx,
-              height: interaction.original.height + dy,
-            };
-
-      const clamped = clampRect(next, interaction.containerWidth);
-      const updated = { ...layout, desktop: clamped };
-      layoutRef.current = { ...layoutRef.current, [interaction.chartId]: updated };
-      setLayouts(layoutRef.current);
-    };
-
-    const finish = async (event: PointerEvent): Promise<void> => {
-      const interaction = interactionRef.current;
-      if (!interaction || event.pointerId !== interaction.pointerId) {
-        return;
-      }
-
-      interactionRef.current = null;
-      setActiveChartId(null);
-      const layout = layoutRef.current[interaction.chartId];
-
-      if (layout) {
-        await store.saveDesktopLayout(
-          interaction.chartId,
-          layout.desktop,
-        );
-      }
-    };
-
-    const handlePointerUp = (event: PointerEvent): void => {
-      void finish(event).catch((error) => {
-        console.error(error);
-      });
-    };
-
-    activeDocument.addEventListener("pointermove", handleMove, {
-      passive: false,
-    });
-    activeDocument.addEventListener("pointerup", handlePointerUp);
-    activeDocument.addEventListener("pointercancel", handlePointerUp);
-
-    return () => {
-      activeDocument.removeEventListener("pointermove", handleMove);
-      activeDocument.removeEventListener("pointerup", handlePointerUp);
-      activeDocument.removeEventListener("pointercancel", handlePointerUp);
-    };
-  }, [layouts, store]);
-
-  const autoArrange = useCallback(async (): Promise<void> => {
-    const map = defaultLayouts(snapshot.charts, containerWidth);
-
-    layoutRef.current = map;
-    setLayouts(map);
-
-    await store.saveDesktopLayouts(
-      Object.fromEntries(
-        Object.entries(map).map(
-          ([chartId, layout]) => [chartId, layout.desktop] as const,
-        ),
-      ),
-    );
-  }, [containerWidth, snapshot.charts, store]);
-
-  const mobileCharts = useMemo(() => {
-    const order = new Map(
-      snapshot.layouts.map(
-        (layout) => [layout.chartId, layout.mobileOrder] as const,
-      ),
-    );
-
-    return [...snapshot.charts].sort(
-      (left, right) =>
-        (order.get(left.id) ?? 0) - (order.get(right.id) ?? 0),
-    );
-  }, [snapshot.charts, snapshot.layouts]);
-
-  const reorderMobile = useCallback(
-    async (from: number, to: number): Promise<void> => {
-      const next = [...mobileCharts];
-      const [moved] = next.splice(from, 1);
-
-      if (!moved) {
-        return;
-      }
-
-      next.splice(to, 0, moved);
-      await store.saveMobileOrder(next.map((chart) => chart.id));
+  const view: Selection = {
+    data,
+    today,
+    selected,
+    hover,
+    select,
+    preview,
+    inspect: (date) => {
+      select(date);
+      show(true);
     },
-    [mobileCharts, store],
-  );
-
-  const sortable = useSortable(
-    mobileCharts,
-    mobileCharts.map((chart) => chart.id).join(","),
-    (from, to) => reorderMobile(from, to),
-    isCompact,
-  );
-
-  const activeGoals = snapshot.goals.filter(
-    (goal) => goal.status === "active" && !goal.system,
-  );
-
-  const periodDaysActive = (days: number): boolean =>
-    snapshot.charts.length > 0 &&
-    snapshot.charts.every(
-      (chart) => chart.period === "custom" && chart.periodDays === days,
-    );
-
-  const periodAllActive =
-    snapshot.charts.length > 0 &&
-    snapshot.charts.every((chart) => chart.period === "all");
-
-  const renderChart = (chart: Chart, goal: Goal | null): ReactNode => {
-    const entry = cache[chart.id] ?? {
-      loading: true,
-      error: null,
-      result: null,
-    };
-
-    return (
-      <ChartCard
-        chart={chart}
-        goal={goal}
-        loading={entry.loading}
-        error={entry.error}
-        result={entry.result}
-      />
+    openDay: (date) => {
+      if (!history?.get(date) && !(date === today && history?.size === 0)) return;
+      sessions.set(key, { ...state, selected: date, scroll: getScroll()?.scrollTop ?? 0 });
+      void nav.open({ screen: "day", selectedDate: date });
+    },
+  };
+  const stepDay = (n: number) => {
+    const next = data.dates[data.dates.indexOf(selected ?? end) + n];
+    if (next) select(next);
+  };
+  const swipe = useSwipe(stepDay);
+  const range = (length: number, last: string, pin?: string) => {
+    if (requireApiVersion("1.8.7")) app.saveLocalStorage(pref, length);
+    const within =
+      selected && selected <= last && (!length || selected >= addIsoDays(last, 1 - length));
+    patch({
+      days: length,
+      end: last === today ? null : last,
+      selected: pin ?? (within ? selected : detail ? last : null),
+    });
+    preview(null);
+  };
+  const startEdit = (add: boolean) => {
+    savedBase.current = JSON.stringify(charts);
+    setDraft(charts);
+    create(add);
+    revert(null);
+    report("");
+    preview(null);
+  };
+  const save = async (next: Chart[], after: () => void) => {
+    if (busy) return;
+    if (draft && savedBase.current !== JSON.stringify(store.getSnapshot().charts)) {
+      report(
+        tr(
+          "Список изменён извне. Отмените черновик и повторите правки.",
+          "Charts changed externally. Cancel this draft and reapply changes.",
+        ),
+      );
+      return;
+    }
+    lock(true);
+    report("");
+    try {
+      await store.saveChartBoard(next);
+      after();
+    } catch (e) {
+      report(errorMessage(e));
+    } finally {
+      lock(false);
+    }
+  };
+  const open = (c: Chart, date?: string, origin?: string) => {
+    const from = detail?.compare?.length && origin ? detail : null;
+    const overviewScroll = detail ? state.overviewScroll : (getScroll()?.scrollTop ?? 0);
+    restore.current = true;
+    patch({
+      detail: c,
+      from,
+      origin: detail ? state.origin : (origin ?? c.id),
+      overviewScroll,
+      scroll: 0,
+      selected: date ?? selected ?? end,
+      last: { ...state.last, [c.goalId]: c.id },
+    });
+    preview(null);
+    revert(null);
+  };
+  const inspectGoal = (g: Goal) => {
+    const own = charts.filter((c) => c.goalId === g.id && !c.compare?.length);
+    const visible = own.filter((c) => !c.hidden);
+    open(
+      visible.find((c) => c.id === state.last[g.id]) ?? visible[0] ?? own[0] ?? chartFor(g),
+      undefined,
+      g.id,
     );
   };
-
-  if (snapshot.charts.length === 0) {
-    return (
-      <div className="djp-stats-screen" ref={containerRef}>
-        <ScreenHeader title={t("stats.title")} />
-        <EmptyState
-          icon="📈"
-          title={t("stats.emptyTitle")}
-          description={t("stats.emptyHint")}
-          action={
-            <Button tone="primary" size="large" onClick={() => openChartEditor(store, null)}>
-              {t("stats.createChart")}
-            </Button>
-          }
-        />
+  const back = () => {
+    restore.current = true;
+    patch({ detail: from, from: null, scroll: from ? 0 : state.overviewScroll });
+    revert(null);
+    preview(null);
+  };
+  const saved = charts.find((c) => c.id === detail?.id);
+  const visible = charts.filter((c) => !c.hidden);
+  const quickRanges = (
+    <div className="md-segments">
+      {periods.map((n) => (
+        <button
+          aria-pressed={n === days}
+          key={n}
+          onClick={() => {
+            range(n, n ? end : today);
+            pickPeriod(false);
+          }}
+        >
+          {n === 0 ? tr("Всё время", "All time") : n === 365 ? tr("Год", "Year") : n}
+        </button>
+      ))}
+    </div>
+  );
+  const period = (
+    <section className="md-period md-row">
+      <div className="md-row md-dates">
+        <button
+          aria-label={tr("Предыдущий период", "Previous period")}
+          disabled={!days}
+          onClick={() => range(days, addIsoDays(end, -days))}
+        >
+          ‹
+        </button>
+        <button title={tr("Выбрать период", "Choose period")} onClick={() => pickPeriod(true)}>
+          {rangeLabel(data.start, end)}
+        </button>
+        <button
+          aria-label={tr("Следующий период", "Next period")}
+          disabled={!days || end >= today}
+          onClick={() => {
+            const next = addIsoDays(end, days);
+            range(days, next > today ? today : next);
+          }}
+        >
+          ›
+        </button>
       </div>
-    );
-  }
-
-  return (
-    <div className="djp-stats-screen" ref={containerRef}>
-      <ScreenHeader title={t("stats.title")} />
-      <header className="djp-stats-header">
-        <div>
-          <div className="djp-screen-title">{t("stats.title")}</div>
-          <div className="djp-screen-subtitle">
-            {t("stats.subtitle", { count: formatNumber(snapshot.charts.length) })}
-          </div>
-        </div>
-
-        <div className="djp-stats-toolbar">
-          {!isCompact ? (
-            <Button onClick={() => void autoArrange()}>{t("stats.autoArrange")}</Button>
-          ) : null}
-
-          {isCompact ? (
-            <IconButton label={t("stats.createChart")} onClick={() => openChartEditor(store, null)}>
-              ＋
-            </IconButton>
-          ) : (
-            <Button tone="primary" size="large" onClick={() => openChartEditor(store, null)}>
-              {t("stats.newChart")}
-            </Button>
-          )}
-        </div>
-      </header>
-
-      <section className="djp-stats-period-toolbar" aria-label={t("stats.periodAria")}>
-        {[7, 14, 30, 90, 365].map((days) => (
-          <Chip
-            key={days}
-            active={periodDaysActive(days)}
-            onClick={() => void store.setAllChartPeriods("custom", days)}
-          >
-            {t("stats.forDays", { days })}
-          </Chip>
-        ))}
-        <Chip
-          active={periodAllActive}
-          onClick={() => void store.setAllChartPeriods("all", null)}
-        >
-          {t("stats.allTime")}
-        </Chip>
-      </section>
-
-      <section className="djp-overall-summary" aria-label={t("stats.overallAria")}>
-        <div className="djp-summary-card">
-          <span>🔥</span>
-          <strong>{overall.loading ? "…" : overall.perfectStreak}</strong>
-          <small>{t("stats.perfectStreak")}</small>
-        </div>
-        <div className="djp-summary-card">
-          <span>📝</span>
-          <strong>{overall.loading ? "…" : overall.journalStreak}</strong>
-          <small>{t("stats.journalStreak")}</small>
-        </div>
-        <div className="djp-summary-card">
-          <span>✓</span>
-          <strong>
-            {overall.loading ? "…" : formatPercent(overall.completionPercent)}
-          </strong>
-          <small>{t("stats.completion30")}</small>
-          {!overall.loading && overall.previousCompletionPercent !== null ? (
-            <em
-              className={cn(
-                "djp-metric-delta",
-                overall.completionPercent >= overall.previousCompletionPercent
-                  ? "is-up"
-                  : "is-down",
-              )}
+      {quickRanges}
+      {picker && (
+        <Sheet title={tr("Общий период", "Shared period")} close={() => pickPeriod(false)}>
+          <div className="md-sheet-scroll md-fields">
+            {rangeLabel(data.start, end)}
+            {quickRanges}
+            <button
+              onClick={() => {
+                range(days, today);
+                pickPeriod(false);
+              }}
             >
-              {formatPercentDelta(
-                overall.completionPercent,
-                overall.previousCompletionPercent,
-              )}
-            </em>
-          ) : null}
-        </div>
-        <div className="djp-summary-card">
-          <span>★</span>
-          <strong>{activeGoals.length}</strong>
-          <small>{t("stats.activeGoals")}</small>
-        </div>
-      </section>
-
-      {wellbeing.correlation !== null ? (
-        <div className="djp-wellbeing-card" aria-label={t("stats.wellbeingAria")}>
-          <span aria-hidden="true">🪞</span>
-          <div>
-            <strong>
-              {t("stats.wellbeingCard", { r: `${wellbeing.correlation >= 0 ? "+" : ""}${wellbeing.correlation.toFixed(2)}` })}
-            </strong>
-            <small>{wellbeing.label}</small>
+              {tr("К сегодняшнему дню", "Return to today")}
+            </button>
           </div>
-        </div>
-      ) : null}
-
-      <PeriodDigestCard />
-
-      {isCompact ? (
-        <div className="djp-dashboard-mobile" ref={sortable.containerRef}>
-          {sortable.items.map((chart, index) => {
-            const goal = goalById.get(chart.goalId) ?? null;
-
-            return (
-              <div
-                key={chart.id}
-                className={cn(
-                  "djp-dashboard-mobile-item",
-                  sortable.draggingIndex === index && "is-dragging",
-                )}
-                data-sort-index={index}
-              >
-                <div className="djp-dashboard-mobile-handle">
-                  <span
-                    role="button"
-                    tabIndex={0}
-                    aria-label={t("stats.moveChartAria", { name: index + 1 })}
-                    onPointerDown={(event) => sortable.beginDrag(event, index)}
-                  >
-                    ⠿
-                  </span>
-                  <span>
-                    {chart.title || goal?.name || chart.type}
-                  </span>
-                </div>
-                {renderChart(chart, goal)}
-              </div>
-            );
-          })}
-        </div>
-      ) : (
-        <div
-          className="djp-dashboard-canvas"
-          style={{ height: canvasHeight(Object.values(layouts)) }}
-        >
-          {snapshot.charts.map((chart) => {
-            const layout = layouts[chart.id];
-            const goal = goalById.get(chart.goalId) ?? null;
-
-            if (!layout) {
-              return null;
-            }
-
-            return (
-              <div
-                key={chart.id}
-                id={`djp-chart-${chart.id}`}
-                className={cn(
-                  "djp-dashboard-card",
-                  activeChartId === chart.id && "is-interacting",
-                )}
-                style={{
-                  width: layout.desktop.width,
-                  height: layout.desktop.height,
-                  transform: `translate3d(${layout.desktop.x}px, ${layout.desktop.y}px, 0)`,
+        </Sheet>
+      )}
+    </section>
+  );
+  const bindings = (c: Chart) => ({
+    muted: state.muted[c.id],
+    mute: (ids: string[]) => patch({ muted: { ...state.muted, [c.id]: ids } }),
+  });
+  return (
+    <div
+      className="djp-stats-screen md-stats"
+      ref={root}
+      tabIndex={-1}
+      onKeyDown={(e) => {
+        if (draft || sheet || picker || (e.target as HTMLElement).matches("input,select")) return;
+        if (e.key === "Escape") {
+          if (detail) back();
+          else select(null);
+        }
+        if ((detail || selected) && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+          e.preventDefault();
+          stepDay(e.key === "ArrowLeft" ? -1 : 1);
+        }
+      }}
+    >
+      <ScreenHeader title={t("stats.title")} />
+      <div className="md-main">
+        <div className="md-row md-head">
+          {!detail ? (
+            <>
+              <h2 className="md-fill">{t("stats.title")}</h2>
+              {!draft && (
+                <button onClick={() => startEdit(false)}>{tr("Настроить", "Customize")}</button>
+              )}
+            </>
+          ) : (
+            <>
+              <button onClick={back}>
+                ← {from ? tr("К сравнению", "Comparison") : tr("Обзор", "Overview")}
+              </button>
+              <select
+                aria-label={tr("График", "Chart")}
+                value={detail.id}
+                onChange={(e) => {
+                  const chosen = charts.find((c) => c.id === e.currentTarget.value);
+                  if (chosen) open(chosen);
                 }}
               >
-                <div className="djp-dashboard-card__shell">
+                {[...(!saved || saved.hidden ? [detail] : []), ...visible].map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {chartName(c, view)} · {typeName(c.type)}
+                  </option>
+                ))}
+              </select>
+              {!saved || saved.hidden ? (
                 <button
-                  type="button"
-                  className="djp-dashboard-drag-handle"
-                  aria-label={t("stats.moveChartAria", { name: chart.title || chart.id })}
-                  onPointerDown={(event) =>
-                    startDesktopInteraction(event, chart.id, "move")
+                  className="md-primary"
+                  disabled={busy}
+                  onClick={() => {
+                    const next = { ...detail, hidden: false };
+                    void save(
+                      saved
+                        ? charts.map((c) => (c.id === next.id ? { ...c, hidden: false } : c))
+                        : [...charts, next],
+                      () => revert(detail),
+                    );
+                  }}
+                >
+                  {saved
+                    ? tr("Вернуть в обзор", "Show in overview")
+                    : tr("Добавить в обзор", "Add to overview")}
+                </button>
+              ) : (
+                <span className="md-sub">{tr("В обзоре", "In overview")}</span>
+              )}
+              {undo && (
+                <button
+                  disabled={busy}
+                  onClick={() =>
+                    void save(
+                      undo.hidden
+                        ? charts.map((c) => (c.id === undo.id ? undo : c))
+                        : charts.filter((c) => c.id !== undo.id),
+                      () => revert(null),
+                    )
                   }
                 >
-                  {t("stats.dragHandle")}
+                  {tr("Отменить", "Undo")}
                 </button>
-
-                <div className="djp-dashboard-card__content">
-                  {renderChart(chart, goal)}
-                </div>
-
-                <button
-                  type="button"
-                  className="djp-dashboard-resize-handle"
-                  aria-label={t("stats.resizeAria", { name: chart.title || chart.id })}
-                  onPointerDown={(event) =>
-                    startDesktopInteraction(event, chart.id, "resize")
-                  }
-                >
-                  ◢
-                </button>
-                </div>
-              </div>
-            );
-          })}
+              )}
+            </>
+          )}
         </div>
-      )}
-
-      <button
-        type="button"
-        className="djp-stats-fab"
-        aria-label={t("stats.createAria")}
-        onClick={() => openChartEditor(store, null)}
-      >
-        ＋
-      </button>
+        {period}
+        {detail && !saved && (
+          <span className="md-sub">
+            {tr("Предпросмотр · график ещё не добавлен", "Preview · chart not yet added")}
+          </span>
+        )}
+        {error && <div role="alert">{error}</div>}
+        {history?.size === 0 && !detail && !draft && (
+          <div className="md-panel md-row">
+            <span className="md-fill">
+              {tr("В дневнике пока нет записей.", "No journal entries yet.")}
+            </span>
+            <button className="md-primary" onClick={() => view.openDay(today)}>
+              {tr("Начать запись за сегодня", "Start today’s entry")}
+            </button>
+          </div>
+        )}
+        {!history ? (
+          <div>{tr("Загрузка…", "Loading…")}</div>
+        ) : draft ? (
+          <BoardEditor
+            charts={draft}
+            view={view}
+            set={setDraft}
+            add={add}
+            busy={busy}
+            cancel={() => {
+              setDraft(null);
+              report("");
+            }}
+            onFinish={() => void save(draft, () => setDraft(null))}
+          />
+        ) : detail ? (
+          <ChartCard
+            key={detail.id}
+            chart={detail}
+            view={view}
+            detail
+            {...bindings(detail)}
+            inspectGoal={inspectGoal}
+            changeType={(c) => patch({ detail: c })}
+            jump={(d) => range(days, d, d)}
+          />
+        ) : (
+          <>
+            <DayMap key={days + "-" + end} view={view} />
+            <PeriodDigestCard
+              data={data}
+              open={inspectGoal}
+              collapsed={state.collapsed}
+              toggle={() => patch({ collapsed: !state.collapsed })}
+            />
+            <div className="md-row">
+              <div className="md-fill">
+                <h3>{tr("Мои графики", "My charts")}</h3>
+                {data.previous && (
+                  <small className="md-sub">
+                    {tr("Сравнение с", "Compared with")}{" "}
+                    {rangeLabel(data.previous.dates[0] ?? "", addIsoDays(data.start, -1))}
+                  </small>
+                )}
+              </div>
+              <button onClick={() => startEdit(true)}>{tr("+ График", "+ Chart")}</button>
+            </div>
+            {!visible.length && (
+              <div className="md-panel">
+                {charts.length
+                  ? tr(
+                      "Все графики скрыты. Верните их в режиме «Настроить».",
+                      "All charts are hidden. Use Customize to show them.",
+                    )
+                  : tr(
+                      "Выберите цель в сводке или создайте первый график.",
+                      "Choose a goal in the summary or add your first chart.",
+                    )}
+              </div>
+            )}
+            <div className="md-grid">
+              {visible.map((c) => (
+                <div tabIndex={-1} key={c.id} data-card={c.id} className={"md-size-" + c.size}>
+                  <ChartCard chart={c} view={view} open={(d) => open(c, d)} {...bindings(c)} />
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+        {sheet && selected && (
+          <Sheet title={tr("Итоги дня", "Day summary")} close={() => show(false)}>
+            <div className="md-sheet-scroll" {...swipe}>
+              <DateNav view={view} date={selected} />
+              <p>{formatLongDate(selected)}</p>
+              <DayInfo view={view} date={selected} full />
+            </div>
+          </Sheet>
+        )}
+      </div>
     </div>
   );
 }

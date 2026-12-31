@@ -17,6 +17,12 @@ import {
 import { composeReadableBody, stripReadableBody } from "./day-body";
 
 import { t } from "../i18n";
+export class BodyConflict extends Error {
+  constructor(readonly external: string) {
+    super(t("day.conflict"));
+  }
+}
+
 export class JournalRepository {
   constructor(
     private readonly app: App,
@@ -258,7 +264,7 @@ export class JournalRepository {
       );
       // The store view always carries the user zone; the composed body
       // stays on disk only.
-      stored.body = draft.body;
+      stored.body = stripReadableBody(nextDocument.body.replace(/^\r?\n/, "")).userBody;
       updated = stored;
 
       return serializeMarkdownDocument(nextDocument);
@@ -271,10 +277,14 @@ export class JournalRepository {
     return updated;
   }
 
-  async updateBody(date: string, body: string): Promise<DayData> {
+  async updateBody(date: string, body: string, expected: string): Promise<DayData> {
     return this.updateDay(
       date,
       (draft) => {
+        // Compare inside vault.process, after any concurrent create or sync.
+        if (draft.body !== expected && draft.body !== body) {
+          throw new BodyConflict(draft.body);
+        }
         draft.body = body;
       },
       true,

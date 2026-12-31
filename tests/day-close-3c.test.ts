@@ -10,7 +10,6 @@ import {
   normalizeHighlight,
 } from "../src/data/day-schema";
 import {
-  CELEBRATE_AUTO_CLOSE_MS,
   ritualBusy,
   ritualInitial,
   ritualNext,
@@ -87,9 +86,7 @@ describe("close-ritual: конечный автомат", () => {
     expect(state).toEqual(ritualInitial);
   });
 
-  it("сцена ждёт «Ок», автозакрытие — запасной механизм на 20 с", () => {
-    // Фаза celebrate сама по себе не завершается: дисмисс инициируется
-    // кнопкой «Ок» (dismissed) либо таймаутом 20 с в модалке.
+  it("итог остаётся открытым до закрытия пользователем", () => {
     let state = ritualNext(ritualInitial, { type: "confirm" });
     state = ritualNext(state, { type: "succeeded" });
     expect(state.phase).toBe("celebrate");
@@ -98,7 +95,6 @@ describe("close-ritual: конечный автомат", () => {
     state = ritualNext(state, { type: "dismissed" });
     expect(state).toEqual(ritualInitial);
 
-    expect(CELEBRATE_AUTO_CLOSE_MS).toBe(20_000);
   });
 });
 

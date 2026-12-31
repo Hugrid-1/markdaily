@@ -6,6 +6,19 @@ import type { PluralKey } from "./ru-forms";
 
 export const en: Record<TranslationKey, string> = {
   // (populated in lockstep with ru.ts — parity is compiler-enforced)
+  "day.conflict": "This entry changed. Compare the file with your draft in the editor.",
+  "day.keepDraft": "Replace file text with draft",
+  "day.useFile": "Use file text",
+  "day.merge": "Keep both",
+  "day.fileText": "File text",
+  "streak.first": "First day of your streak",
+  "streak.start": "New streak",
+  "streak.skip": "Skip",
+  "streak.done": "Done",
+  "streak.closed": "Day complete",
+  "streak.retry": "Retry",
+  "streak.reopen": "Reopen",
+  "streak.days": "{count} {days} in a row",
   "date.yesterday": "Yesterday",
   "date.today": "Today",
   "date.tomorrow": "Tomorrow",
@@ -734,7 +747,7 @@ export const en: Record<TranslationKey, string> = {
   "store.daysRefreshFailed": "Failed to refresh the day list",
   "store.statsRefreshFailed": "Failed to refresh the statistics",
   "store.day.externalBroken": "The external change could not be read (invalid YAML?). The last saved version of the day is shown.",
-  "store.day.externalConflict": "The note changed on another device. Your unsaved edit is kept and will overwrite the external text.",
+  "store.day.externalConflict": "The file changed outside Markdaily. Your draft is still in the editor. Both versions will be checked before saving.",
   "recorder.cancelled": "Recording cancelled",
   "ritual.progressLine": "{completed} of {planned}",
   "settings.readableNotes.name": "Readable note",

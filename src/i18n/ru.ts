@@ -3,6 +3,19 @@
 // behavior. Keys are namespaced per screen/feature.
 
 export const ru = {
+  "day.conflict": "Запись изменилась. Сравните текст из файла с черновиком в редакторе.",
+  "day.keepDraft": "Сохранить черновик вместо файла",
+  "day.useFile": "Принять текст файла",
+  "day.merge": "Объединить",
+  "day.fileText": "Текст в файле",
+  "streak.first": "Первый день серии",
+  "streak.start": "Начало серии",
+  "streak.skip": "Пропустить",
+  "streak.done": "Готово",
+  "streak.closed": "День завершён",
+  "streak.retry": "Повторить",
+  "streak.reopen": "Открыть снова",
+  "streak.days": "{count} {days} подряд",
   "date.yesterday": "Вчера",
   "date.today": "Сегодня",
   "date.tomorrow": "Завтра",
@@ -736,7 +749,7 @@ export const ru = {
   "store.daysRefreshFailed": "Не удалось обновить список дней",
   "store.statsRefreshFailed": "Не удалось обновить статистику",
   "store.day.externalBroken": "Внешнее изменение не удалось прочитать (некорректный YAML?). Показана последняя сохранённая версия дня.",
-  "store.day.externalConflict": "Заметка изменена на другом устройстве. Ваша несохранённая правка сохранена и перекроет внешний текст.",
+  "store.day.externalConflict": "Файл изменился вне Markdaily. Черновик остался в редакторе. Перед сохранением плагин сверит обе версии.",
   "recorder.cancelled": "Запись отменена",
   "ritual.progressLine": "выполнено {completed} из {planned}",
   "settings.readableNotes.name": "Читаемая заметка",

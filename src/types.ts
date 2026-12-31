@@ -87,7 +87,20 @@ export type ChartType = "heatmap" | "line" | "bar" | "ring";
 export type ChartPeriod = "week" | "month" | "year" | "all" | "custom";
 export type ChartAggregation = "sum" | "avg" | "max" | "streak";
 
+export type ChartMetric = ChartAggregation | "min" | "days" | "percent" | "recorded" | "mode" | "progress";
+export type ChartSize = "1x1" | "2x1" | "2x2";
+
 export interface Chart {
+  metric?: ChartMetric;
+  compare?: { goalId: string; color: string | null }[];
+  showDelta?: boolean;
+  showTarget?: boolean;
+  showValues?: boolean;
+  showMean?: boolean;
+  smooth?: boolean;
+  markers?: boolean;
+  hidden?: boolean;
+  size?: ChartSize;
   id: string;
   goalId: string;
   title: string;

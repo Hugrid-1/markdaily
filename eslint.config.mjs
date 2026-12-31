@@ -19,7 +19,7 @@ export default defineConfig([
     languageOptions: {
       parserOptions: {
         projectService: {
-          allowDefaultProject: ["eslint.config.*"],
+          allowDefaultProject: ["eslint.config.*", "src/components/day/streak-painter.mjs"],
         },
       },
     },

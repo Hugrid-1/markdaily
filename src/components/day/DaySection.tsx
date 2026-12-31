@@ -51,7 +51,7 @@ export function DaySection({
   }, [collapsed]);
 
   return (
-    <section className={cn("djp-day-section", collapsed ? "is-collapsed" : "")}>
+    <section data-section={id} className={cn("djp-day-section", collapsed ? "is-collapsed" : "")}>
       <div className="djp-day-section__head">
         <button
           type="button"
@@ -60,13 +60,23 @@ export function DaySection({
           aria-controls={bodyId}
           onClick={onToggle}
         >
-          <span className="djp-day-section__chevron" aria-hidden="true">
-            ▸
-          </span>
+          {id === "wellbeing" ? (
+            <svg className="djp-wellbeing-heart" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M20.6 12.9 12 21 3.5 13C-2 6.4 6.2-.2 12 6 17.8-.2 26 6.4 20.6 12.9M2 12h5l2-3 3.5 6.2L15 12h4"
+                fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          ) : (
+            <span className="djp-day-section__chevron" aria-hidden="true">▸</span>
+          )}
           <span className="djp-day-section__title">{title}</span>
           {collapsed && summary !== undefined && summary !== null ? (
             <span className="djp-day-section__summary">{summary}</span>
           ) : null}
+          {id === "wellbeing" && (
+            <svg className="djp-wellbeing-arrow" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M3.5 10L8 5.5 12.5 10" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          )}
         </button>
 
         {actions ? (

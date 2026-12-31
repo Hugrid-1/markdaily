@@ -73,6 +73,7 @@ import {
   dayFromFrontmatter,
   emptyDay,
   normalizeSkips,
+  refreshDerivedDayFields,
 } from "./day-schema";
 import {
   normalizeHighlight,
@@ -84,13 +85,15 @@ import {
   type DailyPoint,
   type ChartBucket,
 } from "../stats/calculate";
-import { JournalRepository } from "./journal-repository";
+import { BodyConflict, JournalRepository } from "./journal-repository";
 import { GoalsRepository } from "./goals-repository";
 import { StatsRepository } from "./stats-repository";
 import { MediaService } from "./media-service";
 import { findMarkdownReferences } from "./media-references";
 import { parseMarkdownDocument } from "./markdown";
 import { normalizeGoalValues } from "./day-schema";
+import { sanitizeDesktopRect } from "../stats/normalize";
+import { historyDay, type History, type HistoryDay } from "../stats/history";
 import {
   formatDateToken,
   renderDayTemplate,
@@ -199,6 +202,8 @@ export class AppStore {
   private media: MediaService;
   private statsEntries = new Map<string, GoalValues>();
   private statsSkips = new Map<string, string[]>();
+  private statsDays = new Map<string, HistoryDay | null>();
+  private rescan = false;
   private statsIndexPromise: Promise<void> | null = null;
   private calculationVersion = 0;
   private chartCache = new Map<string, ChartCalculationResult>();
@@ -387,6 +392,7 @@ export class AppStore {
     this.dayFiles.clear();
     this.statsEntries.clear();
     this.statsSkips.clear();
+    this.statsDays.clear();
   }
 
   async flushAll(): Promise<void> {
@@ -444,7 +450,12 @@ export class AppStore {
       return;
     }
 
-    await this.flushAll();
+    try {
+      await this.flushAllStrict();
+    } catch (error) {
+      this.report(t("store.saveChangesFailed"), error);
+      return;
+    }
 
     if (
       this.snapshot.selectedDate === date &&
@@ -493,6 +504,11 @@ export class AppStore {
       if (!file) {
         const empty = emptyDay(date);
         empty.body = await this.resolveTemplateBody(date);
+        if (token !== this.dayLoadToken) return null;
+        if (await this.journal.resolveFile(date, false)) {
+          return token === this.dayLoadToken ? this.openDay(date) : null;
+        }
+        if (token !== this.dayLoadToken) return null;
         this.setState({
           day: {
             date,
@@ -505,13 +521,13 @@ export class AppStore {
         return empty;
       }
 
-      this.touchSelfWrite(file.path);
       const data = await this.journal.readDay(file, date);
 
       if (token !== this.dayLoadToken) {
         return data;
       }
 
+      this.statsDays.set(date, historyDay(data));
       this.statsEntries.set(date, { ...data.goals });
       this.statsSkips.set(date, [...data.skips]);
       this.upsertGalleryCard(this.createCard(date, data));
@@ -537,10 +553,9 @@ export class AppStore {
     await this.openDay(this.snapshot.selectedDate);
   }
 
-  async saveText(body: string): Promise<void> {
+  async saveText(body: string, expected?: string, owner?: string): Promise<string> {
     const { data } = this.requireDay();
-    const statusBefore =
-      this.snapshot.day?.status === "saving" ? "saving" : "ready";
+    if (owner && data.date !== owner) throw new Error(t("store.openDayFirst"));
 
     this.setState({
       day: { ...this.snapshot.day!, data: cloneDay(data), status: "saving", error: null },
@@ -548,10 +563,11 @@ export class AppStore {
 
     try {
       const saved = await this.queueDay(() =>
-        this.journal.updateBody(data.date, body),
+        this.journal.updateBody(data.date, body, expected ?? data.body),
       );
       this.markSelfSaved(data.date);
-      this.applySavedDay(saved, statusBefore);
+      this.applySavedDay(saved, "ready");
+      return saved.body;
     } catch (error) {
       // The user may have opened another day while the write was in
       // flight: only the owning day shows the failure, never a foreign
@@ -561,6 +577,7 @@ export class AppStore {
           day: { ...this.snapshot.day, data, status: "error", error: errorMessage(error) },
         });
       }
+      if (error instanceof BodyConflict) throw error;
       throw withContext(t("store.saveTextFailed"), error);
     }
   }
@@ -653,7 +670,7 @@ export class AppStore {
     date: string,
     options: { highlight?: string | null } = {},
   ): Promise<void> {
-    await this.flushAll();
+    await this.flushAllStrict();
     const highlight =
       options.highlight === undefined
         ? undefined
@@ -1650,7 +1667,9 @@ export class AppStore {
   async deleteGoal(goalId: string): Promise<void> {
     const charts = this.snapshot.charts.filter(
       (chart) => chart.goalId !== goalId,
-    );
+    ).map(chart => ({
+      ...chart, compare: chart.compare?.filter(item => item.goalId !== goalId),
+    }));
     const layouts = this.snapshot.layouts.filter((layout) =>
       charts.some((chart) => chart.id === layout.chartId),
     );
@@ -1773,14 +1792,25 @@ export class AppStore {
   }
 
   async saveSettings(patch: Partial<JournalSettings>): Promise<void> {
-    const previousFolder = normalizeFolder(this.settings.journalFolder);
     const next = validateSettings({ ...this.settings, ...patch });
-    this.settings = next;
-    setTimeFormat(next.timeFormat);
+    const folderChanged =
+      normalizeFolder(next.journalFolder) !== normalizeFolder(this.settings.journalFolder);
 
     try {
+      if (folderChanged) {
+        // Queued writes resolve their path from the current settings.
+        await this.flushAllStrict();
+        await this.dayMutationQueue;
+      }
       await this.options.persistSettings(cloneSettings(next));
-      this.setState({ settings: cloneSettings(next) });
+      this.settings = next;
+      setTimeFormat(next.timeFormat);
+
+      // A date alone no longer identifies the open file. Drop the previous
+      // body before loading so even a failed read cannot expose the old day.
+      const reopen = folderChanged && this.snapshot.day !== null;
+      this.setState({ settings: cloneSettings(next), ...(reopen && { day: null }) });
+      if (reopen) await this.reloadSelectedDay();
 
       await this.journal.ensureFolders(this.snapshot.selectedDate);
       if (isValidVaultFolder(next.attachmentsFolder)) {
@@ -1789,7 +1819,7 @@ export class AppStore {
 
       await Promise.all([this.reloadGoals(), this.reloadStats()]);
       await this.refreshGalleryIndex();
-      if (normalizeFolder(next.journalFolder) !== previousFolder) {
+      if (folderChanged) {
         // The stats index was keyed by dates parsed under the old folder;
         // without a forced rescan streaks/digests/charts keep mixing
         // old-folder dates into the new folder's statistics.
@@ -2387,94 +2417,70 @@ export class AppStore {
     });
   }
 
+  async saveChartBoard(charts: Chart[]): Promise<void> {
+    const old = new Map(this.snapshot.layouts.map(layout => [layout.chartId, layout.desktop]));
+    await this.replaceStats(charts, charts.map(({ id }, mobileOrder) => ({
+      chartId: id,
+      mobileOrder,
+      desktop: old.get(id) ?? sanitizeDesktopRect({}, mobileOrder),
+    })));
+  }
+
+  async statisticsDays(): Promise<History> {
+    await this.ensureStatsIndex();
+    return new Map(this.statsDays);
+  }
+
   private async ensureStatsIndex(force = false): Promise<void> {
-    if (this.snapshot.statsReady && !force && !this.statsIndexPromise) {
-      return;
-    }
-
     if (this.statsIndexPromise) {
-      await this.statsIndexPromise;
-
-      if (force) {
-        await this.scanStatsIndex();
-      }
-
-      return;
+      if (force) this.rescan = true;
+      return this.statsIndexPromise;
     }
-
-    this.statsIndexPromise = this.scanStatsIndex().finally(() => {
-      this.statsIndexPromise = null;
-    });
-
-    await this.statsIndexPromise;
+    if (this.snapshot.statsReady && !force) return;
+    this.statsIndexPromise = (async () => {
+      do {
+        this.rescan = false;
+        await this.scanStatsIndex();
+      } while (this.rescan);
+    })().finally(() => { this.statsIndexPromise = null; });
+    return this.statsIndexPromise;
   }
 
   private async scanStatsIndex(): Promise<void> {
     const files = this.journal.getDayFiles();
-    this.statsEntries.clear();
-    this.statsSkips.clear();
-
-    for (let index = 0; index < files.length; index += 1) {
-      const file = files[index];
-      if (!file) {
-        continue;
-      }
-
+    const indexed = new Set<string>();
+    let index = 0;
+    for (const file of files) {
       const info = parseDayPath(file.path, this.settings);
-      if (!info) {
-        continue;
+      if (!info) continue;
+      const { date } = info;
+      indexed.add(date);
+      this.dayFiles.set(date, file);
+      const before = this.statsDays.get(date);
+      let entry: HistoryDay | null;
+      try {
+        entry = historyDay(await this.journal.readDay(file, date));
+      } catch {
+        entry = null;
       }
-
-      this.dayFiles.set(info.date, file);
-      const cache = this.app.metadataCache.getFileCache(file);
-      const rawValues: unknown = cache?.frontmatter?.djp_goals;
-      const values =
-        rawValues !== undefined
-          ? normalizeGoalValues(rawValues)
-          : await this.readGoalValuesFromFile(file);
-
-      this.statsEntries.set(info.date, values);
-
-      const rawMeta = isRecordValue(cache?.frontmatter?.djp_meta);
-      const skips =
-        rawMeta && rawMeta.skips !== undefined
-          ? normalizeSkips(rawMeta.skips)
-          : await this.readSkipsFromFile(file);
-      this.statsSkips.set(info.date, skips);
-
-      if (index % 24 === 0 && index > 0) {
-        await this.yieldUi();
+      // Do not overwrite an edit that completed while the file was being read.
+      if (before === this.statsDays.get(date)) {
+        this.statsDays.set(date, entry);
+        this.statsEntries.set(date, entry?.goals ?? {});
+        this.statsSkips.set(date, entry?.skips ?? []);
+      }
+      if (++index % 24 === 0) await this.yieldUi();
+    }
+    if (this.rescan) return;
+    for (const date of this.statsDays.keys()) {
+      if (!indexed.has(date)) {
+        this.statsDays.delete(date);
+        this.statsEntries.delete(date);
+        this.statsSkips.delete(date);
       }
     }
-
     this.setState({ statsReady: true });
     this.bumpCalculations();
-  }
-
-  private async readGoalValuesFromFile(file: TFile): Promise<GoalValues> {
-    try {
-      const content = await this.app.vault.cachedRead(file);
-      const parsed = parseMarkdownDocument(content);
-      return parsed.parseError
-        ? {}
-        : normalizeGoalValues(parsed.frontmatter.djp_goals);
-    } catch {
-      return {};
-    }
-  }
-
-  private async readSkipsFromFile(file: TFile): Promise<string[]> {
-    try {
-      const content = await this.app.vault.cachedRead(file);
-      const parsed = parseMarkdownDocument(content);
-      if (parsed.parseError) {
-        return [];
-      }
-      const meta = isRecordValue(parsed.frontmatter.djp_meta);
-      return meta ? normalizeSkips(meta.skips) : [];
-    } catch {
-      return [];
-    }
   }
 
   private filteredGalleryDates(): string[] {
@@ -2601,28 +2607,15 @@ export class AppStore {
   }
 
   private applySavedDay(data: DayData, status: "ready" | "saving"): void {
-    const snapshotDay = this.snapshot.day;
-    if (!snapshotDay || snapshotDay.date !== data.date) {
-      return;
-    }
-
-    // A body-only save must still refresh the journal streak: the
-    // cached hasDayContent answer for this date is now stale.
+    const before = this.statsDays.get(data.date);
+    const entry = historyDay(data);
     this.dayContentCache.delete(data.date);
-    const before = this.statsEntries.get(data.date);
-    const statsRelevant =
-      before === undefined ||
-      JSON.stringify(before) !== JSON.stringify(data.goals) ||
-      (this.statsSkips.get(data.date) ?? []).join(",") !==
-        data.skips.join(",") ||
-      snapshotDay.data?.closedAt !== data.closedAt;
-
-    this.statsEntries.set(data.date, { ...data.goals });
-    this.statsSkips.set(data.date, [...data.skips]);
+    this.statsDays.set(data.date, entry);
+    this.statsEntries.set(data.date, entry.goals);
+    this.statsSkips.set(data.date, entry.skips);
     this.upsertGalleryCard(this.createCard(data.date, data));
-    if (statsRelevant) {
-      this.bumpCalculations();
-    }
+    if (JSON.stringify(before) !== JSON.stringify(entry)) this.bumpCalculations();
+    if (this.snapshot.day?.date !== data.date) return;
     this.setState({
       day: {
         date: data.date,
@@ -2647,41 +2640,41 @@ export class AppStore {
     const previous = cloneDay(current.data);
     const draft = cloneDay(previous);
     mutate(draft);
+    // Publish the same values as the goal map even while the note is saving.
+    // A second tap can then clear the first selection immediately.
+    refreshDerivedDayFields(draft);
 
-    // The optimistic index write below is what applySavedDay later compares
-    // against, so it always finds «nothing changed». The calculated data
-    // is expired here instead, while the change is still known: a save of
-    // an existing note is the plugin's own modify, which the vault handlers
-    // ignore, so nothing else would expire it.
-    const statsChanged =
-      JSON.stringify(previous.goals) !== JSON.stringify(draft.goals) ||
-      previous.skips.join(",") !== draft.skips.join(",") ||
-      previous.closedAt !== draft.closedAt;
+    // Let goal charts follow edits immediately, but never award a streak
+    // or publish a highlight before the note has been committed.
+    const optimistic = JSON.stringify(draft.goals) !== JSON.stringify(previous.goals)
+      || draft.skips.join(",") !== previous.skips.join(",");
+    const prior = this.statsDays.get(date);
+    if (optimistic) {
+      const entry = historyDay(draft);
+      this.statsDays.set(date, entry);
+      this.statsEntries.set(date, entry.goals);
+      this.statsSkips.set(date, entry.skips);
+      this.bumpCalculations();
+    }
 
     this.setState({
       day: { date, data: cloneDay(draft), status: "saving", error: null },
     });
-    this.statsEntries.set(date, { ...draft.goals });
-    this.statsSkips.set(date, [...draft.skips]);
     this.upsertGalleryCard(this.createCard(date, draft));
-    if (statsChanged) {
-      this.bumpCalculations();
-    }
 
     try {
       const saved = await this.queueDay(() => persist(draft));
       this.markSelfSaved(date);
       this.applySavedDay(saved, "ready");
     } catch (error) {
-      // The index follows the file whatever day is on screen: an unsaved
-      // value must not count in the statistics.
-      this.statsEntries.set(date, { ...previous.goals });
-      this.statsSkips.set(date, [...previous.skips]);
-      this.upsertGalleryCard(this.createCard(date, previous));
-      // A chart asked for during the failed save saw the optimistic value.
-      if (statsChanged) {
+      if (optimistic) {
+        if (prior === undefined) this.statsDays.delete(date);
+        else this.statsDays.set(date, prior);
+        this.statsEntries.set(date, previous.goals);
+        this.statsSkips.set(date, previous.skips);
         this.bumpCalculations();
       }
+      this.upsertGalleryCard(this.createCard(date, previous));
 
       // Roll back the on-screen day only when it is still the same one:
       // another day must never inherit this failure.
@@ -2835,7 +2828,6 @@ export class AppStore {
     }
     this.setState({
       statsVersion: version,
-      statsReady: this.statsEntries.size > 0 || this.snapshot.statsReady,
     });
   }
 
@@ -2944,7 +2936,7 @@ export class AppStore {
         this.report(t("store.daysRefreshFailed"), error);
       });
 
-      if (this.snapshot.statsReady) {
+      if (this.snapshot.statsReady || this.statsIndexPromise) {
         void this.ensureStatsIndex(true).catch((error) => {
           this.report(t("store.statsRefreshFailed"), error);
         });
@@ -2959,9 +2951,25 @@ export class AppStore {
       }
     };
 
-    this.options.registerEvent(vault.on("create", refresh));
+    const appeared = (file: unknown): void => {
+      refresh(file);
+      if (!(file instanceof TFile)) return;
+      const info = parseDayPath(file.path, this.settings);
+      if (info && this.snapshot.day?.date === info.date) {
+        void this.reloadExternalDay(info.date).catch((error) =>
+          this.report(t("store.externalRefreshFailed"), error),
+        );
+      }
+    };
+    this.options.registerEvent(vault.on("create", appeared));
     this.options.registerEvent(vault.on("delete", refresh));
-    this.options.registerEvent(vault.on("rename", refresh));
+    this.options.registerEvent(vault.on("rename", (file, oldPath) => {
+      appeared(file);
+      if (parseDayPath(oldPath, this.settings) && !isRelevantFile(file.path)) {
+        void this.refreshGalleryIndex();
+        void this.ensureStatsIndex(true);
+      }
+    }));
   }
 
   /** Debounced per-date refresh for a day file changed outside the plugin.
@@ -2989,31 +2997,22 @@ export class AppStore {
    * stale metadata cache), while this path runs right after Obsidian
    * has updated the cache for the file it just reported as modified. */
   private async refreshIndexedDay(date: string, file: TFile): Promise<void> {
+    const previous = this.statsDays.get(date);
     const content = await this.app.vault.cachedRead(file);
+    if (previous !== this.statsDays.get(date)) return;
     const parsed = parseMarkdownDocument(content);
     if (parsed.parseError) {
+      this.statsDays.set(date, null);
+      this.bumpCalculations();
       return;
     }
-
-    const values = normalizeGoalValues(parsed.frontmatter.djp_goals);
-    const rawMeta = isRecordValue(parsed.frontmatter.djp_meta);
-    const skips =
-      rawMeta && rawMeta.skips !== undefined
-        ? normalizeSkips(rawMeta.skips)
-        : [];
     const data = dayFromFrontmatter(date, parsed.frontmatter, parsed.body);
     data.body = stripReadableBody(parsed.body).userBody;
-
-    const prevValues = this.statsEntries.get(date);
-    const prevSkips = this.statsSkips.get(date);
-    const changed =
-      prevValues === undefined ||
-      prevSkips === undefined ||
-      JSON.stringify(prevValues) !== JSON.stringify(values) ||
-      JSON.stringify(prevSkips) !== JSON.stringify(skips);
-
-    this.statsEntries.set(date, values);
-    this.statsSkips.set(date, skips);
+    const entry = historyDay(data);
+    const changed = JSON.stringify(previous) !== JSON.stringify(entry);
+    this.statsDays.set(date, entry);
+    this.statsEntries.set(date, entry.goals);
+    this.statsSkips.set(date, entry.skips);
     this.dayFiles.set(date, file);
     this.upsertGalleryCard(this.createCard(date, data));
 
@@ -3161,9 +3160,7 @@ export class AppStore {
       return;
     }
 
-    // A pending draft means the user is mid-typing: keep their body
-    // (the flush wins as the last writer) and say the note changed
-    // elsewhere instead of silently dropping the external text.
+    // Keep the editor's base until the atomic comparison or explicit resolution.
     if (this.pendingDraftDates.has(date)) {
       new Notice(t("store.day.externalConflict"), 6_000);
       return;

@@ -1,6 +1,13 @@
 import { t } from "../../i18n";
-// Shared mood/energy faces and labels for the day cover, wellbeing row
-// and day summary — one source of truth for all three.
+
+export const WELLBEING_LEVELS = [1, 2, 3, 4, 5] as const;
+export type WellbeingLevel = (typeof WELLBEING_LEVELS)[number];
+export type WellbeingKind = "mood" | "energy";
+
+// Vertical coordinate in the battery's 100-unit drawing.
+export const batteryLine = { 1: 74, 2: 62, 3: 42, 4: 32, 5: 21 } as const;
+
+// Plain text fallbacks for portable Markdown notes.
 
 export const MOOD_FACES = ["😞", "😕", "😐", "🙂", "🤩"] as const;
 export const ENERGY_FACES = ["🪫", "😧", "🙃", "💡", "⚡"] as const;

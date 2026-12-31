@@ -240,7 +240,10 @@ export function formatMediumDate(iso: string): string {
   if (!parsed) {
     return iso;
   }
-  return `${parsed.getDate()} ${weekdayArrays().longMonths[parsed.getMonth()]}`;
+  if (getLocale() === "ru") {
+    return new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "long" }).format(parsed);
+  }
+  return `${parsed.getDate()} ${monthName(parsed.getMonth() + 1)}`;
 }
 
 export function formatMonthYear(year: number, month: number): string {

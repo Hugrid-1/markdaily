@@ -2,6 +2,7 @@ import type {
   Chart,
   ChartAggregation,
   ChartLayout,
+  ChartMetric,
   ChartPeriod,
   ChartType,
   DesktopRect,
@@ -11,19 +12,21 @@ import { createId } from "../utils/id";
 import { clamp, hexColor, isFiniteNumber } from "../utils/numbers";
 
 const TYPES = new Set<ChartType>(["heatmap", "line", "bar", "ring"]);
-const PERIODS = new Set<ChartPeriod>([
-  "week",
-  "month",
-  "year",
-  "all",
-  "custom",
-]);
-const AGGREGATIONS = new Set<ChartAggregation>([
+const PERIODS = new Set<ChartPeriod>(["week", "month", "year", "all", "custom"]);
+const AGGREGATIONS = new Set<ChartAggregation>(["sum", "avg", "max", "streak"]);
+
+const metrics: ChartMetric[] = [
   "sum",
   "avg",
   "max",
+  "min",
+  "days",
+  "percent",
+  "recorded",
+  "mode",
+  "progress",
   "streak",
-]);
+];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -73,11 +76,7 @@ export function normalizeCharts(raw: unknown): Chart[] {
     }
 
     const type = safeText(value.type, "line", 32) as ChartType;
-    const aggregation = safeText(
-      value.aggregation,
-      "avg",
-      32,
-    ) as ChartAggregation;
+    const aggregation = safeText(value.aggregation, "avg", 32) as ChartAggregation;
 
     const requestedDays = value.periodDays ?? value.days;
     let period = safeText(value.period, "custom", 32) as ChartPeriod;
@@ -95,19 +94,12 @@ export function normalizeCharts(raw: unknown): Chart[] {
             : period === "all"
               ? 365
               : clamp(
-                  isFiniteNumber(requestedDays)
-                    ? requestedDays
-                    : Number(requestedDays) || 30,
+                  isFiniteNumber(requestedDays) ? requestedDays : Number(requestedDays) || 30,
                   1,
                   3650,
                 );
 
-    if (
-      period === "week" ||
-      period === "month" ||
-      period === "year" ||
-      period === "custom"
-    ) {
+    if (period === "week" || period === "month" || period === "year" || period === "custom") {
       period = "custom";
     }
 
@@ -115,9 +107,7 @@ export function normalizeCharts(raw: unknown): Chart[] {
       period === "all"
         ? null
         : clamp(
-            isFiniteNumber(requestedDays)
-              ? requestedDays
-              : Number(requestedDays) || legacyDays,
+            isFiniteNumber(requestedDays) ? requestedDays : Number(requestedDays) || legacyDays,
             1,
             3650,
           );
@@ -131,18 +121,39 @@ export function normalizeCharts(raw: unknown): Chart[] {
     }
     usedIds.add(id);
 
+    const goalId = safeText(value.goalId ?? value.goal, "", 80);
+    const seen = new Set([goalId]);
+    const compare = (Array.isArray(value.compare) ? value.compare : [])
+      .filter(isRecord)
+      .flatMap((item) => {
+        const id = safeText(item.goalId, "", 80);
+        if (!id || seen.has(id)) return [];
+        seen.add(id);
+        return [{ goalId: id, color: hexColor(item.color, "") || null }];
+      })
+      .slice(0, 2);
     charts.push({
       id,
-      goalId: safeText(value.goalId ?? value.goal, "", 80),
+      goalId,
+      ...(metrics.includes(value.metric as ChartMetric)
+        ? { metric: value.metric as ChartMetric }
+        : {}),
+      compare,
+      hidden: value.hidden === true,
+      size: value.size === "2x1" || value.size === "2x2" ? value.size : "1x1",
+      showDelta: value.showDelta !== false,
+      showTarget: value.showTarget !== false,
+      showValues: value.showValues === true,
+      showMean: value.showMean === true,
+      smooth: value.smooth === true,
+      markers: value.markers !== false,
       title: safeText(value.title, "", 120),
       type: TYPES.has(type) ? type : "line",
       period,
       periodDays: normalizedDays,
       aggregation: AGGREGATIONS.has(aggregation) ? aggregation : "avg",
       color:
-        typeof value.color === "string" && value.color.trim()
-          ? hexColor(value.color, "")
-          : null,
+        typeof value.color === "string" && value.color.trim() ? hexColor(value.color, "") : null,
       createdAt: safeIso(value.createdAt ?? value.created),
       updatedAt: safeIso(value.updatedAt ?? value.updated),
     });
@@ -151,10 +162,7 @@ export function normalizeCharts(raw: unknown): Chart[] {
   return charts;
 }
 
-export function normalizeLayouts(
-  raw: unknown,
-  charts: Chart[],
-): ChartLayout[] {
+export function normalizeLayouts(raw: unknown, charts: Chart[]): ChartLayout[] {
   const chartIds = new Set(charts.map((chart) => chart.id));
   const byChart = new Map<string, ChartLayout>();
 
@@ -195,9 +203,7 @@ export function sortAndRenumberStats(
   charts: Chart[],
   layouts: ChartLayout[],
 ): { charts: Chart[]; layouts: ChartLayout[] } {
-  const layoutByChart = new Map(
-    layouts.map((layout) => [layout.chartId, layout] as const),
-  );
+  const layoutByChart = new Map(layouts.map((layout) => [layout.chartId, layout] as const));
 
   const ordered = [...charts].sort((left, right) => {
     const leftOrder = layoutByChart.get(left.id)?.mobileOrder ?? 0;

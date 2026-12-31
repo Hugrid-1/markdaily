@@ -1,4 +1,5 @@
 import type { DayData, Goal } from "../types";
+import { normalizeWikiLink } from "../utils/wiki";
 import { goalIsCompleted, goalValueDisplay } from "../goals/normalize";
 import {
   energyFace,
@@ -118,7 +119,7 @@ function mediaSection(day: DayData): string {
     return "";
   }
 
-  const lines = embeds.map((link) => `![[${link}]]`);
+  const lines = [...new Set(embeds.map(normalizeWikiLink).filter(Boolean))];
   return `<!-- markdaily:media -->\n## ${t("dayBody.media")}\n${lines.join("\n")}`;
 }
 

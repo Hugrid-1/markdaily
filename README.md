@@ -1,28 +1,54 @@
 # Markdaily
 
-A daily journal for Obsidian with photos, voice notes, goals, trackers,
-analytics and a searchable gallery. Built on React 18; all meaningful data is
-stored in portable Markdown frontmatter.
+Keep a daily journal in Obsidian, track habits and look back at individual
+days. Your writing, goal values and media links stay in Markdown notes in
+your vault.
 
-[English](README.md) · [Русский](README.ru.md)
+[English](README.md) · [Русский](README.ru.md) · [Screenshots](#screenshots) · [Installation](#installation)
 
-> The interface ships in Russian and English. It follows the Obsidian app
-> language by default; pick a fixed one under Settings → Markdaily →
-> Interface language.
+Markdaily follows Obsidian’s language. To choose English or Russian, go to
+**Settings → Markdaily → Interface language**.
+
+## Demos
+
+### Explore a chart
+
+Switch from two weeks to one, select a date and compare reading, walking
+and mood. The table shows pages, kilometres and mood scores for that day.
+
+![Changing the date range, selecting days and switching from lines to bars](images/en/charts.gif)
+
+### Write a daily note
+
+Write in Markdown, preview the entry and pick a mood and an energy level.
+
+![Typing a journal entry, previewing bold text and selecting Great and Charged](images/en/daily-note.gif)
+
+### Close the day
+
+Save a moment you want to remember and watch the flame grow as your
+streak reaches seven days.
+
+![Saving a highlight and seeing the seven-day streak animation](images/en/close-day.gif)
 
 ## Screenshots
 
-| Dashboard | Day |
+| Dashboard | Daily note |
 | --- | --- |
-| ![Dashboard with quick actions and note cards](images/en/dashboard.png) | ![Day screen with journal, goals and wellbeing](images/en/day.png) |
-| **Goals** | **Statistics** |
-| ![Goal cards: counters, check-offs, skips](images/en/day-goals.png) | ![Charts with periods and correlation](images/en/stats.png) |
+| ![Search and date filters above recent journal entries](images/en/dashboard.png) | ![Daily entry with mood, energy and goal progress](images/en/day.png) |
+| **Goals and wellbeing** | **Day calendar and goal summary** |
+| ![Counters, a wake-up time, checkboxes and wellbeing scales](images/en/day-goals.png) | ![A month of closed, open and missing entries with 29 December selected](images/en/calendar.png) |
+| **Statistics overview** | **Chart details** |
+| ![Three charts showing values for the same selected date](images/en/stats.png) | ![Reading, walking and mood compared with their values for 29 December](images/en/comparison.png) |
 
 ## Features
 
-- **Day screen** — free-text journal with a live Markdown editor, photo
-  attachments, voice recording, mood and energy, and a «close the day» ritual
-  with a summary (goal ring, animated canvas flame, highlight of the day).
+- **Daily notes** — write in Markdown, attach photos and record voice notes.
+  Animated faces and batteries let you log mood and energy on five-point scales.
+- **Day summary** — save a highlight and review your progress. The ring
+  shows how many goals you completed. The flame has nine levels based on
+  consecutive days closed, from one day to a full year. Reduced motion
+  skips the animation.
 - **Day template** — point Settings → Day template at a note in your vault
   and every new day starts with its body: `{{date}}`, `{{weekday}}`,
   `{{month}}`, `{{year}}`, `{{time}}` and `{{date:YYYY-MM-DD}}` placeholders
@@ -44,13 +70,16 @@ stored in portable Markdown frontmatter.
   (backfill) count toward charts, streaks and the day ring. Time check-offs
   are picked on a clock dial or typed, and every time follows the plugin-wide
   «Time format» setting: 24-hour or AM/PM.
-- **Statistics** — line, bar, heatmap and ring charts over 7/14/30/90/365 days
-  or all time, with per-day, monthly or yearly buckets. Heatmap cells size
-  themselves from the card so the grid fills it instead of hugging the left
-  edge. Every chart shows a delta against the previous window of the same
-  length, and a period digest card sums up completion, perfect days,
-  journaling streaks, mood and energy. Correlation between mood and goal
-  completion (Pearson, last 90 days).
+- **Statistics** — one date range controls the calendar, goal summary and
+  charts. Choose 7, 14, 30 or 90 days, a year or all time. Pick a date on
+  the calendar to see the same day across charts or jump to the note.
+- **Chart details** — open a goal from the collapsible summary, even if
+  you haven’t made a chart for it. Compare up to three series as lines
+  or bars. When units differ, each series uses its own peak as 100%.
+  The table keeps the original units.
+- **Chart layout** — add, edit, duplicate, move, resize, hide or remove
+  charts in **Customize**. Save the layout with **Done** or discard your
+  changes with **Cancel**.
 - **Gallery** — day cards with photo mosaics, a masonry photo feed grouped by
   date, a year mosaic, and a fullscreen lightbox with swipe and zoom.
 - **Navigation** — in-plugin screen history with a sticky Back/Home header,
@@ -64,7 +93,7 @@ From the Obsidian community plugins directory (once listed): search for
 Manually:
 
 1. Download `main.js`, `manifest.json` and `styles.css` from the
-   [latest GitHub release](../../releases/latest).
+   [latest GitHub release](https://github.com/Hugrid-1/markdaily/releases/latest).
 2. Put them into `<vault>/.obsidian/plugins/markdaily/`.
 3. Enable **Markdaily** in Settings → Community plugins.
 
@@ -93,6 +122,7 @@ djp_meta:
 ---
 
 Free-form journal text.
+```
 
 New notes (1.0.6+) also carry generated sections in the body, marked with
 invisible HTML comments and regenerated on every save — your own text

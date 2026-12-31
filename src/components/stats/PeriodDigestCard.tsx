@@ -1,167 +1,117 @@
-import { useEffect, useState } from "react";
-import type { ReactNode } from "react";
-import { formatPercentDelta } from "../../stats/delta";
-import type { PeriodDigest } from "../../stats/digest";
-import { useAppSnapshot, useDjpContext } from "../ui/DjpProvider";
-import { Chip, Skeleton } from "../ui/Primitives";
-import { cn } from "../../utils/classnames";
+import type { Goal } from "../../types";
+import type { Overview } from "../../stats/overview";
+import { ProgressRing } from "../ui/ProgressRing";
+import { tr } from "./shared";
 
-import { t } from "../../i18n";
-function windows(): Array<{ days: number; label: string }> {
-  return [
-    { days: 7, label: t("digest.week") },
-    { days: 30, label: t("digest.month") },
-    { days: 90, label: t("digest.days90") },
-    { days: 365, label: t("digest.year") },
-  ];
-}
+export const goalGroup = (goal: Goal) =>
+  goal.system
+    ? tr("Самочувствие", "Wellbeing")
+    : goal.type === "goal"
+      ? tr("Долгосрочные цели", "Long-term goals")
+      : goal.type === "tracker"
+        ? tr("Трекеры", "Trackers")
+        : tr("Привычки", "Habits");
 
-function scale(value: number): string {
-  return `${Math.round(value * 10) / 10}/5`;
-}
-
-export function PeriodDigestCard(): ReactNode {
-  const { store } = useDjpContext();
-  const snapshot = useAppSnapshot();
-  const [days, setDays] = useState(30);
-  const [digest, setDigest] = useState<PeriodDigest | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    let active = true;
-    setLoading(true);
-    void store
-      .periodDigest(days)
-      .then((result) => {
-        if (active) {
-          setDigest(result);
-          setLoading(false);
-        }
-      })
-      .catch((error) => {
-        console.error(error);
-        if (active) {
-          setDigest(null);
-          setLoading(false);
-        }
-      });
-    return () => {
-      active = false;
-    };
-  }, [days, store, snapshot.statsVersion]);
-
-  const delta =
-    digest?.previousCompletionPercent != null
-      ? formatPercentDelta(
-          digest.completionPercent,
-          digest.previousCompletionPercent,
-        )
-      : "";
-
+export function PeriodDigestCard({
+  data,
+  collapsed,
+  toggle,
+  open,
+}: {
+  data: Overview;
+  collapsed: boolean;
+  toggle: () => void;
+  open: (goal: Goal) => void;
+}) {
+  const prev = data.previous?.percent;
+  const delta = prev != null && data.percent !== null ? data.percent - prev : null;
+  const active = data.goals.filter((g) => g.status === "active");
   return (
-    <section className="djp-digest-card" aria-label={t("digest.aria")}>
-      <header className="djp-digest-card__head">
-        <div className="djp-digest-card__title">{t("digest.title")}</div>
-        <div
-          className="djp-digest-card__windows"
-          role="group"
-          aria-label={t("digest.lengthAria")}
-        >
-          {windows().map((window) => (
-            <Chip
-              key={window.days}
-              active={days === window.days}
-              onClick={() => setDays(window.days)}
-            >
-              {window.label}
-            </Chip>
-          ))}
-        </div>
-      </header>
-
-      {loading && digest === null ? (
-        <Skeleton lines={3} />
-      ) : digest === null ? (
-        <div className="djp-digest-card__empty">
-          {t("digest.failed")}
-        </div>
-      ) : (
-        <>
-          <div className="djp-digest-card__main">
-            <strong>{Math.round(digest.completionPercent)}%</strong>
+    <section className="md-panel md-digest">
+      <button aria-expanded={!collapsed} onClick={toggle} className="md-row md-title">
+        <b className="md-fill">{tr("Сводка по целям", "Goal summary")}</b>
+        <small>
+          {data.completed} / {data.planned}
+        </small>
+        <b>{data.percent === null ? "—" : data.percent + "%"}</b>
+        {collapsed ? "⌄" : "⌃"}
+      </button>
+      {!collapsed && (
+        <div className="md-digest-body">
+          <div className="md-summary">
+            <ProgressRing
+              ratio={(data.percent ?? 0) / 100}
+              size={106}
+              segments={48}
+              color="var(--djp-accent)"
+              label={data.percent === null ? "—" : data.percent + "%"}
+            />
             <div>
-              <div>{t("digest.completionCaption")}</div>
-              {delta ? (
-                <em
-                  className={cn(
-                    "djp-metric-delta",
-                    delta.startsWith("▲") && "is-up",
-                    delta.startsWith("▼") && "is-down",
-                  )}
-                >
-                  {t("digest.vsPrevious", { delta })}
-                </em>
-              ) : null}
+              <b>
+                {tr("Идеальных дней", "Perfect days")} · {data.perfect}
+              </b>
+              {delta !== null && (
+                <div className="md-sub">
+                  {delta > 0 ? "+" : ""}
+                  {delta}
+                  {tr(" п. п. к прошлому периоду", " pp vs previous period")}
+                </div>
+              )}
             </div>
           </div>
-
-          <ul className="djp-digest-card__facts">
-            <li>{t("digest.perfectDays", { count: digest.perfectDays })}</li>
-            <li>{t("digest.journalDays", { count: digest.journalDays })}</li>
-            {digest.averageMood !== null ? (
-              <li>{t("digest.mood", { value: scale(digest.averageMood) })}</li>
-            ) : null}
-            {digest.averageEnergy !== null ? (
-              <li>{t("digest.energy", { value: scale(digest.averageEnergy) })}</li>
-            ) : null}
-          </ul>
-
-          {digest.topGoals.length > 0 ? (
-            <div className="djp-digest-card__row">
-              <span className="djp-digest-card__row-label">{t("digest.topLabel")}</span>
-              {digest.topGoals.map((goal) => (
-                <span
-                  key={goal.goalId}
-                  className="djp-digest-chip"
-                  style={{ color: goal.color, borderColor: goal.color }}
-                >
-                  {goal.icon} {goal.name} · {Math.round(goal.percent)}%
-                </span>
-              ))}
+          {Array.from(new Set(active.map(goalGroup))).map((group) => (
+            <div key={group} className="md-group">
+              <strong>{group}</strong>
+              {active
+                .filter((g) => goalGroup(g) === group)
+                .map((g) => {
+                  const s = data.series.get(g.id);
+                  if (!s) return null;
+                  const long = g.type === "goal";
+                  const percent = g.system ? (s.metrics.avg ?? 0) * 20 : (s.metrics.percent ?? 0);
+                  return (
+                    <button
+                      key={g.id}
+                      className="md-goal-line"
+                      data-goal={g.id}
+                      onClick={() => open(g)}
+                    >
+                      <span>
+                        {g.icon} {g.name}
+                      </span>
+                      <span className="md-meter">
+                        <i
+                          style={{
+                            backgroundColor: g.color,
+                            width: Math.min(100, Math.max(0, percent)) + "%",
+                          }}
+                        />
+                      </span>
+                      <b>
+                        {long
+                          ? "+" +
+                            (s.metrics.sum ?? 0) +
+                            " · " +
+                            s.label("progress") +
+                            " / " +
+                            (g.target ?? "—")
+                          : g.system
+                            ? s.label("avg")
+                            : s.label("days")}
+                      </b>{" "}
+                      ›
+                    </button>
+                  );
+                })}
             </div>
-          ) : null}
-
-          {digest.slippingGoals.length > 0 ? (
-            <div className="djp-digest-card__row">
-              <span className="djp-digest-card__row-label">{t("digest.slippingLabel")}</span>
-              {digest.slippingGoals.map((goal) => (
-                <span
-                  key={goal.goalId}
-                  className="djp-digest-chip is-down"
-                  style={{ color: goal.color, borderColor: goal.color }}
-                >
-                  {goal.icon} {goal.name} ·{" "}
-                  {t("digest.slippingChip", { value: Math.round((goal.previousPercent ?? 0) - goal.percent) })}
-                </span>
-              ))}
+          ))}
+          {data.correlation.correlation !== null && (
+            <div className="md-sub">
+              {tr("Настроение и выполнение плана", "Mood and goal completion")} ·{" "}
+              {data.correlation.label} · n = {data.correlation.points}
             </div>
-          ) : null}
-
-          {digest.streaks.length > 0 ? (
-            <div className="djp-digest-card__row">
-              <span className="djp-digest-card__row-label">{t("digest.streaksLabel")}</span>
-              {digest.streaks.map((goal) => (
-                <span
-                  key={goal.goalId}
-                  className="djp-digest-chip"
-                  style={{ color: goal.color, borderColor: goal.color }}
-                >
-                  {goal.icon} {goal.name} · {t("digest.streakChip", { count: goal.percent })}
-                </span>
-              ))}
-            </div>
-          ) : null}
-        </>
+          )}
+        </div>
       )}
     </section>
   );

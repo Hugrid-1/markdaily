@@ -10,9 +10,6 @@ export interface RitualState {
   error: string | null;
 }
 
-/** Fallback auto-dismiss of the celebrate modal: the scene waits for the
- * «Ок» button, but never blocks longer than this. */
-export const CELEBRATE_AUTO_CLOSE_MS = 20_000;
 
 export const ritualInitial: RitualState = { phase: "form", error: null };
 

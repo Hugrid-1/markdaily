@@ -598,9 +598,6 @@ function collectWindow(
   return calendar;
 }
 
-/** The heatmap calendar is capped so «всё время» on an old vault stays
- * bounded; the UI notes the cutoff. */
-const CALENDAR_MAX_DAYS = 1_096;
 
 export function calculateChart(
   goal: Goal,
@@ -623,11 +620,9 @@ export function calculateChart(
     warnings.push(sanitized.warning);
   }
 
-  const calendarAll = collectWindow(goal, dates, entries, skips);
-  const calendarTruncated = calendarAll.length > CALENDAR_MAX_DAYS;
-  const calendar = calendarTruncated
-    ? calendarAll.slice(-CALENDAR_MAX_DAYS)
-    : calendarAll;
+  // Limit visible calendar pages in the UI, never the data behind totals.
+  const calendar = collectWindow(goal, dates, entries, skips);
+  const calendarTruncated = false;
 
   const daily = calendar.flatMap((day) => (day.point ? [day.point] : []));
 

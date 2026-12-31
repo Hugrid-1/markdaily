@@ -13,7 +13,7 @@ import {
 } from "./photo-feed";
 import { openLightbox } from "./Lightbox";
 import type { GalleryTab } from "../../navigation/navigation";
-import { monthName } from "../../utils/date";
+import { formatMediumDate, monthName } from "../../utils/date";
 import { todayIso, yearOf } from "../../utils/date";
 
 import { t, type TranslationKey } from "../../i18n";
@@ -372,8 +372,7 @@ export function GalleryScreen({ onOpenDay }: GalleryScreenProps): ReactNode {
             >
               <h3 className="djp-photo-feed-date">
                 <span>
-                  {group.date.slice(8, 10)}{" "}
-                  {monthName(Number(group.date.slice(5, 7)))}
+                  {formatMediumDate(group.date)}
                   {Number(group.date.slice(0, 4)) !== yearOf(todayIso()) ? (
                     <span> {group.date.slice(0, 4)}</span>
                   ) : null}

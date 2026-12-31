@@ -76,6 +76,17 @@ describe("stripReadableBody", () => {
 });
 
 describe("composeReadableBody", () => {
+  it("keeps a single pair of brackets for already embedded photo and audio links", () => {
+    const day = emptyDay("2026-12-31");
+    day.photos = ["![[Photos/a.jpg]]", "Photos/a.jpg"];
+    day.audio = [{ link: "![[Audio/b.webm]]", duration: 1, createdAt: "", title: null, tags: [] }];
+    const compose = (userBody: string) => composeReadableBody({ userBody, day, goals: [], highlight: null });
+    const result = compose(stripReadableBody(compose("Diary")).userBody);
+    expect(result).not.toContain("![[![[");
+    expect(result.split("![[Photos/a.jpg]]")).toHaveLength(2);
+    expect(result.split("![[Audio/b.webm]]")).toHaveLength(2);
+    expect(result).toContain("Diary");
+  });
   it("puts the highlight quote at the very top, then the user text", () => {
     const body = composeReadableBody({
       userBody: "Текст дня.",

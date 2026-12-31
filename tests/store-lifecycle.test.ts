@@ -153,6 +153,26 @@ describe("store lifecycle on a fake vault", () => {
     second.store.dispose();
   });
 
+  it("updates both scales before saving and clears only the repeated choice", async () => {
+    const { store, vault } = createHarness();
+    await store.initialize();
+    const date = "2026-01-15";
+    await store.selectDate(date);
+    const mood = store.setWellbeing(date, { mood: 4 });
+    expect(store.getSnapshot().day?.data?.mood).toBe(4);
+    const energy = store.setWellbeing(date, { energy: 2 });
+    expect(store.getSnapshot().day?.data).toMatchObject({ mood: 4, energy: 2 });
+    const clear = store.setWellbeing(date, { mood: null });
+    expect(store.getSnapshot().day?.data).toMatchObject({ mood: null, energy: 2 });
+    await Promise.all([mood, energy, clear]);
+    await store.reloadSelectedDay();
+    expect(store.getSnapshot().day?.data).toMatchObject({ mood: null, energy: 2 });
+    const entry = vault.getFileContent(`Journal/2026/01/${date}.md`);
+    expect(entry).toContain("djp_energy: 2");
+    expect(entry).not.toContain("djp_mood:");
+    store.dispose();
+  });
+
   it("setGoalValue on the selected day writes the day note", async () => {
     const { store, vault } = createHarness({
       "Journal/config/goals.md": GOALS_TEMPLATE,
@@ -304,6 +324,45 @@ describe("statistics and gallery indexes (iteration-6)", () => {
   const minimalDay = (date: string): string =>
     `---\ndjp_version: ${SCHEMA_VERSION}\ndjp_date: ${date}\ndjp_goals: {}\ndjp_meta:\n  createdAt: ${date}T00:00:00.000Z\n  updatedAt: ${date}T00:00:00.000Z\n---\n\nдень\n`;
 
+  it("saves the draft to the old folder and opens the same date in the new one", async () => {
+    const date = "2026-01-15";
+    const other = "Notes/2026/01/2026-01-15.md";
+    const { store, vault } = createHarness({
+      [dayFile(date)]: minimalDay(date),
+      [other]: minimalDay(date).replace("день", "other journal"),
+    });
+    await store.initialize();
+    await store.selectDate(date);
+    const unregister = store.registerFlusher(async () => {
+      await store.saveText("old draft");
+    });
+
+    await store.saveSettings({ journalFolder: "Notes" });
+    unregister();
+    expect(vault.getFileContent(dayFile(date))).toContain("old draft");
+    expect(vault.getFileContent(other)).toContain("other journal");
+    expect(store.getSnapshot().day?.data?.body.trim()).toBe("other journal");
+
+    await store.saveSettings({ journalFolder: "Empty" });
+    expect(store.getSnapshot().day).toMatchObject({ date, virtual: true, data: { body: "" } });
+    expect(vault.getFileContent("Empty/2026/01/2026-01-15.md")).toBeUndefined();
+    store.dispose();
+  });
+
+  it("keeps the current journal when the draft cannot be saved", async () => {
+    const date = "2026-01-15";
+    const { store } = createHarness({ [dayFile(date)]: minimalDay(date) });
+    await store.initialize();
+    await store.selectDate(date);
+    const unregister = store.registerFlusher(() => Promise.reject(new Error("write failed")));
+
+    await expect(store.saveSettings({ journalFolder: "Notes" })).rejects.toThrow("write failed");
+    expect(store.getSnapshot().settings.journalFolder).toBe("Journal");
+    expect(store.getSnapshot().day?.data?.body.trim()).toBe("день");
+    unregister();
+    store.dispose();
+  });
+
   it("changing the journal folder rebuilds the stats index", async () => {
     const { store } = createHarness({
       "Journal/config/goals.md": goalsWithG1,
@@ -445,6 +504,39 @@ djp_meta:
     store.dispose();
   });
 
+  for (const event of ["create", "rename"] as const) {
+    it(`loads a note that appears via ${event} while a virtual day is visible`, async () => {
+      const { store, vault } = createHarness({
+        "Journal/config/goals.md": GOALS_TEMPLATE,
+        "Journal/config/stats.md": STATS_TEMPLATE,
+      });
+      await store.initialize();
+      await store.selectDate("2026-01-15");
+      const path = "Journal/2026/01/2026-01-15.md";
+      expect(store.getSnapshot().day?.virtual).toBe(true);
+      vault.putFile(path, COMMENT_NOTE, { fire: false });
+      vault.fireEvent(event, path, "draft.md");
+      await settle();
+      expect(store.getSnapshot().day?.data?.body).toContain("Текст дня");
+      expect(store.getSnapshot().day?.virtual).toBeFalsy();
+      store.dispose();
+    });
+  }
+
+  it("checks the current user zone inside the write even before a create event", async () => {
+    const { store, vault } = createHarness({
+      "Journal/config/goals.md": GOALS_TEMPLATE,
+      "Journal/config/stats.md": STATS_TEMPLATE,
+    });
+    await store.initialize();
+    await store.selectDate("2026-01-15");
+    const path = "Journal/2026/01/2026-01-15.md";
+    vault.putFile(path, COMMENT_NOTE, { fire: false });
+    await expect(store.saveText("черновик")).rejects.toThrow();
+    expect(vault.getFileContent(path)).toBe(COMMENT_NOTE);
+    store.dispose();
+  });
+
   it("an external modify during a pending draft shows a conflict and keeps the body", async () => {
     const { store, vault } = createHarness({
       "Journal/config/goals.md": GOALS_TEMPLATE,
@@ -475,7 +567,7 @@ djp_meta:
     expect(store.getSnapshot().day?.data?.body).not.toContain(
       "другого устройства",
     );
-    expect(notices.some((n) => n.includes("другом устройстве"))).toBe(true);
+    expect(notices).toContain(t("store.day.externalConflict"));
 
     // After the draft is flushed, the external content applies again.
     store.setDraftDirty("2026-01-15", false);
@@ -611,6 +703,59 @@ djp_goals:
         days: summary?.days ?? 0,
       }),
     ).toBe("в среднем 07:15 · дней 3");
+    store.dispose();
+  });
+});
+
+describe("completion history and saved charts", () => {
+  const dayPath = (date: string) => "Journal/" + date.slice(0, 4) + "/" + date.slice(5, 7) + "/" + date + ".md";
+  const date = "2026-12-24";
+  const files = {
+    "Journal/config/goals.md": GOALS_TEMPLATE,
+    "Journal/config/stats.md": STATS_TEMPLATE,
+    [dayPath(date)]: "---\ndjp_version: 2\ndjp_goals: {}\n---\n\nhello",
+  };
+
+  it("publishes a saved close once, retains the highlight on reopen and never creates a missing date", async () => {
+    const { store } = createHarness(files);
+    await store.initialize();
+    await store.selectDate(date);
+    const initial = await store.statisticsDays();
+    expect(initial.has("2026-12-23")).toBe(false);
+    expect(initial.get(date)?.closedAt).toBeNull();
+    await store.closeDay(date, { highlight: "Evening walk" });
+    expect((await store.statisticsDays()).get(date)?.closedAt).toBeTruthy();
+    expect(initial.get(date)?.closedAt).toBeNull();
+    await store.reopenDay(date);
+    expect((await store.statisticsDays()).get(date)).toMatchObject({
+      closedAt: null, highlight: "Evening walk",
+    });
+    await store.closeDay(date);
+    expect((await store.statisticsDays()).size).toBe(1);
+    store.dispose();
+  });
+
+  it("does not publish a closed day if persisting the changes fails", async () => {
+    const { store, vault } = createHarness(files);
+    await store.initialize();
+    await store.selectDate(date);
+    await store.statisticsDays();
+    vault.putFile(dayPath(date), "---\ndjp_goals: [unclosed\n---\n");
+    await expect(store.closeDay(date)).rejects.toThrow();
+    expect((await store.statisticsDays()).get(date)?.closedAt).toBeFalsy();
+    store.dispose();
+  });
+
+  it("round-trips the order, visibility, color and comparison layers in stats.md", async () => {
+    const { store } = createHarness(files);
+    await store.initialize();
+    const base = await store.createChart({goalId:"g1",title:"A",type:"line",period:"all",periodDays:30,aggregation:"avg",color:""});
+    const copy: Chart = {...base, id:"copy", title:"B", size:"2x2", hidden:true, smooth:true,
+      compare:[{goalId:"djp_mood",color:"#336699"}]};
+    await store.saveChartBoard([copy, base]);
+    await store.reloadStats({throwOnError:true});
+    expect(store.getSnapshot().charts.map(c=>c.id)).toEqual(["copy",base.id]);
+    expect(store.getSnapshot().charts[0]).toMatchObject({size:"2x2", hidden:true, smooth:true,compare:copy.compare});
     store.dispose();
   });
 });

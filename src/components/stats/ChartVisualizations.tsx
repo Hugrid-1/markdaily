@@ -327,7 +327,7 @@ export function LineChart({
     run = [];
   };
   for (const point of points) {
-    if (timeOfDay && point.bucket.filled === 0) {
+    if (point.bucket.filled === 0) {
       closeRun();
     } else {
       run.push(point);
@@ -337,7 +337,7 @@ export function LineChart({
 
   // A gap gets no point: its «—» would sit on the zero line.
   const plotted = points.filter(
-    (point) => !timeOfDay || point.bucket.filled > 0,
+    (point) => point.bucket.filled > 0,
   );
 
   const targetY = target === null ? null : yAt(target);
@@ -531,7 +531,7 @@ export function BarChart({
 
       {buckets.map((bucket, index) => {
         // A period without a recorded time has no bar, not a stub.
-        if (timeOfDay && bucket.filled === 0) {
+        if (bucket.filled === 0) {
           return null;
         }
         const height = Math.max(2, (bucket.numeric / max) * (PLOT_BOTTOM - PLOT_TOP));

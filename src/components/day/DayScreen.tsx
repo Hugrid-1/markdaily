@@ -18,7 +18,7 @@ import { TextEditor } from "./TextEditor";
 import { PhotoSection } from "../media/PhotoSection";
 import { VoiceSection } from "../media/VoiceSection";
 import { GoalsSection } from "../goals/GoalsSection";
-import { WellbeingSection } from "./WellbeingSection";
+import { WellbeingSection, WellbeingSummary } from "./WellbeingSection";
 import { DaySummary } from "./DaySummary";
 import { DayCover } from "./DayCover";
 import { DaySection } from "./DaySection";
@@ -28,12 +28,6 @@ import {
   resolveSectionCollapsed,
 } from "./section-state";
 import type { SectionOverrides } from "./section-state";
-import {
-  energyFace,
-  energyLabel,
-  moodFace,
-  moodLabel,
-} from "./day-faces";
 
 export function DayScreen(): ReactNode {
   const { store } = useDjpContext();
@@ -77,13 +71,11 @@ export function DayScreen(): ReactNode {
   });
 
   const saveText = useCallback(
-    async (body: string): Promise<void> => {
-      await store.saveText(body);
-    },
-    [store],
+    (body: string, expected: string) => store.saveText(body, expected, date),
+    [store, date],
   );
 
-  const closed = data !== null && data.closedAt !== null;
+  const closed = data !== null && data.closedAt !== null && day?.status !== "saving";
   const activeGoals = snapshot.goals.filter(
     (goal) => goal.status === "active" && !goal.system,
   );
@@ -123,7 +115,7 @@ export function DayScreen(): ReactNode {
     {},
   );
 
-  // Ignition of the summary scene right after a successful close ritual.
+  // The animation lives only in the modal. Restore focus on dismissal.
   const [ignite, setIgnite] = useState(false);
   const summaryRef = useRef<HTMLElement | null>(null);
 
@@ -206,6 +198,22 @@ export function DayScreen(): ReactNode {
     [data?.mood, data?.energy, date, store],
   );
 
+  // The sticky shortcut returns to normal flow when it would cover
+  // the last editable section and intercept taps on the scales.
+  const [showScales, setShowScales] = useState(false);
+  const scalesExpanded = data !== null && !closed && !sectionCollapsed("wellbeing");
+  useEffect(() => {
+    if (!scalesExpanded) return;
+    const panel = scrollRef.current?.querySelector('[data-section="wellbeing"]');
+    if (!panel) return;
+    const win = panel.ownerDocument.defaultView ?? window;
+    const observer = new win.IntersectionObserver(([entry]) => {
+      setShowScales(!!entry?.isIntersecting);
+    });
+    observer.observe(panel);
+    return () => observer.disconnect();
+  }, [scalesExpanded]);
+
   const requestReopen = useCallback((): void => {
     openDjpModal(store, t("day.reopen.title"), (close) => (
       <div className="djp-action-panel">
@@ -251,25 +259,12 @@ export function DayScreen(): ReactNode {
     ? `${data.photos.length} ${plural(data.photos.length, forms("plural.photo"))} · ${data.audio.length} ${plural(data.audio.length, forms("plural.audio"))}`
     : "";
   const goalsSummary = t("day.summary.ringCaption", { completed: goalsCompleted, planned: goalsPlanned });
-  const wellbeingParts: string[] = [];
-  if (data?.mood != null) {
-    wellbeingParts.push(`${moodFace(data.mood)} ${moodLabel(data.mood)}`);
-  }
-  if (data?.energy != null) {
-    wellbeingParts.push(`${energyFace(data.energy)} ${energyLabel(data.energy)}`);
-  }
-  const wellbeingSummary = wellbeingParts.length > 0 ? wellbeingParts.join(" · ") : "—";
 
   return (
     <div
       className={cn(
         "djp-day-screen",
-        // While the close bar is mounted the screen must NOT carry a
-        // bottom padding: the sticky bar's constraint rectangle ends at
-        // the screen's padding box, and a padding-bottom would let the
-        // bar stay glued over the wellbeing panel at full scroll. The
-        // clearance below the bar is its own margin instead, which lies
-        // outside the constraint and scrolls normally.
+        // The open day reserves bottom clearance on the action bar itself.
         !closed && "djp-day-screen--open",
       )}
       ref={scrollRef}
@@ -309,10 +304,6 @@ export function DayScreen(): ReactNode {
             {t("common.retry")}
           </Button>
         </div>
-      ) : day?.status === "error" && data !== null ? (
-        <div className="djp-day-error is-warning" role="alert">
-          {day.error ?? t("day.error.external")}
-        </div>
       ) : data === null ? (
         <div className="djp-day-skeleton">
           <Skeleton lines={3} />
@@ -321,6 +312,9 @@ export function DayScreen(): ReactNode {
         </div>
       ) : (
         <>
+          {day?.status === "error" && day.error !== t("day.conflict") && (
+            <div className="djp-day-error is-warning" role="alert">{day.error}</div>
+          )}
           {closed ? (
             <DaySummary
               data={data}
@@ -382,11 +376,14 @@ export function DayScreen(): ReactNode {
           <DaySection
             id="wellbeing"
             title={t("day.section.wellbeing")}
-            summary={wellbeingSummary}
+            summary={<WellbeingSummary mood={data.mood} energy={data.energy} />}
             collapsed={sectionCollapsed("wellbeing")}
             onToggle={() => toggleSection("wellbeing")}
           >
             <WellbeingSection
+              key={data.date}
+              collapsed={sectionCollapsed("wellbeing")}
+              reduceMotion={snapshot.settings.reduceMotion}
               mood={data.mood}
               energy={data.energy}
               locked={closed}
@@ -396,7 +393,7 @@ export function DayScreen(): ReactNode {
           </DaySection>
 
           {!closed ? (
-            <div className="djp-day-close-bar">
+            <div className={cn("djp-day-close-bar", scalesExpanded && showScales && "is-inline")}>
               {/* Deliberately NOT accent-toned: the close action stays
                   neutral so the accent setting does not repaint it. */}
               <Button size="large" onClick={closeDay}>
