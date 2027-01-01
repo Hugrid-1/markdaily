@@ -6029,6 +6029,19 @@ body.djp-reduced-motion .djp-day-summary.is-ignite,
   align-content: center;
   text-align: center;
 }
+/* Keep the hint in flow. Expanding this panel on hover moves the chart
+   out from under the pointer and triggers a repeating enter/leave cycle. */
+.md-stats .md-map-hint {
+  position: relative;
+}
+.md-stats .md-map-hint [aria-hidden="true"] {
+  visibility: hidden;
+}
+.md-stats .md-map-preview {
+  position: absolute;
+  inset: 0;
+  align-content: center;
+}
 .md-stats .md-main .md-date-nav button {
   background: var(--md-paper);
 }

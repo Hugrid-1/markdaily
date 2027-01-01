@@ -146,7 +146,7 @@ export function DayInfo({
 
 const weekday = (date: string) => ((parseIsoDate(date)?.getDay() ?? 0) + 6) % 7;
 export function DayMap({ view }: { view: Selection }) {
-  const { data, selected, today } = view;
+  const { data, selected, hover, today } = view;
   const { ref, size } = useElementSize<HTMLDivElement>();
   const mobile = size.width < 640;
   const [filter, setFilter] = useState<State | null>(null);
@@ -177,8 +177,7 @@ export function DayMap({ view }: { view: Selection }) {
   useEffect(() => {
     if (filter && selected && dayState(history, selected) !== filter) setFilter(null);
   }, [history, selected, filter]);
-  const current = selected ?? view.hover;
-  const highlighted = view.hover ?? selected;
+  const highlighted = hover ?? selected;
   function cell(d: string, style?: CSSProperties) {
     const state = dayState(history, d);
     const label = formatLongDate(d) + " · " + dayStatus(data, d);
@@ -348,29 +347,36 @@ export function DayMap({ view }: { view: Selection }) {
           </div>
         </div>
         <aside className="md-map-info">
-          {current ? (
+          {selected ? (
             <>
               <DateNav
                 clear
                 view={view}
-                date={current}
-                dates={filtered.includes(current) ? filtered : dates}
+                date={selected}
+                dates={filtered.includes(selected) ? filtered : dates}
               />
               {mobile ? (
-                <button className="md-mobile-result" onClick={() => view.inspect(current)}>
-                  {formatMediumDate(current)} · {dayStatus(data, current)} ›
+                <button className="md-mobile-result" onClick={() => view.inspect(selected)}>
+                  {formatMediumDate(selected)} · {dayStatus(data, selected)} ›
                 </button>
               ) : (
-                <DayInfo view={view} date={current} />
+                <DayInfo view={view} date={selected} />
               )}
             </>
           ) : (
-            <span className="md-sub">
-              {tr(
-                "Выберите дату, чтобы посмотреть итоги дня на всех графиках.",
-                "Select a date to see the day across all charts.",
+            <div className="md-map-hint md-sub">
+              <span aria-hidden={!!hover}>
+                {tr(
+                  "Выберите дату, чтобы посмотреть итоги дня на всех графиках.",
+                  "Select a date to see the day across all charts.",
+                )}
+              </span>
+              {hover && (
+                <span className="md-map-preview">
+                  {formatMediumDate(hover)} · {dayStatus(data, hover)}
+                </span>
               )}
-            </span>
+            </div>
           )}
         </aside>
       </div>

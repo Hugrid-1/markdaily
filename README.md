@@ -11,18 +11,18 @@ Markdaily follows Obsidian’s language. To choose English or Russian, go to
 
 ## Demos
 
+### Write a daily note
+
+Write in Markdown, preview the entry and pick a mood and an energy level.
+
+![Typing a journal entry, previewing bold text and selecting Great and Charged](images/en/daily-note.gif)
+
 ### Explore a chart
 
 Switch from two weeks to one, select a date and compare reading, walking
 and mood. The table shows pages, kilometres and mood scores for that day.
 
 ![Changing the date range, selecting days and switching from lines to bars](images/en/charts.gif)
-
-### Write a daily note
-
-Write in Markdown, preview the entry and pick a mood and an energy level.
-
-![Typing a journal entry, previewing bold text and selecting Great and Charged](images/en/daily-note.gif)
 
 ### Close the day
 
