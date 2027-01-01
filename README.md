@@ -17,19 +17,19 @@ Write in Markdown, preview the entry and pick a mood and an energy level.
 
 ![Typing a journal entry, previewing bold text and selecting Great and Charged](images/en/daily-note.gif)
 
-### Explore a chart
-
-Switch from two weeks to one, select a date and compare reading, walking
-and mood. The table shows pages, kilometres and mood scores for that day.
-
-![Changing the date range, selecting days and switching from lines to bars](images/en/charts.gif)
-
 ### Close the day
 
 Save a moment you want to remember and watch the flame grow as your
 streak reaches seven days.
 
 ![Saving a highlight and seeing the seven-day streak animation](images/en/close-day.gif)
+
+### Explore a chart
+
+Switch from two weeks to one, select a date and compare reading, walking
+and mood. The table shows pages, kilometres and mood scores for that day.
+
+![Changing the date range, selecting days and switching from lines to bars](images/en/charts.gif)
 
 ## Screenshots
 
